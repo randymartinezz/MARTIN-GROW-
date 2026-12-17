@@ -14,53 +14,46 @@ polished dead end, so treat those as the actual launch checklist.
 
 ---
 
-## Current state (as of this check)
+## Current state (updated during production prep)
 
 - Vercel project `martin-grow` is connected to GitHub repo
   `randymartinezz/MARTIN-GROW-`, production branch `main`, production
   domain `www.mvrtin.com`.
-- **Zero environment variables are currently set** on this project.
-- The live site's last deployment was a plain static build (no
-  serverless functions were built) — this predates all of the `/api/*`
-  work in this session, which only exists on this computer right now,
-  not in that GitHub repo yet. See **Step 0**.
-
----
-
-## Step 0 — get this code somewhere testable (do this first)
-
-Nothing else below can be tested until the new `/api/*` files actually
-exist in a deployment. This local folder has no git repository yet, so
-none of this is in GitHub/Vercel yet either.
-
-**Recommended**: push to a new branch (e.g. `booking-system`), not
-`main` — Vercel's GitHub integration automatically builds a *Preview*
-deployment for any non-production branch, with its own throwaway URL,
-completely separate from the live `www.mvrtin.com`. That gives you a
-real, working test environment without touching production — exactly
-what you asked for. I have **not** done this yet; tell me to go ahead
-and I will initialize git, commit, and push a branch (never `main`,
-never production) for your review.
-
-Once that preview URL exists, come back here for Step 1 — you'll need
-that URL for the Google OAuth setup in Step 2.
+- Code is pushed to the non-production branch `booking-system`; its
+  preview deployment is live and verified (all `/api/*` functions
+  deployed, consent/idempotency/error paths tested end to end).
+- **Video is now served from Vercel Blob**, not git — a public Blob
+  store (`mg-video`) was created and connected to this project, and
+  `vsl-web.mp4` / `vsl-poster.jpg` were uploaded there directly
+  (confirmed reachable, HTTP 200, range requests supported for video
+  scrubbing). `index.html` points at the Blob URLs; the files are no
+  longer tracked in git (too large for a repo, and git was never the
+  right place for media at this size).
+- **Vercel KV is discontinued.** Its replacement, the "Upstash for
+  Redis" marketplace integration, is compatible with the existing code
+  with zero changes (`api/_lib/store.js` already reads the exact env
+  var names — `KV_REST_API_URL` / `KV_REST_API_TOKEN` — that this
+  integration sets). See Step 1.
+- Zero Google/Resend environment variables are set yet — Steps 2–3
+  below are what's left before this can go live for real.
 
 ---
 
 ## Step 1 — persistent store (idempotency + rate limiting + secure leads)
 
 This is the database that makes double-booking protection and lead
-storage real instead of best-effort. Easiest option, no new account
-needed:
+storage real instead of best-effort.
 
-1. In the Vercel dashboard, open the `martin-grow` project.
-2. Go to the **Storage** tab → **Create Database** → choose **KV**.
-3. Follow the prompts to create it and connect it to this project.
-   Vercel automatically sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`
-   for you — you don't need to copy/paste anything yourself.
-4. (Optional) In **Settings → Environment Variables**, add
-   `LEAD_RETENTION_DAYS` (e.g. `400`) to control how long lead records
-   are kept before they expire automatically.
+- If I've already told you this is installed: nothing to do here.
+- Otherwise: in the Vercel dashboard, open the `martin-grow` project →
+  **Storage** tab → **Create Database** (or **Marketplace Database**)
+  → choose **Upstash for Redis** (officially "Redis Compatible
+  Database" by Upstash) → Create, then connect it to this project.
+  This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically —
+  nothing to copy/paste.
+- (Optional) In **Settings → Environment Variables**, add
+  `LEAD_RETENTION_DAYS` (e.g. `400`) to control how long lead records
+  are kept before they expire automatically.
 
 ---
 
@@ -82,10 +75,11 @@ links and real calendar invitations work on a normal Google account.
    full Google verification review, since only you will ever use this.
 4. **APIs & Services → Credentials → Create Credentials → OAuth client
    ID** → Application type: **Web application**.
-   - Under **Authorized redirect URIs**, add:
-     `https://<your-preview-or-production-domain>/api/oauth/callback`
-     (use the exact domain from Step 0 — update this later if the
-     domain changes).
+   - Under **Authorized redirect URIs**, add BOTH (you can list more
+     than one, so there's no need to pick just one):
+     `https://www.mvrtin.com/api/oauth/callback` (production) and
+     `https://martin-grow-git-booking-system-randymartindj-2655s-projects.vercel.app/api/oauth/callback`
+     (the current preview, for testing before launch).
 5. Copy the generated **Client ID** and **Client secret**.
 6. In Vercel → **Settings → Environment Variables**, add:
    - `GOOGLE_OAUTH_CLIENT_ID` = (the Client ID)
