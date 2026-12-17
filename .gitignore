@@ -1,0 +1,28 @@
+# OS / editor noise
+.DS_Store
+.claude/
+
+# Vercel / env
+.vercel
+.env
+.env.local
+.env*.local
+
+# The full-quality source video — far too large for git (294 MB); the
+# web-optimized copy actually served by the site (vsl-web.mp4) is tracked.
+assets/video/VSL Mvrtin Grow (LISTO).mp4
+
+# Unrelated local working files — not part of the deployed website.
+VIDEO STUDIO®/
+ALEJANDRO/
+MARTIN GROW® FILES/
+MARTIN GROW® WELCOME.pdf
+MG® Terminos y Condiciones.pdf
+MARTIN_GROW_SYSTEM.md
+LOGO.psd
+logo mvrtin.png
+logo-eslogan.png
+perfil.png
+perfil2.png
+
+node_modules/
