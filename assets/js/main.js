@@ -155,11 +155,11 @@
 
 /* ================================================================== */
 /*  Booking modal — a multi-step qualification form (contact →        */
-/*  business → goals) followed by calendar → time → confirm.          */
-/*  Tries POST /api/book + /api/lead (real Calendar + CRM, once       */
-/*  configured server-side); any failure or missing endpoint falls    */
-/*  back to the original pre-filled-email flow so the site keeps      */
-/*  working today regardless of backend configuration.                */
+/*  business → goals) followed by an embedded Calendly scheduler.     */
+/*  Calendly is the source of truth for availability, event creation  */
+/*  and Google Calendar sync (see CONFIGURATION.md). POST /api/lead   */
+/*  always captures the application regardless of whether the visitor */
+/*  goes on to complete scheduling.                                   */
 /* ================================================================== */
 (function bookingModal() {
   "use strict";
@@ -171,66 +171,26 @@
   var dialog = modal.querySelector(".booking-modal__dialog");
   var panels = Array.prototype.slice.call(modal.querySelectorAll("[data-step]"));
 
-  var DURATION_MIN = 30;
-  var MAX_MONTHS_AHEAD = 3;
-  var SLOTS = [
-    { label: "9:00 AM" },
-    { label: "10:00 AM" },
-    { label: "11:00 AM" },
-    { label: "1:00 PM" },
-    { label: "2:00 PM" },
-    { label: "3:00 PM" },
-    { label: "4:00 PM" },
-  ];
-  var MONTHS = [
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-  ];
-  var WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
-  var WEEKDAYS_LONG = [
-    "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
-  ];
-
-  var calMonth = modal.querySelector("[data-cal-month]");
-  var calGrid = modal.querySelector("[data-cal-grid]");
-  var calWeekdays = modal.querySelector("[data-cal-weekdays]");
-  var calPrev = modal.querySelector("[data-cal-prev]");
-  var calNext = modal.querySelector("[data-cal-next]");
-  var slotsEl = modal.querySelector("[data-slots]");
-  var selectedDateLabel = modal.querySelector("[data-selected-date]");
-  var contactError = modal.querySelector("[data-contact-error]");
-  var confirmBtn = modal.querySelector("[data-confirm]");
-  var confirmBtnDefaultText = confirmBtn ? confirmBtn.textContent : "";
   var progressEl = modal.querySelector("[data-booking-progress]");
   var progressText = modal.querySelector("[data-progress-text]");
   var progressFill = modal.querySelector("[data-progress-fill]");
-  var reviewEl = modal.querySelector("[data-booking-review]");
   var successTextEl = modal.querySelector("[data-success-text]");
+  var scheduleLoadingEl = modal.querySelector("[data-schedule-loading]");
+  var calendlyContainerEl = modal.querySelector("[data-calendly-container]");
+  var scheduleFallbackEl = modal.querySelector("[data-schedule-fallback]");
+  var scheduleFallbackTextEl = modal.querySelector("[data-schedule-fallback-text]");
+  var scheduleOpenTabEl = modal.querySelector("[data-schedule-open-tab]");
 
-  var PROGRESS_STEPS = ["contact", "business", "goals", "date", "time", "confirm"];
+  var PROGRESS_STEPS = ["contact", "business", "goals", "schedule"];
+  var CALENDLY_WIDGET_SRC = "https://assets.calendly.com/assets/external/widget.js";
 
-  var now = new Date();
-  var curY = now.getFullYear();
-  var curM = now.getMonth();
-  var today0 = new Date(curY, curM, now.getDate());
-
-  var state = { viewY: curY, viewM: curM, date: null, slot: null };
+  var state = { leadId: null, scheduleInitialized: false };
   var fields = {
     name: "", email: "", phone: "", company: "",
     site: "", about: "", teamSize: "",
     objective: "", timeline: "", hp: "",
   };
   var lastTrigger = null;
-
-  function sameDay(a, b) {
-    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  }
-  function capitalize(s) {
-    return s.charAt(0).toUpperCase() + s.slice(1);
-  }
-  function fmtLong(d) {
-    return WEEKDAYS_LONG[d.getDay()] + " " + d.getDate() + " de " + MONTHS[d.getMonth()];
-  }
 
   /* ------------------------------ open/close --------------------- */
   function openModal(trigger) {
@@ -253,7 +213,7 @@
     return !modal.hidden;
   };
   function resetFlow() {
-    state = { viewY: curY, viewM: curM, date: null, slot: null, idempotencyKey: null };
+    state = { leadId: null, scheduleInitialized: false };
     fields = {
       name: "", email: "", phone: "", company: "",
       site: "", about: "", teamSize: "",
@@ -272,16 +232,12 @@
       el.hidden = true;
       el.textContent = "";
     });
-    if (confirmBtn) {
-      confirmBtn.disabled = false;
-      confirmBtn.textContent = confirmBtnDefaultText;
+    if (calendlyContainerEl) {
+      calendlyContainerEl.hidden = true;
+      calendlyContainerEl.innerHTML = "";
     }
-    renderCal();
-  }
-
-  function genId() {
-    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
-    return Date.now() + "-" + Math.random().toString(36).slice(2);
+    if (scheduleLoadingEl) scheduleLoadingEl.hidden = false;
+    if (scheduleFallbackEl) scheduleFallbackEl.hidden = true;
   }
 
   document.addEventListener("click", function (e) {
@@ -315,13 +271,7 @@
     track("booking_step_view", { step: key });
     var active = modal.querySelector('[data-step="' + key + '"]');
     if (!active) return;
-    // Prefer the day cell / slot / field over the calendar's own prev-month
-    // chevron, which would otherwise win as the first <button> in the DOM.
-    var focusable =
-      active.querySelector("input, textarea") ||
-      active.querySelector(".sched__day:not([disabled])") ||
-      active.querySelector(".sched__slot") ||
-      active.querySelector("button:not(.sched__nav)");
+    var focusable = active.querySelector("input, textarea") || active.querySelector("button");
     if (focusable) window.setTimeout(function () { focusable.focus(); }, 80);
   }
 
@@ -415,172 +365,19 @@
       var currentStep = btn.closest("[data-step]");
       var currentKey = currentStep ? currentStep.getAttribute("data-step") : null;
       if (currentKey && !validateStep(currentKey)) return;
+      var nextKey = btn.getAttribute("data-step-next");
       if (currentKey === "goals") {
         track("lead_qualified", { objective: fields.objective, timeline: fields.timeline, teamSize: fields.teamSize });
       }
-      showPanel(btn.getAttribute("data-step-next"));
+      showPanel(nextKey);
+      if (nextKey === "schedule") {
+        submitApplication();
+        initCalendly();
+      }
     });
   });
 
-  /* ------------------------------ calendar ------------------------ */
-  function monthsFromCur() {
-    return (state.viewY - curY) * 12 + (state.viewM - curM);
-  }
-  function shiftMonth(delta) {
-    var target = monthsFromCur() + delta;
-    if (target < 0 || target > MAX_MONTHS_AHEAD) return;
-    var d = new Date(state.viewY, state.viewM + delta, 1);
-    state.viewY = d.getFullYear();
-    state.viewM = d.getMonth();
-    renderCal();
-  }
-  if (calPrev) calPrev.addEventListener("click", function () { shiftMonth(-1); });
-  if (calNext) calNext.addEventListener("click", function () { shiftMonth(1); });
-
-  function renderCal() {
-    if (!calGrid) return;
-    if (calWeekdays && !calWeekdays.children.length) {
-      calWeekdays.innerHTML = WEEKDAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("");
-    }
-    if (calMonth) calMonth.textContent = capitalize(MONTHS[state.viewM]) + " " + state.viewY;
-    if (calPrev) calPrev.disabled = monthsFromCur() <= 0;
-    if (calNext) calNext.disabled = monthsFromCur() >= MAX_MONTHS_AHEAD;
-    calGrid.innerHTML = "";
-    var first = new Date(state.viewY, state.viewM, 1);
-    var startDow = (first.getDay() + 6) % 7; // Monday = 0
-    var daysInMonth = new Date(state.viewY, state.viewM + 1, 0).getDate();
-    var i;
-    for (i = 0; i < startDow; i++) {
-      var blank = document.createElement("span");
-      blank.className = "sched__day sched__day--empty";
-      calGrid.appendChild(blank);
-    }
-    for (var day = 1; day <= daysInMonth; day++) {
-      var dObj = new Date(state.viewY, state.viewM, day);
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "sched__day";
-      btn.textContent = String(day);
-      var isPast = dObj < today0;
-      var isWeekend = dObj.getDay() === 0 || dObj.getDay() === 6;
-      if (isPast || isWeekend) {
-        btn.disabled = true;
-      } else {
-        btn.setAttribute("aria-label", fmtLong(dObj));
-        (function (d) {
-          btn.addEventListener("click", function () { selectDate(d); });
-        })(dObj);
-      }
-      if (state.date && sameDay(state.date, dObj)) btn.setAttribute("aria-pressed", "true");
-      calGrid.appendChild(btn);
-    }
-  }
-
-  function pad2(n) {
-    return n < 10 ? "0" + n : "" + n;
-  }
-  function isoDate(d) {
-    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-  }
-
-  function selectDate(dObj) {
-    state.date = dObj;
-    state.slot = null;
-    renderCal();
-    if (selectedDateLabel) selectedDateLabel.textContent = fmtLong(dObj);
-    renderSlots(SLOTS, false); // suggested slots immediately, no empty flash
-    fetchRealAvailability(dObj);
-    window.setTimeout(function () { showPanel("time"); }, 220);
-  }
-
-  /* ------------------------------- slots --------------------------- */
-  // Renders either the static suggested times (isReal: false — today's
-  // only option, since there is no live Calendar connection yet) or real
-  // freebusy-derived slots from /api/availability once that's configured.
-  // Never presents the suggested list as verified availability — see the
-  // honest-disclaimer text this toggles via data-slots-error.
-  function renderSlots(list, isReal) {
-    if (!slotsEl) return;
-    slotsEl.innerHTML = "";
-    list.forEach(function (s) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "sched__slot";
-      b.textContent = s.label;
-      b.addEventListener("click", function () { selectSlot(s); });
-      slotsEl.appendChild(b);
-    });
-    var slotsErr = modal.querySelector("[data-slots-error]");
-    if (slotsErr) {
-      if (isReal) {
-        slotsErr.hidden = true;
-      } else {
-        slotsErr.textContent = "Horarios sugeridos — confirmaremos la disponibilidad exacta por WhatsApp.";
-        slotsErr.hidden = false;
-      }
-    }
-  }
-
-  function fetchRealAvailability(dObj) {
-    if (!window.fetch) return;
-    fetch("/api/availability?date=" + isoDate(dObj), { headers: { Accept: "application/json" } })
-      .then(function (r) {
-        if (!r.ok) throw new Error("not_configured");
-        return r.json();
-      })
-      .then(function (data) {
-        // Only apply if the user hasn't since moved to a different date.
-        if (data && Array.isArray(data.slots) && data.slots.length && state.date && sameDay(state.date, dObj)) {
-          renderSlots(data.slots, true);
-        }
-      })
-      .catch(function () {
-        /* /api/availability isn't configured yet — stay on the suggested
-           fallback slots already rendered by selectDate(). */
-      });
-  }
-
-  function selectSlot(s) {
-    state.slot = s;
-    // A fresh key per (date, slot) choice: a double-click or network retry
-    // of the SAME chosen slot is deduped server-side; picking a different
-    // slot is correctly treated as a new attempt, not a cached replay.
-    state.idempotencyKey = genId();
-    Array.prototype.forEach.call(slotsEl.querySelectorAll(".sched__slot"), function (b) {
-      b.setAttribute("aria-pressed", b.textContent === s.label ? "true" : "false");
-    });
-    window.setTimeout(function () {
-      renderReview();
-      showPanel("confirm");
-    }, 220);
-  }
-
-  /* ------------------------------ review/confirm -------------------- */
-  function escapeHtml(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-  function humanSchedule() {
-    return state.date && state.slot ? fmtLong(state.date) + " a las " + state.slot.label : "";
-  }
-  function renderReview() {
-    if (!reviewEl) return;
-    var rows = [
-      ["Nombre", fields.name],
-      ["WhatsApp", fields.phone],
-      ["Empresa", fields.company || "—"],
-      ["Horario solicitado", humanSchedule()],
-    ];
-    reviewEl.innerHTML = rows
-      .map(function (r) {
-        return "<div><dt>" + escapeHtml(r[0]) + "</dt><dd>" + escapeHtml(r[1]) + "</dd></div>";
-      })
-      .join("");
-  }
-
-  if (confirmBtn) confirmBtn.addEventListener("click", confirmBooking);
-
+  /* ------------------------- lead submission ------------------------ */
   function postJSON(url, data) {
     if (!window.fetch) return Promise.reject(new Error("fetch_unavailable"));
     var hasAbort = typeof AbortController !== "undefined";
@@ -593,22 +390,19 @@
       signal: hasAbort ? controller.signal : undefined,
     }).then(function (r) {
       if (timer) window.clearTimeout(timer);
-      return r
-        .json()
-        .catch(function () { return {}; })
-        .then(function (body) {
-          if (!r.ok) return Object.assign({ confirmed: false }, body);
-          return body;
-        });
+      return r.json().catch(function () { return {}; });
     }, function (err) {
       if (timer) window.clearTimeout(timer);
       throw err;
     });
   }
 
-  function confirmBooking() {
-    var human = humanSchedule();
-    if (!state.idempotencyKey) state.idempotencyKey = genId();
+  // Submits the application the moment the visitor reaches scheduling —
+  // this is the authoritative lead record regardless of whether they go
+  // on to actually book a time in Calendly. The returned id (when the
+  // secure store is configured) lets the later Calendly-confirmed update
+  // amend THIS record instead of creating a duplicate one.
+  function submitApplication() {
     var payload = {
       name: fields.name,
       email: fields.email,
@@ -619,102 +413,141 @@
       teamSize: fields.teamSize,
       objective: fields.objective,
       timeline: fields.timeline,
-      date: state.date ? isoDate(state.date) : "",
-      slot: state.slot ? state.slot.label : "",
-      humanSchedule: human,
-      durationMinutes: DURATION_MIN,
       source: "martingrow.com",
       hp: fields.hp || "",
       consent: fields.consent === true,
       consentedAt: fields.consentedAt || "",
-      idempotencyKey: state.idempotencyKey,
     };
-    if (confirmBtn) {
-      confirmBtn.disabled = true;
-      confirmBtn.textContent = "Confirmando…";
-    }
-    track("booking_requested", { objective: fields.objective, timeline: fields.timeline });
-
-    postJSON("/api/book", payload)
+    track("lead_submitted", { objective: fields.objective, timeline: fields.timeline });
+    postJSON("/api/lead", payload)
       .then(function (res) {
-        if (res && res.confirmed) {
-          showSuccess(res);
-          track("booking_confirmed", { objective: fields.objective });
-          postJSON("/api/lead", payload).catch(function () {});
-          return;
-        }
-        if (res && res.reason === "slot_taken") {
-          handleSlotTaken();
-          track("booking_slot_taken", {});
-          return;
-        }
-        showError((res && res.reason) || "not_configured");
-        track("booking_failed", { reason: (res && res.reason) || "not_configured" });
-        postJSON("/api/lead", payload).catch(function () {});
+        if (res && res.id) state.leadId = res.id;
       })
       .catch(function () {
-        showError("network_error");
-        track("booking_failed", { reason: "network_error" });
-        postJSON("/api/lead", payload).catch(function () {});
+        /* Lead storage/notification is best-effort — never blocks the
+           visitor from scheduling via Calendly. */
       });
   }
 
-  // Never auto-redirects or fabricates success — the visitor sees an
-  // honest error and chooses, themselves, whether to reach out on
-  // WhatsApp instead. Confirming is re-enabled so "Intentar de nuevo"
-  // (back to the confirm step) can submit again with the same data.
-  function showError(reason) {
-    if (confirmBtn) {
-      confirmBtn.disabled = false;
-      confirmBtn.textContent = confirmBtnDefaultText;
-    }
-    var errTextEl = modal.querySelector("[data-error-text]");
-    var waLink = modal.querySelector("[data-error-whatsapp]");
-    var messages = {
-      consent_required: "Debes aceptar el uso de tus datos para poder agendar tu cita.",
-      rate_limited: "Recibimos demasiadas solicitudes seguidas. Espera unos minutos e intenta de nuevo, o escríbenos directamente.",
-      not_configured: "Nuestro calendario en línea no está disponible en este momento.",
-      network_error: "No pudimos conectar con nuestro servidor. Revisa tu conexión e intenta de nuevo.",
-    };
-    var msg = messages[reason] || "Hubo un problema al procesar tu solicitud.";
-    if (errTextEl) {
-      errTextEl.textContent = msg + " Por favor contáctanos directamente para coordinar tu horario.";
-    }
-    if (waLink) {
-      var text =
-        "Hola, vengo desde martingrow.com. Intenté agendar una llamada" +
-        (humanSchedule() ? " para " + humanSchedule() : "") +
-        " pero no pude completarla en el sitio.\nMi nombre es: " + (fields.name || "") +
-        "\nEmpresa: " + (fields.company || "—");
-      waLink.href = "https://wa.me/18293481068?text=" + encodeURIComponent(text);
-    }
-    showPanel("error");
+  /* ------------------------------ Calendly --------------------------- */
+  var calendlyScriptPromise = null;
+  function loadCalendlyScript() {
+    if (window.Calendly) return Promise.resolve();
+    if (calendlyScriptPromise) return calendlyScriptPromise;
+    calendlyScriptPromise = new Promise(function (resolve, reject) {
+      var existing = document.querySelector('script[src="' + CALENDLY_WIDGET_SRC + '"]');
+      if (existing) {
+        existing.addEventListener("load", function () { resolve(); });
+        existing.addEventListener("error", function () { reject(new Error("calendly_script_error")); });
+        return;
+      }
+      var script = document.createElement("script");
+      script.src = CALENDLY_WIDGET_SRC;
+      script.async = true;
+      script.onload = function () { resolve(); };
+      script.onerror = function () { reject(new Error("calendly_script_error")); };
+      document.head.appendChild(script);
+    });
+    return calendlyScriptPromise;
   }
 
-  // The chosen slot was taken by someone else between selecting it and
-  // confirming — send the visitor back to pick a different time rather
-  // than a dead-end error, and refresh the list so it reflects reality.
-  function handleSlotTaken() {
-    if (confirmBtn) {
-      confirmBtn.disabled = false;
-      confirmBtn.textContent = confirmBtnDefaultText;
+  // Honest fallback — never redirects automatically. directUrl (when
+  // known) lets the visitor open Calendly themselves in a new tab;
+  // WhatsApp is always offered alongside it.
+  function showScheduleFallback(message, directUrl) {
+    if (scheduleLoadingEl) scheduleLoadingEl.hidden = true;
+    if (calendlyContainerEl) calendlyContainerEl.hidden = true;
+    if (scheduleFallbackTextEl) scheduleFallbackTextEl.textContent = message;
+    if (scheduleOpenTabEl) {
+      if (directUrl) {
+        scheduleOpenTabEl.href = directUrl;
+        scheduleOpenTabEl.hidden = false;
+      } else {
+        scheduleOpenTabEl.hidden = true;
+      }
     }
-    var slotsErr = modal.querySelector("[data-slots-error]");
-    if (slotsErr) {
-      slotsErr.textContent = "Ese horario ya no está disponible — elige otro.";
-      slotsErr.hidden = false;
-    }
-    if (state.date) fetchRealAvailability(state.date);
-    showPanel("time");
+    if (scheduleFallbackEl) scheduleFallbackEl.hidden = false;
   }
 
-  function showSuccess(res) {
+  function initCalendly() {
+    if (state.scheduleInitialized) return;
+    state.scheduleInitialized = true;
+
+    if (!window.fetch) {
+      showScheduleFallback("Nuestra agenda en línea no está disponible en este momento.", null);
+      return;
+    }
+
+    fetch("/api/config", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (cfg) {
+        var calendlyUrl = cfg && cfg.calendlyUrl;
+        if (!calendlyUrl) {
+          showScheduleFallback(
+            "Nuestra agenda en línea está siendo configurada. Contáctanos directamente para coordinar tu horario.",
+            null
+          );
+          return;
+        }
+        loadCalendlyScript()
+          .then(function () {
+            if (!window.Calendly || !calendlyContainerEl) throw new Error("calendly_unavailable");
+            if (scheduleLoadingEl) scheduleLoadingEl.hidden = true;
+            calendlyContainerEl.hidden = false;
+            window.Calendly.initInlineWidget({
+              url: calendlyUrl,
+              parentElement: calendlyContainerEl,
+              prefill: { name: fields.name, email: fields.email },
+              utm: { utmSource: "martingrow_site", utmCampaign: "booking_modal" },
+            });
+          })
+          .catch(function () {
+            showScheduleFallback("No pudimos cargar el calendario en este momento.", calendlyUrl);
+          });
+      })
+      .catch(function () {
+        showScheduleFallback("No pudimos cargar el calendario en este momento.", null);
+      });
+  }
+
+  // Calendly's inline embed posts window messages for lifecycle events.
+  // calendly.event_scheduled is the ONLY one treated as a real booking —
+  // viewing the widget, picking a date, etc. never fabricate a success
+  // state, consistent with this flow's no-fake-confirmation requirement.
+  // Note: this is a client-side signal, not a server-verified one — see
+  // CONFIGURATION.md for why (Calendly webhooks need a paid plan).
+  window.addEventListener("message", function (e) {
+    if (e.origin !== "https://calendly.com") return;
+    if (!e.data || typeof e.data.event !== "string" || e.data.event.indexOf("calendly.") !== 0) return;
+
+    if (e.data.event === "calendly.page_height" && calendlyContainerEl) {
+      var h = e.data.payload && e.data.payload.height;
+      var iframe = calendlyContainerEl.querySelector("iframe");
+      if (h && iframe) iframe.style.height = h + "px";
+      return;
+    }
+
+    if (e.data.event === "calendly.event_scheduled") {
+      var payload = e.data.payload || {};
+      var eventUri = payload.event && payload.event.uri;
+      var inviteeUri = payload.invitee && payload.invitee.uri;
+      track("booking_confirmed", { objective: fields.objective });
+      postJSON("/api/lead", {
+        id: state.leadId,
+        consent: true,
+        calendlyConfirmed: true,
+        calendlyEventUri: eventUri || "",
+        calendlyInviteeUri: inviteeUri || "",
+      }).catch(function () {});
+      showSuccess();
+    }
+  });
+
+  function showSuccess() {
     if (successTextEl) {
       successTextEl.innerHTML =
         "Tu sesión estratégica quedó agendada con éxito." +
-        (res && res.meetLink
-          ? '<br /><br />Enlace de la videollamada: <a href="' + res.meetLink + '" target="_blank" rel="noopener noreferrer">' + res.meetLink + "</a>"
-          : "<br /><br />Te enviaremos los detalles por WhatsApp y correo.");
+        "<br /><br />Recibirás la confirmación y el enlace de Google Meet por correo electrónico.";
     }
     showPanel("success");
   }
@@ -746,7 +579,6 @@
     }
   }
 
-  renderCal();
 })();
 
 /* ================================================================== */
@@ -790,14 +622,22 @@
   if (!videoModal) return;
   var modalVideoEl = videoModal.querySelector("[data-video-el]");
 
+  function isBookingOpen() {
+    return Boolean(window.MG && window.MG.isBookingOpen && window.MG.isBookingOpen());
+  }
   function openVideoModal() {
-    if (window.MG && window.MG.isBookingOpen && window.MG.isBookingOpen()) return;
+    if (isBookingOpen()) return;
     videoModal.hidden = false;
+    document.body.style.overflow = "hidden";
     track("video_modal_open", {});
   }
   function closeVideoModal() {
     videoModal.hidden = true;
     if (modalVideoEl) modalVideoEl.pause();
+    // Don't clear the lock if the booking modal is the one holding it —
+    // this fires on mg:booking-open too (see below), right as that
+    // modal sets its own overflow:hidden.
+    if (!isBookingOpen()) document.body.style.overflow = "";
   }
   Array.prototype.forEach.call(videoModal.querySelectorAll("[data-video-modal-close]"), function (el) {
     el.addEventListener("click", closeVideoModal);
@@ -809,17 +649,18 @@
   // immediately if that flow opens while this modal happens to be up.
   document.addEventListener("mg:booking-open", closeVideoModal);
 
-  // Once per browser session, ~10s after load, unless the booking flow
-  // is already open (checked again at fire time, not just at schedule
-  // time, since the user may open it during the wait).
+  // Once per browser session, 8s after load, unless the booking/
+  // application flow is already open (checked again at fire time, not
+  // just at schedule time, since the user may open it during the wait).
   var SHOWN_KEY = "mg_bsl_modal_shown";
   try {
     if (!sessionStorage.getItem(SHOWN_KEY)) {
       window.setTimeout(function () {
         if (sessionStorage.getItem(SHOWN_KEY)) return;
         sessionStorage.setItem(SHOWN_KEY, "1");
+        if (isBookingOpen()) return;
         openVideoModal();
-      }, 10000);
+      }, 8000);
     }
   } catch (e) {
     // sessionStorage unavailable (private browsing) — skip rather than

@@ -2247,12 +2247,30 @@ mark {
   margin-bottom: 0;
 }
 
-/* Calendar (Step 1) + slot grid (Step 2) live inside their own step. */
-.booking-cal {
-  margin-top: 1.5rem;
+/* Calendly scheduling step — the iframe's own height is driven by the
+   calendly.page_height postMessage event (assets/js/main.js), so the
+   modal body (which already scrolls) stays the single scroll surface
+   instead of nesting a second scrollbar inside a fixed-height box. */
+.booking-schedule {
+  margin-top: 1.25rem;
+  min-width: 280px;
+  min-height: 420px;
 }
-.booking-step .sched__slots {
-  margin-top: 1.5rem;
+.booking-schedule iframe {
+  width: 100%;
+  border: 0;
+}
+.booking-schedule__fallback {
+  margin-top: 1.25rem;
+}
+.booking-schedule__fallback .booking-success__actions {
+  margin-top: 1.25rem;
+}
+/* .btn's own display:inline-flex otherwise beats the [hidden] UA rule
+   (equal specificity, author stylesheet wins) — this button toggles
+   hidden via JS depending on whether a direct Calendly URL is known. */
+[data-schedule-open-tab][hidden] {
+  display: none;
 }
 
 .booking-field {
@@ -2610,6 +2628,7 @@ textarea.booking-input {
   text-align: center;
   max-width: 30rem;
   margin-inline: auto;
+  margin-top: 1.5rem;
 }
 .video-modal__eyebrow {
   display: block;
@@ -2620,7 +2639,6 @@ textarea.booking-input {
   color: var(--muted);
 }
 .video-modal__title {
-  margin-top: 0.6rem;
   font-family: var(--font-sans);
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -2628,14 +2646,27 @@ textarea.booking-input {
   font-size: clamp(1.25rem, 1.05rem + 1vw, 1.65rem);
   color: var(--ink);
 }
+.video-modal__text {
+  margin-top: 0.6rem;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
 .video-modal__player {
-  margin-top: 1.5rem;
+  margin-top: 0;
 }
 .video-modal__cta {
   display: flex;
   width: fit-content;
   margin-inline: auto;
   margin-top: 1.75rem;
+}
+.video-modal__hint {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--faint);
 }
 @media (max-width: 600px) {
   .video-modal {

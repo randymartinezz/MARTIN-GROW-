@@ -520,7 +520,7 @@
           <span class="chapter__label reveal" style="transition-delay: 60ms">Cómo Trabajamos</span>
 
           <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            3 minutos. Toda la claridad que necesitas.
+            La siguiente versión de tu negocio empieza aquí.
           </h2>
 
           <p class="chapter__subtitle reveal" style="transition-delay: 140ms">
@@ -549,7 +549,7 @@
           </div>
 
           <a class="btn btn--accent btn--lg reveal" href="#book" data-cta="apply" style="transition-delay: 220ms">
-            Quiero Mi Transformación
+            Agenda una llamada
           </a>
         </div>
       </section>
@@ -923,63 +923,38 @@
             </div>
             <p class="sched__error" data-step-error="goals" hidden></p>
 
-            <button type="button" class="btn btn--accent btn--lg" data-step-next="date">Continuar y Elegir Horario</button>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="schedule">Continuar y Elegir Horario</button>
           </section>
 
-          <!-- STEP 4 — date -->
-          <section class="booking-step" data-step="date">
+          <!-- STEP 4 — Calendly scheduling. Calendly is the source of truth
+               for availability, event creation and Google Calendar sync —
+               see assets/js/main.js for the embed + confirmation listener. -->
+          <section class="booking-step" data-step="schedule">
             <button type="button" class="booking-back" data-step-back="goals">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               Atrás
             </button>
-            <h2 class="booking-step__q">Elige un día</h2>
-            <p class="booking-step__hint">Selecciona el día que mejor te funcione.</p>
-            <div class="booking-cal">
-              <div class="sched__cal-head">
-                <button type="button" class="sched__nav" data-cal-prev aria-label="Mes anterior">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-                </button>
-                <span class="sched__month" data-cal-month></span>
-                <button type="button" class="sched__nav" data-cal-next aria-label="Mes siguiente">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-                </button>
+            <h2 class="booking-step__q">Elige el día y la hora</h2>
+            <p class="booking-step__hint">Llamada estratégica de 30 minutos · hora de Santo Domingo (GMT-4).</p>
+
+            <p class="booking-step__hint" data-schedule-loading>Cargando calendario…</p>
+            <div class="booking-schedule" data-calendly-container hidden></div>
+            <div class="booking-schedule__fallback" data-schedule-fallback hidden>
+              <p class="booking-step__hint" data-schedule-fallback-text>
+                Nuestra agenda en línea no está disponible en este momento.
+              </p>
+              <div class="booking-success__actions">
+                <a class="btn btn--accent btn--lg" data-schedule-open-tab href="#" target="_blank" rel="noopener noreferrer" hidden>
+                  Abrir calendario en una pestaña nueva
+                </a>
+                <a class="btn btn--accent btn--lg" data-schedule-whatsapp href="https://wa.me/18293481068" target="_blank" rel="noopener noreferrer">
+                  Contactar por WhatsApp
+                </a>
               </div>
-              <div class="sched__weekdays" data-cal-weekdays></div>
-              <div class="sched__grid" data-cal-grid></div>
-              <p class="sched__error" data-cal-error hidden></p>
             </div>
           </section>
 
-          <!-- STEP 5 — time -->
-          <section class="booking-step" data-step="time">
-            <button type="button" class="booking-back" data-step-back="date">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-              <span data-selected-date>Cambiar día</span>
-            </button>
-            <h2 class="booking-step__q">Elige un horario</h2>
-            <p class="booking-step__hint">Llamada de 30 minutos · hora de Santo Domingo (GMT-4).</p>
-            <div class="sched__slots" data-slots></div>
-            <p class="sched__error" data-slots-error hidden></p>
-          </section>
-
-          <!-- STEP 6 — review & confirm -->
-          <section class="booking-step" data-step="confirm">
-            <button type="button" class="booking-back" data-step-back="time">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-              Cambiar horario
-            </button>
-            <h2 class="booking-step__q">Confirma tu cita</h2>
-            <p class="booking-step__hint">Revisa que todo esté correcto.</p>
-
-            <dl class="booking-review" data-booking-review></dl>
-            <p class="sched__error" data-contact-error hidden></p>
-
-            <button type="button" class="btn btn--accent btn--lg booking-confirm" data-confirm>
-              Confirmar Cita
-            </button>
-          </section>
-
-          <!-- SUCCESS — only shown for a real, Calendar-confirmed booking -->
+          <!-- SUCCESS — only shown once Calendly confirms a real booking -->
           <section class="booking-step" data-step="success">
             <span class="booking-success__badge" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -994,25 +969,6 @@
             </div>
           </section>
 
-          <!-- ERROR — booking could not be confirmed; honest message, no
-               fabricated confirmation, and a manual (not auto-opened)
-               WhatsApp alternative the visitor chooses to use. -->
-          <section class="booking-step" data-step="error">
-            <h2 class="booking-step__q">No pudimos confirmar tu cita</h2>
-            <p class="booking-step__hint" data-error-text>
-              Hubo un problema al procesar tu solicitud. Por favor contáctanos directamente para coordinar tu horario.
-            </p>
-            <div class="booking-success__actions">
-              <a class="btn btn--accent btn--lg" data-error-whatsapp href="https://wa.me/18293481068" target="_blank" rel="noopener noreferrer">
-                Contactar por WhatsApp
-              </a>
-              <button type="button" class="booking-back booking-back--inline" data-step-back="confirm">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-                Intentar de nuevo
-              </button>
-            </div>
-          </section>
-
         </div>
       </div>
     </div>
@@ -1020,14 +976,10 @@
     <!-- ===================== BSL VIDEO MODAL (delayed, once per session) ===================== -->
     <div class="video-modal" id="video-modal" hidden>
       <div class="video-modal__overlay" data-video-modal-close></div>
-      <div class="video-modal__dialog" role="dialog" aria-modal="true" aria-label="Cómo trabajamos">
+      <div class="video-modal__dialog" role="dialog" aria-modal="true" aria-label="Tu negocio está listo para su siguiente versión">
         <button type="button" class="video-modal__close" data-video-modal-close aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
-        <div class="video-modal__intro">
-          <span class="video-modal__eyebrow">Antes de irte</span>
-          <h2 class="video-modal__title">Mira cómo transformamos tu negocio en 14 días.</h2>
-        </div>
         <div class="bsl-video video-modal__player" data-video-player>
           <button type="button" class="bsl-video__frame" data-video-play aria-label="Reproducir video: Cómo trabajamos">
             <img class="bsl-video__poster" src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg" alt="" loading="lazy" />
@@ -1039,7 +991,17 @@
             <source src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-web.mp4" type="video/mp4" />
           </video>
         </div>
-        <a class="btn btn--accent btn--lg video-modal__cta" href="#book" data-cta="apply">Quiero Mi Transformación</a>
+        <div class="video-modal__intro">
+          <h2 class="video-modal__title">Tu negocio está listo para su siguiente versión.</h2>
+          <p class="video-modal__text">
+            Descubre cómo MARTIN GROW® puede transformar tu presencia digital y
+            ayudarte a construir una infraestructura preparada para crecer.
+          </p>
+        </div>
+        <a class="btn btn--accent btn--lg video-modal__cta" href="#book" data-cta="apply">Agenda una llamada</a>
+        <p class="video-modal__hint">
+          Una conversación estratégica para conocer tu negocio y explorar su siguiente etapa.
+        </p>
       </div>
     </div>
 

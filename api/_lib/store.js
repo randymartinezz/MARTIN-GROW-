@@ -82,6 +82,14 @@ async function saveLead(id, lead, ttlDays) {
   await cmd(["set", "lead:" + id, JSON.stringify(lead), "EX", String(ttlSeconds)]);
 }
 
+// Reads back a previously saved lead by id — used to amend a lead
+// record (e.g. once Calendly confirms the appointment) instead of
+// creating a second, duplicate record for the same application.
+async function getLead(id) {
+  const result = await cmd(["get", "lead:" + id]);
+  return result ? JSON.parse(result) : null;
+}
+
 module.exports = {
   isConfigured,
   reserveOnce,
@@ -89,4 +97,5 @@ module.exports = {
   setIdempotentResult,
   incrementRateLimit,
   saveLead,
+  getLead,
 };
