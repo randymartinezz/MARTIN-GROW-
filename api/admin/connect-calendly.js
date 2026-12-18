@@ -10,12 +10,13 @@
 
    Reads CALENDLY_API_TOKEN from process.env (set directly in Vercel —
    a running function can read a "Sensitive" Vercel env var even
-   though the CLI can't pull/export its value), registers the webhook
-   subscription with Calendly, and stores the resulting signing key in
-   Redis (api/_lib/store.js) rather than as a second Vercel env var —
-   so this whole flow never needs the Vercel CLI or local access to
-   either secret. The signing key itself is never included in this
-   endpoint's response.
+   though the CLI can't pull/export its value). Calendly's webhook
+   signing key is write-only: Calendly never generates or returns one,
+   so this endpoint generates a random key itself and sends it in the
+   create request, then stores that same key in Redis (api/_lib/
+   store.js) rather than as a second Vercel env var — so this whole
+   flow never needs the Vercel CLI or local access to either secret.
+   The key itself is never included in this endpoint's response.
    ==================================================================== */
 
 const crypto = require("crypto");
@@ -128,6 +129,32 @@ module.exports = async (req, res) => {
     return;
   }
 
+  // Calendly's signing key is write-only: the client generates it and
+  // sends it in the create request (it is never returned, by Calendly's
+  // own design — see developer.calendly.com/api-docs/overview/webhooks/
+  // webhook-signatures). Clean up any stale subscription pointing at our
+  // URL first (e.g. one created before this was understood, which has no
+  // usable key) so a retry never accumulates duplicates.
+  try {
+    const listUrl =
+      "https://api.calendly.com/webhook_subscriptions?organization=" +
+      encodeURIComponent(orgUri) +
+      "&user=" +
+      encodeURIComponent(userUri) +
+      "&scope=user&count=100";
+    const listRes = await fetch(listUrl, { headers: { Authorization: "Bearer " + apiToken } });
+    const listData = await listRes.json().catch(() => ({}));
+    const stale = (listData.collection || []).filter((s) => s.callback_url === webhookUrl);
+    for (const sub of stale) {
+      await fetch(sub.uri, { method: "DELETE", headers: { Authorization: "Bearer " + apiToken } });
+    }
+  } catch (err) {
+    res.status(502).json({ error: "calendly_unreachable" });
+    return;
+  }
+
+  const signingKey = crypto.randomBytes(32).toString("hex");
+
   let createData;
   try {
     const createRes = await fetch("https://api.calendly.com/webhook_subscriptions", {
@@ -139,6 +166,7 @@ module.exports = async (req, res) => {
         organization: orgUri,
         user: userUri,
         scope: "user",
+        signing_key: signingKey,
       }),
     });
     createData = await createRes.json().catch(() => ({}));
@@ -148,12 +176,6 @@ module.exports = async (req, res) => {
     }
   } catch (err) {
     res.status(502).json({ error: "calendly_unreachable" });
-    return;
-  }
-
-  const signingKey = createData.resource && createData.resource.signing_key;
-  if (!signingKey) {
-    res.status(502).json({ error: "no_signing_key_returned" });
     return;
   }
 
