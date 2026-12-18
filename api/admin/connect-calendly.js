@@ -29,8 +29,16 @@ function timingSafeTokenMatch(expected, provided) {
   return crypto.timingSafeEqual(expectedBuf, providedBuf);
 }
 
+async function getMe(apiToken) {
+  const meRes = await fetch("https://api.calendly.com/users/me", {
+    headers: { Authorization: "Bearer " + apiToken },
+  });
+  if (!meRes.ok) return null;
+  return meRes.json();
+}
+
 module.exports = async (req, res) => {
-  if (req.method !== "POST") {
+  if (req.method !== "GET" && req.method !== "POST") {
     res.status(405).json({ error: "method_not_allowed" });
     return;
   }
@@ -42,6 +50,34 @@ module.exports = async (req, res) => {
   const setupToken = process.env.ADMIN_SETUP_TOKEN;
   if (!timingSafeTokenMatch(setupToken, req.headers["x-setup-token"])) {
     res.status(403).json({ error: "invalid_setup_token" });
+    return;
+  }
+
+  // GET — read-only diagnostic: lists existing webhook subscriptions for
+  // this account without creating anything, so a retry never risks a
+  // duplicate subscription.
+  if (req.method === "GET") {
+    const apiToken = process.env.CALENDLY_API_TOKEN;
+    if (!apiToken) {
+      res.status(400).json({ error: "token_not_configured" });
+      return;
+    }
+    const me = await getMe(apiToken);
+    const orgUri = me && me.resource && me.resource.current_organization;
+    const userUri = me && me.resource && me.resource.uri;
+    if (!orgUri || !userUri) {
+      res.status(502).json({ error: "calendly_unexpected_response" });
+      return;
+    }
+    const listUrl =
+      "https://api.calendly.com/webhook_subscriptions?organization=" +
+      encodeURIComponent(orgUri) +
+      "&user=" +
+      encodeURIComponent(userUri) +
+      "&scope=user&count=100";
+    const listRes = await fetch(listUrl, { headers: { Authorization: "Bearer " + apiToken } });
+    const listData = await listRes.json().catch(() => ({}));
+    res.status(listRes.ok ? 200 : 502).json(listData);
     return;
   }
 
