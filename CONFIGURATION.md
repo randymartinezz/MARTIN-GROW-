@@ -168,17 +168,18 @@ using Calendly's webhooks, which are available on the Free plan.
 
 1. In Calendly: **Integrations → API & Webhooks → Get a token**
    (a Personal Access Token). Copy it.
-2. In this project's `.env.local` (already git-ignored — never commit
-   it, never paste the token into chat), add:
-   - `CALENDLY_API_TOKEN=` (the token from step 1)
-3. Tell me it's done, and I'll run
-   `node scripts/register-calendly-webhook.js` — it registers the
-   webhook with Calendly and writes the resulting signing key straight
-   into Vercel's environment variables (`CALENDLY_WEBHOOK_SIGNING_KEY`)
-   without it ever being printed or pasted anywhere.
-4. Redeploy. From then on, a real booking is confirmed by Calendly
-   calling `api/calendly-webhook.js` directly — the admin dashboard
-   will show "verificada por servidor" on confirmed leads.
+2. In Vercel → **Settings → Environment Variables**, add
+   `CALENDLY_API_TOKEN` (Production) — directly there, never pasted
+   into chat. Mark it Sensitive if Vercel offers that; it doesn't need
+   to be read back, only used by the running function.
+3. Tell me it's done, and I'll call `/api/admin/connect-calendly`
+   (gated by `ADMIN_SETUP_TOKEN`) — it registers the webhook with
+   Calendly and stores the resulting signing key in Redis, never as
+   something that needs to be pulled, printed, or pasted anywhere.
+4. From then on, a real booking is confirmed by Calendly calling
+   `api/calendly-webhook.js` directly — the admin dashboard will show
+   "verificada por servidor" on confirmed leads. No redeploy needed —
+   the signing key lives in Redis, not in an env var.
 
 ---
 

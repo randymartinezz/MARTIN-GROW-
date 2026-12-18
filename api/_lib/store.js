@@ -174,6 +174,19 @@ async function deleteSession(token) {
   await cmd(["del", "admin:session:" + token]);
 }
 
+// Calendly webhook signing key — stored in Redis rather than a Vercel
+// env var, so registering it never needs the Vercel CLI (and so it
+// works even when CALENDLY_API_TOKEN is a Vercel "Sensitive" variable,
+// which is readable by a running function but not exportable/pullable
+// by the CLI). See api/admin/connect-calendly.js.
+async function getCalendlyWebhookSigningKey() {
+  return cmd(["get", "calendly:webhook_signing_key"]);
+}
+
+async function setCalendlyWebhookSigningKey(key) {
+  await cmd(["set", "calendly:webhook_signing_key", key]);
+}
+
 module.exports = {
   isConfigured,
   reserveOnce,
@@ -197,4 +210,6 @@ module.exports = {
   createSession,
   getSession,
   deleteSession,
+  getCalendlyWebhookSigningKey,
+  setCalendlyWebhookSigningKey,
 };
