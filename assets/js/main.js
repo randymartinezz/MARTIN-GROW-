@@ -470,27 +470,121 @@
 })();
 
 /* ================================================================== */
-/*  BSL video — tap-to-play poster/player for the permanent inline     */
-/*  "watch how it works" section.                                     */
+/*  BSL video — poster/player for the permanent inline "watch how it   */
+/*  works" section. Plays on tap, or automatically (muted) once 60%    */
+/*  of it is visible, pausing again when it scrolls out of view.       */
 /* ================================================================== */
 (function bslVideo() {
   "use strict";
+
+  var VISIBILITY_THRESHOLD = 0.6;
+  var prefersReducedMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  var saveData = Boolean(navigator.connection && navigator.connection.saveData);
+  var allowAutoplay = !prefersReducedMotion && !saveData && "IntersectionObserver" in window;
+
+  var MUTE_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>';
+  var UNMUTE_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9a4 4 0 010 6"/><path d="M19 7a7.5 7.5 0 010 10"/></svg>';
 
   function pauseOthers(activeEl) {
     Array.prototype.forEach.call(document.querySelectorAll("[data-video-el]"), function (v) {
       if (v !== activeEl && !v.paused) v.pause();
     });
   }
+
   Array.prototype.forEach.call(document.querySelectorAll("[data-video-player]"), function (player) {
     var playBtn = player.querySelector("[data-video-play]");
     var videoEl = player.querySelector("[data-video-el]");
+    var muteBtn = player.querySelector("[data-video-mute]");
     if (!playBtn || !videoEl) return;
-    playBtn.addEventListener("click", function () {
-      pauseOthers(videoEl);
+
+    // True once the visitor has explicitly paused it (native controls or
+    // our own mute/play controls) — keeps the scroll observer from
+    // resuming a video they chose to stop.
+    var userPaused = false;
+    // Set right before we call pause() ourselves (leaving the viewport),
+    // so the "pause" handler below can tell that apart from a real
+    // user-initiated pause.
+    var pausingFromObserver = false;
+    // True once the visitor has touched the mute toggle — after that,
+    // re-autoplaying on scroll-back must never override their choice.
+    var soundPreferenceSet = false;
+
+    function reveal() {
       player.setAttribute("data-playing", "true");
       videoEl.hidden = false;
       playBtn.hidden = true;
+    }
+
+    function attemptAutoplay() {
+      if (!allowAutoplay || userPaused) return;
+      if (!soundPreferenceSet) videoEl.muted = true;
+      var playResult = videoEl.play();
+      if (playResult && typeof playResult.then === "function") {
+        playResult.then(reveal).catch(function () {
+          // Autoplay blocked by the browser — leave the poster + play
+          // button in place so the visitor can start it manually.
+        });
+      } else {
+        reveal();
+      }
+    }
+
+    playBtn.addEventListener("click", function () {
+      pauseOthers(videoEl);
+      reveal();
+      userPaused = false;
       videoEl.play().catch(function () {});
     });
+
+    videoEl.addEventListener("play", function () {
+      userPaused = false;
+    });
+    videoEl.addEventListener("pause", function () {
+      if (pausingFromObserver) {
+        pausingFromObserver = false;
+        return;
+      }
+      userPaused = true;
+    });
+
+    if (muteBtn) {
+      var updateMuteButton = function () {
+        var muted = videoEl.muted;
+        muteBtn.setAttribute("aria-label", muted ? "Activar sonido" : "Silenciar");
+        muteBtn.setAttribute("data-muted", muted ? "true" : "false");
+        muteBtn.innerHTML = muted ? MUTE_ICON : UNMUTE_ICON;
+      };
+      updateMuteButton();
+      muteBtn.addEventListener("click", function () {
+        soundPreferenceSet = true;
+        videoEl.muted = !videoEl.muted;
+        updateMuteButton();
+      });
+      videoEl.addEventListener("volumechange", updateMuteButton);
+    }
+
+    if (allowAutoplay) {
+      var observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting && entry.intersectionRatio >= VISIBILITY_THRESHOLD) {
+              if (videoEl.paused) attemptAutoplay();
+            } else if (!videoEl.paused) {
+              pausingFromObserver = true;
+              videoEl.pause();
+            }
+          });
+        },
+        { threshold: [0, VISIBILITY_THRESHOLD] }
+      );
+      observer.observe(player);
+      window.addEventListener("pagehide", function () {
+        observer.disconnect();
+      });
+    }
   });
 })();
