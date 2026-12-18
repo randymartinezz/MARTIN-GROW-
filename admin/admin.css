@@ -380,6 +380,8 @@ table.admin-table {
 .admin-pill--en_negociacion { background: rgba(255, 159, 67, 0.16); color: #ffc694; border-color: rgba(255, 159, 67, 0.35); }
 .admin-pill--ganado { background: rgba(110, 209, 140, 0.2); color: #9fe6b4; border-color: rgba(110, 209, 140, 0.4); }
 .admin-pill--perdido { background: rgba(255, 99, 99, 0.16); color: #ffb3b3; border-color: rgba(255, 99, 99, 0.35); }
+.admin-pill--active { background: rgba(110, 209, 140, 0.16); color: #9fe6b4; border-color: rgba(110, 209, 140, 0.35); }
+.admin-pill--canceled { background: rgba(255, 99, 99, 0.16); color: #ffb3b3; border-color: rgba(255, 99, 99, 0.35); }
 
 /* --------------------------------- Forms ------------------------------ */
 .admin-field {
@@ -636,6 +638,235 @@ table.admin-table {
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+
+/* -------------------------------- Calendar ---------------------------- */
+.admin-calendar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.admin-calendar-toolbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.admin-calendar-toolbar__label {
+  min-width: 9rem;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--adm-text);
+  text-transform: capitalize;
+}
+.admin-icon-btn {
+  font: inherit;
+  width: 2.1rem;
+  height: 2.1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  color: var(--adm-text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.admin-icon-btn:hover {
+  background: var(--adm-glass-strong);
+  border-color: var(--adm-glass-border-strong);
+}
+.admin-view-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.admin-view-toggle button {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--adm-text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.admin-view-toggle button.is-active {
+  background: var(--adm-glass-strong);
+  color: var(--adm-text);
+}
+
+.admin-calendar-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  margin-top: 1.1rem;
+}
+@media (min-width: 960px) {
+  .admin-calendar-layout {
+    grid-template-columns: 1.3fr 1fr;
+    align-items: start;
+  }
+}
+
+.admin-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.4rem;
+}
+.admin-calendar-grid[hidden] {
+  display: none;
+}
+.admin-calendar-weekday {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--adm-text-faint);
+  text-align: center;
+  padding-bottom: 0.3rem;
+}
+.admin-calendar-day {
+  min-height: 4.2rem;
+  padding: 0.4rem 0.45rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.admin-calendar-day:hover {
+  background: var(--adm-row-hover);
+  border-color: var(--adm-glass-border-strong);
+}
+.admin-calendar-day.is-outside {
+  opacity: 0.35;
+}
+.admin-calendar-day.is-today {
+  border-color: var(--adm-sand);
+  box-shadow: 0 0 0 1px var(--adm-sand) inset;
+}
+.admin-calendar-day.is-selected {
+  background: var(--adm-glass-strong);
+}
+.admin-calendar-day__num {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--adm-text);
+}
+.admin-calendar-day__dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+.admin-calendar-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #9fe6b4;
+}
+.admin-calendar-dot.is-canceled {
+  background: #ffb3b3;
+}
+.admin-calendar-day__more {
+  font-size: 0.64rem;
+  color: var(--adm-text-faint);
+}
+
+.admin-calendar-week {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.admin-calendar-week[hidden] {
+  display: none;
+}
+.admin-calendar-week-day {
+  border-radius: 0.75rem;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 0.7rem 0.9rem;
+}
+.admin-calendar-week-day.is-today {
+  border-color: var(--adm-sand);
+}
+.admin-calendar-week-day__head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--adm-text-muted);
+  text-transform: capitalize;
+  margin-bottom: 0.45rem;
+}
+.admin-calendar-week-day__empty {
+  font-size: 0.78rem;
+  color: var(--adm-text-faint);
+}
+
+.admin-meeting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+.admin-meeting-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.admin-meeting-row:hover {
+  background: var(--adm-glass-strong);
+  border-color: var(--adm-glass-border-strong);
+}
+.admin-meeting-row__time {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--adm-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.admin-meeting-row__main {
+  flex: 1;
+  min-width: 0;
+}
+.admin-meeting-row__name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--adm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-meeting-row__sub {
+  font-size: 0.76rem;
+  color: var(--adm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-meeting-row__meet {
+  color: var(--adm-link);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .admin-loading {
