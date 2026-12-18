@@ -87,9 +87,11 @@
       var tab = btn.getAttribute("data-view-tab");
       tabButtons.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
       hide(document.getElementById("view-leads"));
+      hide(document.getElementById("view-calendar"));
       hide(document.getElementById("view-users"));
       show(document.getElementById("view-" + tab));
       if (tab === "users") loadUsers();
+      if (tab === "calendar") initCalendarTab();
     });
   });
 
@@ -382,6 +384,302 @@
       changePasswordForm.reset();
       show(changePasswordSuccess);
     });
+  });
+
+  /* -------------------------------- Calendar ------------------------------ */
+  var WEEKDAY_LABELS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  var MONTH_LABELS = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+  ];
+
+  var calInitialized = false;
+  var calMode = "month";
+  var calAnchor = new Date();
+  var calGridEvents = [];
+  var calUpcomingEvents = [];
+  var calShowingDayKey = null;
+
+  function dateKey(d) {
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+  function startOfDay(d) {
+    var r = new Date(d);
+    r.setHours(0, 0, 0, 0);
+    return r;
+  }
+  function addDays(d, n) {
+    var r = new Date(d);
+    r.setDate(r.getDate() + n);
+    return r;
+  }
+  // Monday-first week offset (0 = Monday … 6 = Sunday).
+  function mondayOffset(d) {
+    return (d.getDay() + 6) % 7;
+  }
+  function mondayOfWeek(d) {
+    return addDays(startOfDay(d), -mondayOffset(d));
+  }
+  function fmtTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" });
+  }
+  function fmtDayLabel(d) {
+    return d.toLocaleDateString("es-DO", { weekday: "short", day: "numeric", month: "short" });
+  }
+
+  function initCalendarTab() {
+    if (calInitialized) return;
+    calInitialized = true;
+
+    document.getElementById("cal-prev").addEventListener("click", function () { shiftCalendar(-1); });
+    document.getElementById("cal-next").addEventListener("click", function () { shiftCalendar(1); });
+    document.getElementById("cal-today").addEventListener("click", function () {
+      calAnchor = new Date();
+      loadCalendarGrid();
+    });
+    Array.prototype.slice.call(document.querySelectorAll("[data-cal-mode]")).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        calMode = btn.getAttribute("data-cal-mode");
+        document.querySelectorAll("[data-cal-mode]").forEach(function (b) {
+          b.classList.toggle("is-active", b === btn);
+        });
+        document.getElementById("cal-month-grid").hidden = calMode !== "month";
+        document.getElementById("cal-weekdays").hidden = calMode !== "month";
+        document.getElementById("cal-week-view").hidden = calMode !== "week";
+        loadCalendarGrid();
+      });
+    });
+
+    var weekdaysEl = document.getElementById("cal-weekdays");
+    WEEKDAY_LABELS.forEach(function (label) {
+      var el = document.createElement("div");
+      el.className = "admin-calendar-weekday";
+      el.textContent = label;
+      weekdaysEl.appendChild(el);
+    });
+
+    loadCalendarGrid();
+    loadUpcoming();
+  }
+
+  function shiftCalendar(dir) {
+    if (calMode === "month") {
+      calAnchor = new Date(calAnchor.getFullYear(), calAnchor.getMonth() + dir, 1);
+    } else {
+      calAnchor = addDays(calAnchor, dir * 7);
+    }
+    loadCalendarGrid();
+  }
+
+  function calendarWindow() {
+    if (calMode === "week") {
+      var weekStart = mondayOfWeek(calAnchor);
+      return { start: weekStart, end: addDays(weekStart, 7) };
+    }
+    var monthStart = new Date(calAnchor.getFullYear(), calAnchor.getMonth(), 1);
+    var monthEnd = new Date(calAnchor.getFullYear(), calAnchor.getMonth() + 1, 1);
+    return { start: mondayOfWeek(monthStart), end: addDays(mondayOfWeek(addDays(monthEnd, -1)), 7) };
+  }
+
+  function loadCalendarGrid() {
+    var win = calendarWindow();
+    document.getElementById("cal-label").textContent =
+      calMode === "week"
+        ? fmtDayLabel(win.start) + " – " + fmtDayLabel(addDays(win.end, -1))
+        : MONTH_LABELS[calAnchor.getMonth()] + " " + calAnchor.getFullYear();
+
+    api("/api/admin/calendar?start=" + encodeURIComponent(win.start.toISOString()) + "&end=" + encodeURIComponent(win.end.toISOString()))
+      .then(function (res) {
+        calGridEvents = res.ok ? (res.data.events || []) : [];
+        if (calMode === "month") renderMonthGrid(win);
+        else renderWeekView(win);
+      });
+  }
+
+  function loadUpcoming() {
+    var start = new Date();
+    var end = addDays(start, 120);
+    api("/api/admin/calendar?start=" + encodeURIComponent(start.toISOString()) + "&end=" + encodeURIComponent(end.toISOString()))
+      .then(function (res) {
+        if (!res.ok) return;
+        calUpcomingEvents = (res.data.events || [])
+          .filter(function (ev) { return ev.status === "active"; })
+          .sort(function (a, b) { return new Date(a.startTime) - new Date(b.startTime); })
+          .slice(0, 25);
+        if (!calShowingDayKey) renderUpcomingList(calUpcomingEvents, "Próximas reuniones");
+      });
+  }
+
+  function eventsByDay(events) {
+    var map = {};
+    events.forEach(function (ev) {
+      var k = dateKey(new Date(ev.startTime));
+      (map[k] = map[k] || []).push(ev);
+    });
+    return map;
+  }
+
+  function renderMonthGrid(win) {
+    var grid = document.getElementById("cal-month-grid");
+    grid.innerHTML = "";
+    var byDay = eventsByDay(calGridEvents);
+    var today = dateKey(new Date());
+    var cursor = new Date(win.start);
+    while (cursor < win.end) {
+      (function (day) {
+        var k = dateKey(day);
+        var dayEvents = byDay[k] || [];
+        var cell = document.createElement("div");
+        cell.className = "admin-calendar-day";
+        if (day.getMonth() !== calAnchor.getMonth()) cell.classList.add("is-outside");
+        if (k === today) cell.classList.add("is-today");
+        if (k === calShowingDayKey) cell.classList.add("is-selected");
+        var num = document.createElement("div");
+        num.className = "admin-calendar-day__num";
+        num.textContent = String(day.getDate());
+        cell.appendChild(num);
+        if (dayEvents.length) {
+          var dots = document.createElement("div");
+          dots.className = "admin-calendar-day__dots";
+          dayEvents.slice(0, 5).forEach(function (ev) {
+            var dot = document.createElement("span");
+            dot.className = "admin-calendar-dot" + (ev.status === "canceled" ? " is-canceled" : "");
+            dots.appendChild(dot);
+          });
+          cell.appendChild(dots);
+        }
+        cell.addEventListener("click", function () { showDayMeetings(k, dayEvents, day); });
+        grid.appendChild(cell);
+      })(new Date(cursor));
+      cursor = addDays(cursor, 1);
+    }
+  }
+
+  function renderWeekView(win) {
+    var wrap = document.getElementById("cal-week-view");
+    wrap.innerHTML = "";
+    var byDay = eventsByDay(calGridEvents);
+    var today = dateKey(new Date());
+    var cursor = new Date(win.start);
+    while (cursor < win.end) {
+      (function (day) {
+        var k = dateKey(day);
+        var dayEvents = (byDay[k] || []).slice().sort(function (a, b) { return new Date(a.startTime) - new Date(b.startTime); });
+        var block = document.createElement("div");
+        block.className = "admin-calendar-week-day" + (k === today ? " is-today" : "");
+        var head = document.createElement("div");
+        head.className = "admin-calendar-week-day__head";
+        head.textContent = fmtDayLabel(day);
+        block.appendChild(head);
+        if (!dayEvents.length) {
+          var empty = document.createElement("div");
+          empty.className = "admin-calendar-week-day__empty";
+          empty.textContent = "Sin reuniones";
+          block.appendChild(empty);
+        } else {
+          dayEvents.forEach(function (ev) { block.appendChild(meetingRow(ev)); });
+        }
+        wrap.appendChild(block);
+      })(new Date(cursor));
+      cursor = addDays(cursor, 1);
+    }
+  }
+
+  function showDayMeetings(k, dayEvents, day) {
+    calShowingDayKey = k;
+    renderMonthGrid(calendarWindow());
+    var sorted = dayEvents.slice().sort(function (a, b) { return new Date(a.startTime) - new Date(b.startTime); });
+    renderUpcomingList(sorted, "Reuniones — " + fmtDayLabel(day), true);
+  }
+
+  function renderUpcomingList(events, heading, showReset) {
+    var headingEl = document.querySelector('[id="view-calendar"] h3');
+    if (headingEl) headingEl.textContent = heading;
+    var list = document.getElementById("cal-upcoming-list");
+    var emptyEl = document.getElementById("cal-upcoming-empty");
+    list.innerHTML = "";
+    if (showReset) {
+      var resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "admin-btn admin-btn--ghost";
+      resetBtn.style.marginBottom = "0.6rem";
+      resetBtn.textContent = "Ver próximas reuniones";
+      resetBtn.addEventListener("click", function () {
+        calShowingDayKey = null;
+        renderMonthGrid(calendarWindow());
+        renderUpcomingList(calUpcomingEvents, "Próximas reuniones");
+      });
+      list.appendChild(resetBtn);
+    }
+    events.forEach(function (ev) { list.appendChild(meetingRow(ev)); });
+    emptyEl.hidden = events.length > 0;
+  }
+
+  function meetingRow(ev) {
+    var row = document.createElement("div");
+    row.className = "admin-meeting-row";
+    var time = document.createElement("div");
+    time.className = "admin-meeting-row__time";
+    time.textContent = fmtTime(ev.startTime);
+    row.appendChild(time);
+
+    var main = document.createElement("div");
+    main.className = "admin-meeting-row__main";
+    var name = document.createElement("div");
+    name.className = "admin-meeting-row__name";
+    name.textContent = ev.company || ev.inviteeName || ev.eventName || "Reunión";
+    main.appendChild(name);
+    var sub = document.createElement("div");
+    sub.className = "admin-meeting-row__sub";
+    sub.textContent = ev.inviteeName || "";
+    main.appendChild(sub);
+    if (ev.meetUrl) {
+      var meet = document.createElement("div");
+      meet.className = "admin-meeting-row__meet";
+      meet.textContent = "Google Meet ↗";
+      main.appendChild(meet);
+    }
+    row.appendChild(main);
+
+    var pill = document.createElement("span");
+    pill.className = "admin-pill admin-pill--" + (ev.status === "canceled" ? "canceled" : "active");
+    pill.textContent = ev.status === "canceled" ? "Cancelada" : "Confirmada";
+    row.appendChild(pill);
+
+    row.addEventListener("click", function () {
+      if (ev.leadId) {
+        openLead(ev.leadId);
+      } else {
+        openMeetingDetail(ev);
+      }
+    });
+    return row;
+  }
+
+  var meetingModal = document.getElementById("meeting-modal-backdrop");
+  var meetingDetailGrid = document.getElementById("meeting-detail-grid");
+
+  function openMeetingDetail(ev) {
+    document.getElementById("meeting-modal-title").textContent = ev.eventName || "Reunión";
+    meetingDetailGrid.innerHTML = "";
+    var rows = [
+      ["Invitado", escapeHtml(ev.inviteeName || "—")],
+      ["Email", escapeHtml(ev.inviteeEmail || "—")],
+      ["Fecha y hora", fmtDate(ev.startTime) + " — " + fmtTime(ev.startTime)],
+      ["Estado", ev.status === "canceled" ? "Cancelada" : "Confirmada"],
+      ["Google Meet", ev.meetUrl
+        ? '<a href="' + escapeHtml(ev.meetUrl) + '" target="_blank" rel="noopener">Unirse</a>'
+        : "—"],
+    ];
+    if (ev.canceledReason) rows.push(["Motivo de cancelación", escapeHtml(ev.canceledReason)]);
+    rows.forEach(function (r) { meetingDetailGrid.appendChild(detailItem(r[0], r[1])); });
+    show(meetingModal);
+  }
+  document.getElementById("meeting-modal-close").addEventListener("click", function () { hide(meetingModal); });
+  meetingModal.addEventListener("click", function (e) {
+    if (e.target === meetingModal) hide(meetingModal);
   });
 
   checkSession();
