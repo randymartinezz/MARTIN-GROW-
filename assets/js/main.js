@@ -128,12 +128,42 @@
 })();
 
 /* ================================================================== */
-/*  Booking modal — calendar → time → contact, then a premium         */
-/*  confirmation with an optional 3-question micro-discovery step.    */
-/*  No backend: confirming quietly opens a pre-filled email.          */
+/*  Lightweight analytics — no PII in any event payload. Pushes to    */
+/*  window.dataLayer so a provider (GA4/GTM) can be wired in later    */
+/*  without touching this file again; with none configured it's a     */
+/*  harmless no-op array.                                             */
+/* ================================================================== */
+(function analytics() {
+  "use strict";
+  window.MG = window.MG || {};
+  window.MG.track = function track(event, data) {
+    try {
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push(Object.assign({ event: event, timestamp: Date.now() }, data || {}));
+    } catch (e) {}
+  };
+  document.addEventListener("click", function (e) {
+    var cta = e.target.closest("[data-cta]");
+    if (cta) {
+      window.MG.track("cta_click", {
+        cta: cta.getAttribute("data-cta"),
+        label: (cta.textContent || "").trim().slice(0, 60),
+      });
+    }
+  });
+})();
+
+/* ================================================================== */
+/*  Booking modal — a multi-step qualification form (contact →        */
+/*  business → goals) followed by an embedded Calendly scheduler.     */
+/*  Calendly is the source of truth for availability, event creation  */
+/*  and Google Calendar sync (see CONFIGURATION.md). POST /api/lead   */
+/*  always captures the application regardless of whether the visitor */
+/*  goes on to complete scheduling.                                   */
 /* ================================================================== */
 (function bookingModal() {
   "use strict";
+  var track = window.MG && window.MG.track ? window.MG.track : function () {};
 
   var modal = document.getElementById("booking-modal");
   if (!modal) return;
@@ -141,58 +171,30 @@
   var dialog = modal.querySelector(".booking-modal__dialog");
   var panels = Array.prototype.slice.call(modal.querySelectorAll("[data-step]"));
 
-  var BOOK_EMAIL = "hello@martingrow.com";
-  var DURATION_MIN = 30;
-  var MAX_MONTHS_AHEAD = 3;
-  var SLOTS = [
-    { label: "9:00 AM" },
-    { label: "10:00 AM" },
-    { label: "11:00 AM" },
-    { label: "1:00 PM" },
-    { label: "2:00 PM" },
-    { label: "3:00 PM" },
-    { label: "4:00 PM" },
-  ];
-  var MONTHS = [
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-  ];
-  var WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
-  var WEEKDAYS_LONG = [
-    "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
-  ];
+  var progressEl = modal.querySelector("[data-booking-progress]");
+  var progressText = modal.querySelector("[data-progress-text]");
+  var progressFill = modal.querySelector("[data-progress-fill]");
+  var scheduleLoadingEl = modal.querySelector("[data-schedule-loading]");
+  var calendlyContainerEl = modal.querySelector("[data-calendly-container]");
+  var scheduleFallbackEl = modal.querySelector("[data-schedule-fallback]");
+  var scheduleFallbackTextEl = modal.querySelector("[data-schedule-fallback-text]");
+  var scheduleOpenTabEl = modal.querySelector("[data-schedule-open-tab]");
 
-  var calMonth = modal.querySelector("[data-cal-month]");
-  var calGrid = modal.querySelector("[data-cal-grid]");
-  var calWeekdays = modal.querySelector("[data-cal-weekdays]");
-  var calPrev = modal.querySelector("[data-cal-prev]");
-  var calNext = modal.querySelector("[data-cal-next]");
-  var slotsEl = modal.querySelector("[data-slots]");
-  var selectedDateLabel = modal.querySelector("[data-selected-date]");
-  var nameInput = modal.querySelector("#booking-name");
-  var phoneInput = modal.querySelector("#booking-phone");
-  var contactError = modal.querySelector("[data-contact-error]");
-  var confirmBtn = modal.querySelector("[data-confirm]");
-  var prepareBtn = modal.querySelector("[data-prepare]");
-  var discoverySendBtn = modal.querySelector("[data-discovery-send]");
+  var PROGRESS_STEPS = [
+    "q-name", "q-email", "q-phone", "q-company", "q-industry",
+    "q-stage", "q-objectives", "q-timeline", "q-site", "consent", "schedule",
+  ];
+  var CALENDLY_WIDGET_SRC = "https://assets.calendly.com/assets/external/widget.js";
+  var WHATSAPP_CONSENT_VERSION = "whatsapp-consent-v1";
 
-  var now = new Date();
-  var curY = now.getFullYear();
-  var curM = now.getMonth();
-  var today0 = new Date(curY, curM, now.getDate());
-
-  var state = { viewY: curY, viewM: curM, date: null, slot: null, name: "", phone: "" };
+  var state = { leadId: null, scheduleInitialized: false };
+  var fields = {
+    name: "", email: "", phone: "", company: "",
+    industry: "", stage: "", objectives: [], timeline: "", site: "",
+    hp: "",
+    whatsappConsent: false, whatsappConsentedAt: "", whatsappConsentVersion: "",
+  };
   var lastTrigger = null;
-
-  function sameDay(a, b) {
-    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  }
-  function capitalize(s) {
-    return s.charAt(0).toUpperCase() + s.slice(1);
-  }
-  function fmtLong(d) {
-    return WEEKDAYS_LONG[d.getDay()] + " " + d.getDate() + " de " + MONTHS[d.getMonth()];
-  }
 
   /* ------------------------------ open/close --------------------- */
   function openModal(trigger) {
@@ -200,7 +202,8 @@
     modal.hidden = false;
     document.body.style.overflow = "hidden";
     resetFlow();
-    showPanel("date");
+    showPanel("welcome");
+    track("booking_modal_open", {});
   }
   function closeModal() {
     modal.hidden = true;
@@ -208,14 +211,29 @@
     if (lastTrigger && lastTrigger.focus) lastTrigger.focus();
   }
   function resetFlow() {
-    state = { viewY: curY, viewM: curM, date: null, slot: null, name: "", phone: "" };
-    if (nameInput) nameInput.value = "";
-    if (phoneInput) phoneInput.value = "";
-    if (contactError) {
-      contactError.hidden = true;
-      contactError.textContent = "";
+    state = { leadId: null, scheduleInitialized: false };
+    fields = {
+      name: "", email: "", phone: "", company: "",
+      industry: "", stage: "", objectives: [], timeline: "", site: "",
+      hp: "",
+      whatsappConsent: false, whatsappConsentedAt: "", whatsappConsentVersion: "",
+    };
+    Array.prototype.forEach.call(modal.querySelectorAll(".booking-input"), function (el) {
+      el.value = "";
+    });
+    Array.prototype.forEach.call(modal.querySelectorAll(".booking-choice"), function (el) {
+      el.removeAttribute("aria-pressed");
+    });
+    Array.prototype.forEach.call(modal.querySelectorAll(".sched__error"), function (el) {
+      el.hidden = true;
+      el.textContent = "";
+    });
+    if (calendlyContainerEl) {
+      calendlyContainerEl.hidden = true;
+      calendlyContainerEl.innerHTML = "";
     }
-    renderCal();
+    if (scheduleLoadingEl) scheduleLoadingEl.hidden = false;
+    if (scheduleFallbackEl) scheduleFallbackEl.hidden = true;
   }
 
   document.addEventListener("click", function (e) {
@@ -225,9 +243,14 @@
       openModal(trigger);
       return;
     }
-    if (e.target.closest("[data-booking-close]")) {
+    var closeTrigger = e.target.closest("[data-booking-close]");
+    if (closeTrigger) {
       e.preventDefault();
       closeModal();
+      if (closeTrigger.hasAttribute("data-return-home")) {
+        var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      }
     }
   });
 
@@ -245,16 +268,27 @@
     panels.forEach(function (p) {
       p.classList.toggle("is-active", p.getAttribute("data-step") === key);
     });
+    updateProgress(key);
+    track("booking_step_view", { step: key });
     var active = modal.querySelector('[data-step="' + key + '"]');
     if (!active) return;
-    // Prefer the day cell / slot / field over the calendar's own prev-month
-    // chevron, which would otherwise win as the first <button> in the DOM.
     var focusable =
       active.querySelector("input, textarea") ||
-      active.querySelector(".sched__day:not([disabled])") ||
-      active.querySelector(".sched__slot") ||
-      active.querySelector("button:not(.sched__nav)");
+      active.querySelector(".booking-choice") ||
+      active.querySelector("button");
     if (focusable) window.setTimeout(function () { focusable.focus(); }, 80);
+  }
+
+  function updateProgress(key) {
+    if (!progressEl) return;
+    var idx = PROGRESS_STEPS.indexOf(key);
+    if (idx === -1) {
+      progressEl.setAttribute("data-visible", "false");
+      return;
+    }
+    progressEl.setAttribute("data-visible", "true");
+    if (progressText) progressText.textContent = "Paso " + (idx + 1) + " de " + PROGRESS_STEPS.length;
+    if (progressFill) progressFill.style.width = Math.round(((idx + 1) / PROGRESS_STEPS.length) * 100) + "%";
   }
 
   Array.prototype.forEach.call(modal.querySelectorAll("[data-step-back]"), function (btn) {
@@ -263,187 +297,345 @@
     });
   });
 
-  /* ------------------------------ calendar ------------------------ */
-  function monthsFromCur() {
-    return (state.viewY - curY) * 12 + (state.viewM - curM);
-  }
-  function shiftMonth(delta) {
-    var target = monthsFromCur() + delta;
-    if (target < 0 || target > MAX_MONTHS_AHEAD) return;
-    var d = new Date(state.viewY, state.viewM + delta, 1);
-    state.viewY = d.getFullYear();
-    state.viewM = d.getMonth();
-    renderCal();
-  }
-  if (calPrev) calPrev.addEventListener("click", function () { shiftMonth(-1); });
-  if (calNext) calNext.addEventListener("click", function () { shiftMonth(1); });
-
-  function renderCal() {
-    if (!calGrid) return;
-    if (calWeekdays && !calWeekdays.children.length) {
-      calWeekdays.innerHTML = WEEKDAYS.map(function (d) { return "<span>" + d + "</span>"; }).join("");
-    }
-    if (calMonth) calMonth.textContent = capitalize(MONTHS[state.viewM]) + " " + state.viewY;
-    if (calPrev) calPrev.disabled = monthsFromCur() <= 0;
-    if (calNext) calNext.disabled = monthsFromCur() >= MAX_MONTHS_AHEAD;
-    calGrid.innerHTML = "";
-    var first = new Date(state.viewY, state.viewM, 1);
-    var startDow = (first.getDay() + 6) % 7; // Monday = 0
-    var daysInMonth = new Date(state.viewY, state.viewM + 1, 0).getDate();
-    var i;
-    for (i = 0; i < startDow; i++) {
-      var blank = document.createElement("span");
-      blank.className = "sched__day sched__day--empty";
-      calGrid.appendChild(blank);
-    }
-    for (var day = 1; day <= daysInMonth; day++) {
-      var dObj = new Date(state.viewY, state.viewM, day);
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "sched__day";
-      btn.textContent = String(day);
-      var isPast = dObj < today0;
-      var isWeekend = dObj.getDay() === 0 || dObj.getDay() === 6;
-      if (isPast || isWeekend) {
-        btn.disabled = true;
-      } else {
-        btn.setAttribute("aria-label", fmtLong(dObj));
-        (function (d) {
-          btn.addEventListener("click", function () { selectDate(d); });
-        })(dObj);
-      }
-      if (state.date && sameDay(state.date, dObj)) btn.setAttribute("aria-pressed", "true");
-      calGrid.appendChild(btn);
-    }
-  }
-
-  function selectDate(dObj) {
-    state.date = dObj;
-    state.slot = null;
-    renderCal();
-    if (selectedDateLabel) selectedDateLabel.textContent = fmtLong(dObj);
-    renderSlots();
-    window.setTimeout(function () { showPanel("time"); }, 220);
-  }
-
-  /* ------------------------------- slots --------------------------- */
-  function renderSlots() {
-    if (!slotsEl) return;
-    slotsEl.innerHTML = "";
-    SLOTS.forEach(function (s) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "sched__slot";
-      b.textContent = s.label;
-      b.addEventListener("click", function () { selectSlot(s); });
-      slotsEl.appendChild(b);
-    });
-  }
-  function selectSlot(s) {
-    state.slot = s;
-    Array.prototype.forEach.call(slotsEl.querySelectorAll(".sched__slot"), function (b) {
-      b.setAttribute("aria-pressed", b.textContent === s.label ? "true" : "false");
-    });
-    window.setTimeout(function () { showPanel("contact"); }, 220);
-  }
-
-  /* ------------------------------ contact -------------------------- */
-  if (confirmBtn) confirmBtn.addEventListener("click", confirmBooking);
-  [nameInput, phoneInput].forEach(function (input) {
-    if (!input) return;
-    input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        confirmBooking();
-      }
-    });
-  });
-
-  function confirmBooking() {
-    var name = nameInput ? nameInput.value.trim() : "";
-    var phone = phoneInput ? phoneInput.value.trim() : "";
-    var phoneDigits = phone.replace(/[^\d]/g, "");
-    if (!name || phoneDigits.length < 7) {
-      if (contactError) {
-        contactError.textContent = !name
-          ? "Agrega tu nombre completo."
-          : "Ingresa un número de WhatsApp válido.";
-        contactError.hidden = false;
-      }
-      return;
-    }
-    if (contactError) contactError.hidden = true;
-    state.name = name;
-    state.phone = phone;
-
-    var human = fmtLong(state.date) + " a las " + state.slot.label;
-    var mailto = buildBookingMailto(name, phone, human);
-    showPanel("success");
-    window.setTimeout(function () {
-      try { window.location.href = mailto; } catch (e) {}
-    }, 80);
-  }
-
-  function buildBookingMailto(name, phone, human) {
-    var subject = "Nueva cita — " + name;
-    var body =
-      "Nombre: " + name +
-      "\nWhatsApp: " + phone +
-      "\nHorario solicitado: " + human + " (" + DURATION_MIN + " min)" +
-      "\n\nEnviado desde martingrow.com";
-    return "mailto:" + BOOK_EMAIL + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-  }
-
-  /* --------------------------- prepare / discovery ------------------ */
-  if (prepareBtn) prepareBtn.addEventListener("click", function () { showPanel("discovery"); });
-
-  /* Single-select choice with a quiet pressed state — no auto-advance,
-     since this optional step has two more fields around it. */
-  Array.prototype.forEach.call(modal.querySelectorAll(".booking-choices .booking-choice"), function (btn) {
-    btn.addEventListener("click", function () {
-      var group = btn.parentElement;
-      Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (b) {
-        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
-      });
-    });
-  });
-
-  if (discoverySendBtn) {
-    discoverySendBtn.addEventListener("click", function () {
-      var business = valueOf("disc-business");
-      var objective = "";
-      var pressed = modal.querySelector('[data-step="discovery"] .booking-choice[aria-pressed="true"]');
-      if (pressed) objective = pressed.getAttribute("data-value");
-      var challenge = valueOf("disc-challenge");
-
-      var subject = "Preparación de reunión — " + (state.name || "cliente");
-      var bodyText =
-        "Negocio: " + (business || "—") +
-        "\nObjetivo principal: " + (objective || "—") +
-        "\nPrincipal reto: " + (challenge || "—") +
-        "\n\nEnviado desde martingrow.com";
-      var mailto = "mailto:" + BOOK_EMAIL + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(bodyText);
-
-      renderThanks();
-      window.setTimeout(function () {
-        try { window.location.href = mailto; } catch (e) {}
-      }, 80);
-    });
-  }
-
+  /* ------------------------- qualification steps ------------------ */
   function valueOf(id) {
     var el = document.getElementById(id);
     return el ? el.value.trim() : "";
   }
+  function isValidEmail(v) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  }
 
-  function renderThanks() {
-    var panel = modal.querySelector('[data-step="discovery"]');
-    if (!panel) return;
-    var first = state.name ? state.name.split(/\s+/)[0] : "";
-    panel.innerHTML =
-      '<h2 class="booking-step__q">Gracias' + (first ? ", " + first : "") + '.</h2>' +
-      '<p class="booking-step__hint">Nos vemos en la llamada.</p>';
-    window.setTimeout(closeModal, 1400);
+  // Choice groups double as single-select (industry, stage, timeline) or,
+  // when data-multi is set, a capped multi-select (objectives, up to 3) —
+  // each stores its value(s) on `fields` under its own data-field-group key.
+  Array.prototype.forEach.call(modal.querySelectorAll(".booking-choices[data-field-group]"), function (group) {
+    var key = group.getAttribute("data-field-group");
+    var maxMulti = parseInt(group.getAttribute("data-multi") || "0", 10);
+    if (maxMulti > 0) {
+      fields[key] = [];
+      Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (btn) {
+        btn.addEventListener("click", function () {
+          var val = btn.getAttribute("data-value");
+          var idx = fields[key].indexOf(val);
+          if (idx !== -1) {
+            fields[key].splice(idx, 1);
+            btn.setAttribute("aria-pressed", "false");
+          } else {
+            if (fields[key].length >= maxMulti) return;
+            fields[key].push(val);
+            btn.setAttribute("aria-pressed", "true");
+          }
+        });
+      });
+    } else {
+      Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (btn) {
+        btn.addEventListener("click", function () {
+          Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          fields[key] = btn.getAttribute("data-value");
+        });
+      });
+    }
+  });
+
+  function validateStep(key) {
+    var err = modal.querySelector('[data-step-error="' + key + '"]');
+    function fail(msg) {
+      if (err) { err.textContent = msg; err.hidden = false; }
+      return false;
+    }
+    function pass() {
+      if (err) err.hidden = true;
+      return true;
+    }
+    if (key === "q-name") {
+      var name = valueOf("booking-name");
+      fields.hp = valueOf("booking-hp");
+      if (!name) return fail("Agrega tu nombre completo.");
+      fields.name = name;
+      return pass();
+    }
+    if (key === "q-email") {
+      var email = valueOf("booking-email");
+      if (!isValidEmail(email)) return fail("Ingresa un correo electrónico válido.");
+      fields.email = email;
+      return pass();
+    }
+    if (key === "q-phone") {
+      var phone = valueOf("booking-phone");
+      if (phone.replace(/[^\d]/g, "").length < 7) return fail("Ingresa un número de WhatsApp válido, con código de país.");
+      fields.phone = phone;
+      return pass();
+    }
+    if (key === "q-company") {
+      var company = valueOf("booking-company");
+      if (!company) return fail("Agrega el nombre de tu negocio.");
+      fields.company = company;
+      return pass();
+    }
+    if (key === "q-industry") {
+      if (!fields.industry) return fail("Selecciona el sector de tu negocio.");
+      return pass();
+    }
+    if (key === "q-stage") {
+      if (!fields.stage) return fail("Selecciona la etapa de tu negocio.");
+      return pass();
+    }
+    if (key === "q-objectives") {
+      if (!fields.objectives || !fields.objectives.length) return fail("Selecciona al menos una opción.");
+      return pass();
+    }
+    if (key === "q-timeline") {
+      if (!fields.timeline) return fail("Selecciona cuándo te gustaría comenzar.");
+      return pass();
+    }
+    if (key === "q-site") {
+      fields.site = valueOf("booking-site");
+      return pass();
+    }
+    return true;
+  }
+
+  Array.prototype.forEach.call(modal.querySelectorAll("[data-step-next]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var currentStep = btn.closest("[data-step]");
+      var currentKey = currentStep ? currentStep.getAttribute("data-step") : null;
+      if (currentKey && !validateStep(currentKey)) return;
+      var nextKey = btn.getAttribute("data-step-next");
+      if (currentKey === "q-site") {
+        track("lead_qualified", {
+          industry: fields.industry,
+          stage: fields.stage,
+          timeline: fields.timeline,
+          objectives: fields.objectives.join(","),
+        });
+      }
+      showPanel(nextKey);
+    });
+  });
+
+  // Keyboard navigation — Enter on a single-line text field advances the
+  // same as clicking that step's "Continuar" button.
+  modal.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    var activeStep = e.target.closest("[data-step].is-active");
+    var nextBtn = activeStep && activeStep.querySelector("[data-step-next]");
+    if (nextBtn) {
+      e.preventDefault();
+      nextBtn.click();
+    }
+  });
+
+  /* ------------------------- WhatsApp consent ------------------------ */
+  function proceedToSchedule() {
+    showPanel("schedule");
+    submitApplication();
+    initCalendly();
+  }
+  var consentAcceptBtn = modal.querySelector("[data-consent-accept]");
+  var consentDeclineBtn = modal.querySelector("[data-consent-decline]");
+  function recordConsent(accepted) {
+    fields.whatsappConsent = accepted;
+    fields.whatsappConsentedAt = new Date().toISOString();
+    fields.whatsappConsentVersion = WHATSAPP_CONSENT_VERSION;
+    track("whatsapp_consent", { consent: accepted });
+    proceedToSchedule();
+  }
+  if (consentAcceptBtn) consentAcceptBtn.addEventListener("click", function () { recordConsent(true); });
+  if (consentDeclineBtn) consentDeclineBtn.addEventListener("click", function () { recordConsent(false); });
+
+  /* ------------------------- lead submission ------------------------ */
+  function postJSON(url, data) {
+    if (!window.fetch) return Promise.reject(new Error("fetch_unavailable"));
+    var hasAbort = typeof AbortController !== "undefined";
+    var controller = hasAbort ? new AbortController() : null;
+    var timer = hasAbort ? window.setTimeout(function () { controller.abort(); }, 8000) : null;
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal: hasAbort ? controller.signal : undefined,
+    }).then(function (r) {
+      if (timer) window.clearTimeout(timer);
+      return r.json().catch(function () { return {}; });
+    }, function (err) {
+      if (timer) window.clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  // Submits the application the moment the visitor reaches scheduling —
+  // this is the authoritative lead record regardless of whether they go
+  // on to actually book a time in Calendly. The returned id (when the
+  // secure store is configured) lets the later Calendly-confirmed update
+  // amend THIS record instead of creating a duplicate one.
+  function submitApplication() {
+    var payload = {
+      name: fields.name,
+      email: fields.email,
+      phone: fields.phone,
+      company: fields.company,
+      industry: fields.industry,
+      stage: fields.stage,
+      objectives: fields.objectives,
+      timeline: fields.timeline,
+      site: fields.site,
+      source: "martingrow.com",
+      hp: fields.hp || "",
+      whatsappConsent: fields.whatsappConsent === true,
+      whatsappConsentedAt: fields.whatsappConsentedAt || "",
+      whatsappConsentVersion: fields.whatsappConsentVersion || "",
+    };
+    track("lead_submitted", { industry: fields.industry, stage: fields.stage, timeline: fields.timeline });
+    postJSON("/api/lead", payload)
+      .then(function (res) {
+        if (res && res.id) state.leadId = res.id;
+      })
+      .catch(function () {
+        /* Lead storage/notification is best-effort — never blocks the
+           visitor from scheduling via Calendly. */
+      });
+  }
+
+  /* ------------------------------ Calendly --------------------------- */
+  var calendlyScriptPromise = null;
+  function loadCalendlyScript() {
+    if (window.Calendly) return Promise.resolve();
+    if (calendlyScriptPromise) return calendlyScriptPromise;
+    calendlyScriptPromise = new Promise(function (resolve, reject) {
+      var existing = document.querySelector('script[src="' + CALENDLY_WIDGET_SRC + '"]');
+      if (existing) {
+        existing.addEventListener("load", function () { resolve(); });
+        existing.addEventListener("error", function () { reject(new Error("calendly_script_error")); });
+        return;
+      }
+      var script = document.createElement("script");
+      script.src = CALENDLY_WIDGET_SRC;
+      script.async = true;
+      script.onload = function () { resolve(); };
+      script.onerror = function () { reject(new Error("calendly_script_error")); };
+      document.head.appendChild(script);
+    });
+    return calendlyScriptPromise;
+  }
+
+  // Honest fallback — never redirects automatically. directUrl (when
+  // known) lets the visitor open Calendly themselves in a new tab;
+  // WhatsApp is always offered alongside it.
+  function showScheduleFallback(message, directUrl) {
+    if (scheduleLoadingEl) scheduleLoadingEl.hidden = true;
+    if (calendlyContainerEl) calendlyContainerEl.hidden = true;
+    if (scheduleFallbackTextEl) scheduleFallbackTextEl.textContent = message;
+    if (scheduleOpenTabEl) {
+      if (directUrl) {
+        scheduleOpenTabEl.href = directUrl;
+        scheduleOpenTabEl.hidden = false;
+      } else {
+        scheduleOpenTabEl.hidden = true;
+      }
+    }
+    if (scheduleFallbackEl) scheduleFallbackEl.hidden = false;
+  }
+
+  // Appends the embed-customization params Calendly's docs support
+  // (hiding the event-type details panel, matching the site's neutral
+  // palette) without disturbing anything already in the URL/query.
+  function withEmbedParams(url) {
+    var params = [
+      "hide_event_type_details=1",
+      "background_color=e3e3e3",
+      "text_color=111111",
+      "primary_color=8aabca",
+    ];
+    var sep = url.indexOf("?") === -1 ? "?" : "&";
+    return url + sep + params.join("&");
+  }
+
+  function initCalendly() {
+    if (state.scheduleInitialized) return;
+    state.scheduleInitialized = true;
+
+    if (!window.fetch) {
+      showScheduleFallback("Nuestra agenda en línea no está disponible en este momento.", null);
+      return;
+    }
+
+    fetch("/api/config", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (cfg) {
+        var calendlyUrl = cfg && cfg.calendlyUrl;
+        if (!calendlyUrl) {
+          showScheduleFallback(
+            "Nuestra agenda en línea está siendo configurada. Contáctanos directamente para coordinar tu horario.",
+            null
+          );
+          return;
+        }
+        loadCalendlyScript()
+          .then(function () {
+            if (!window.Calendly || !calendlyContainerEl) throw new Error("calendly_unavailable");
+            if (scheduleLoadingEl) scheduleLoadingEl.hidden = true;
+            calendlyContainerEl.hidden = false;
+            window.Calendly.initInlineWidget({
+              url: withEmbedParams(calendlyUrl),
+              parentElement: calendlyContainerEl,
+              prefill: { name: fields.name, email: fields.email },
+              utm: { utmSource: "martingrow_site", utmCampaign: "booking_modal" },
+            });
+          })
+          .catch(function () {
+            showScheduleFallback("No pudimos cargar el calendario en este momento.", calendlyUrl);
+          });
+      })
+      .catch(function () {
+        showScheduleFallback("No pudimos cargar el calendario en este momento.", null);
+      });
+  }
+
+  // Calendly's inline embed posts window messages for lifecycle events.
+  // calendly.event_scheduled is the ONLY one treated as a real booking —
+  // viewing the widget, picking a date, etc. never fabricate a success
+  // state, consistent with this flow's no-fake-confirmation requirement.
+  // Note: this is a client-side signal, not a server-verified one — see
+  // CONFIGURATION.md for why (Calendly webhooks need a paid plan).
+  window.addEventListener("message", function (e) {
+    if (e.origin !== "https://calendly.com") return;
+    if (!e.data || typeof e.data.event !== "string" || e.data.event.indexOf("calendly.") !== 0) return;
+
+    if (e.data.event === "calendly.page_height" && calendlyContainerEl) {
+      var h = e.data.payload && e.data.payload.height;
+      var iframe = calendlyContainerEl.querySelector("iframe");
+      if (h && iframe) iframe.style.height = h + "px";
+      return;
+    }
+
+    if (e.data.event === "calendly.event_scheduled") {
+      var payload = e.data.payload || {};
+      var eventUri = payload.event && payload.event.uri;
+      var inviteeUri = payload.invitee && payload.invitee.uri;
+      track("booking_confirmed", { industry: fields.industry, stage: fields.stage });
+      postJSON("/api/lead", {
+        id: state.leadId,
+        calendlyConfirmed: true,
+        calendlyEventUri: eventUri || "",
+        calendlyInviteeUri: inviteeUri || "",
+      }).catch(function () {});
+      showSuccess();
+    }
+  });
+
+  // Copy lives in the static markup (index.html) — this just surfaces it.
+  function showSuccess() {
+    showPanel("success");
+  }
+
+  /* Open directly into the flow for a shareable "#book"/"#apply" link —
+     the inline <head> script sets this flag before stripping the hash
+     (stripping it is also what keeps a refresh landing on the Hero). */
+  if (window.__mgOpenBookingOnLoad) {
+    window.setTimeout(function () { openModal(null); }, 50);
   }
 
   /* ----------------------------- focus trap ---------------------- */
@@ -466,7 +658,6 @@
     }
   }
 
-  renderCal();
 })();
 
 /* ================================================================== */
@@ -476,6 +667,7 @@
 /* ================================================================== */
 (function bslVideo() {
   "use strict";
+  var track = window.MG && window.MG.track ? window.MG.track : function () {};
 
   var VISIBILITY_THRESHOLD = 0.6;
   var prefersReducedMotion = Boolean(
@@ -501,17 +693,9 @@
     var muteBtn = player.querySelector("[data-video-mute]");
     if (!playBtn || !videoEl) return;
 
-    // True once the visitor has explicitly paused it (native controls or
-    // our own mute/play controls) — keeps the scroll observer from
-    // resuming a video they chose to stop.
     var userPaused = false;
-    // Set right before we call pause() ourselves (leaving the viewport),
-    // so the "pause" handler below can tell that apart from a real
-    // user-initiated pause.
     var pausingFromObserver = false;
-    // True once the visitor has touched the mute toggle — after that,
-    // re-autoplaying on scroll-back must never override their choice.
-    var soundPreferenceSet = false;
+    var soundPreferenceSet = false; // true once the visitor touches the mute toggle
 
     function reveal() {
       player.setAttribute("data-playing", "true");
@@ -538,6 +722,11 @@
       reveal();
       userPaused = false;
       videoEl.play().catch(function () {});
+      track("video_play", { context: "inline" });
+    });
+
+    videoEl.addEventListener("ended", function () {
+      track("video_complete", { context: "inline" });
     });
 
     videoEl.addEventListener("play", function () {

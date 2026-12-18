@@ -1,0 +1,32 @@
+# OS / editor noise
+.DS_Store
+.claude/
+
+# Vercel / env
+.vercel
+.env
+.env.local
+.env*.local
+
+# Video is served from Vercel Blob, not from git — both the full-quality
+# source (294 MB) and the web-optimized copy (vsl-web.mp4, 83 MB) stay
+# local only. The site references the Blob URLs directly (see index.html).
+assets/video/VSL Mvrtin Grow (LISTO).mp4
+assets/video/vsl-web.mp4
+assets/video/vsl-poster.jpg
+
+# Unrelated local working files — not part of the deployed website.
+VIDEO STUDIO®/
+ALEJANDRO/
+MARTIN GROW® FILES/
+MARTIN GROW® WELCOME.pdf
+MG® Terminos y Condiciones.pdf
+MARTIN_GROW_SYSTEM.md
+LOGO.psd
+logo mvrtin.png
+logo-eslogan.png
+perfil.png
+perfil2.png
+
+node_modules/
+.env*

@@ -72,6 +72,11 @@ html {
      onto the page even with zero real overflow; this blocks that at
      the OS-gesture level, independent of the overflow-x safeguard. */
   overscroll-behavior-x: none;
+  /* Chrome's default CSS scroll anchoring re-adjusts scroll position to
+     compensate as images/video load and shift layout — on this
+     asset-heavy page that can fight the reload-to-top correction on
+     every shift. Not needed here; disable it. */
+  overflow-anchor: none;
 }
 
 body {
@@ -80,6 +85,7 @@ body {
   overflow-x: hidden;
   overflow-x: clip;
   overscroll-behavior-x: none;
+  overflow-anchor: none;
   background-color: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -2237,13 +2243,34 @@ mark {
 .booking-back[hidden] {
   display: none;
 }
-
-/* Calendar (Step 1) + slot grid (Step 2) live inside their own step. */
-.booking-cal {
-  margin-top: 1.5rem;
+.booking-back--inline {
+  margin-bottom: 0;
 }
-.booking-step .sched__slots {
-  margin-top: 1.5rem;
+
+/* Calendly scheduling step — the iframe's own height is driven by the
+   calendly.page_height postMessage event (assets/js/main.js), so the
+   modal body (which already scrolls) stays the single scroll surface
+   instead of nesting a second scrollbar inside a fixed-height box. */
+.booking-schedule {
+  margin-top: 0.75rem;
+  min-width: 280px;
+  min-height: 420px;
+}
+.booking-schedule iframe {
+  width: 100%;
+  border: 0;
+}
+.booking-schedule__fallback {
+  margin-top: 1.25rem;
+}
+.booking-schedule__fallback .booking-success__actions {
+  margin-top: 1.25rem;
+}
+/* .btn's own display:inline-flex otherwise beats the [hidden] UA rule
+   (equal specificity, author stylesheet wins) — this button toggles
+   hidden via JS depending on whether a direct Calendly URL is known. */
+[data-schedule-open-tab][hidden] {
+  display: none;
 }
 
 .booking-field {
@@ -2278,6 +2305,26 @@ textarea.booking-input {
   min-height: 5.5rem;
   line-height: 1.5;
   resize: vertical;
+}
+
+.booking-consent {
+  margin-top: 1.5rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+.booking-consent input {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.1rem;
+  accent-color: var(--ink);
+}
+.booking-consent span {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--faint);
 }
 
 .booking-confirm {
@@ -2356,6 +2403,20 @@ textarea.booking-input {
   text-decoration: underline;
 }
 
+/* WhatsApp consent screen — two independent actions, neither preselected. */
+.booking-consent-actions {
+  margin-top: 1.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.booking-consent-note {
+  margin-top: 1.75rem;
+  max-width: 28rem;
+  font-size: 0.8rem;
+}
+
 .booking-discovery__actions {
   margin-top: 1.85rem;
   display: flex;
@@ -2379,9 +2440,74 @@ textarea.booking-input {
   }
 }
 
+/* Welcome step has no back-link / field above its CTA, so it needs its
+   own top margin instead of relying on a preceding sibling for spacing. */
+.booking-step[data-step="welcome"] .btn {
+  margin-top: 1.85rem;
+}
+
+/* Step progress indicator — hidden on the welcome/success bookends,
+   shown via JS (data-visible) on every step of the actual flow. */
+.booking-progress {
+  display: none;
+  margin-bottom: 1.75rem;
+}
+.booking-progress[data-visible="true"] {
+  display: block;
+}
+.booking-progress__text {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.booking-progress__bar {
+  margin-top: 0.5rem;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.booking-progress__bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  border-radius: inherit;
+  transition: width 0.3s ease;
+}
+
+/* Review summary on the confirm step */
+.booking-review {
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.booking-review div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.booking-review dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--faint);
+}
+.booking-review dd {
+  text-align: right;
+  font-size: 0.92rem;
+  color: var(--ink);
+  max-width: 60%;
+}
+
 /* ================================================================== */
-/*  BSL VIDEO — shared poster/play component for the permanent inline */
-/*  "watch how it works" section.                                     */
+/*  BSL VIDEO — shared poster/play component, used in the permanent   */
+/*  inline chapter section and inside the delayed floating modal.     */
 /* ================================================================== */
 .bsl-video {
   position: relative;
@@ -2465,8 +2591,6 @@ textarea.booking-input {
   height: 18px;
 }
 
-/* Minimal cinematic variant: just the video + CTA, no label/title/
-   subtitle, so the chapter's usual generous padding is cut way down. */
 .chapter--video-minimal {
   padding-block: 1.5rem;
 }
