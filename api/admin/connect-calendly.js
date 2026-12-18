@@ -39,7 +39,7 @@ async function getMe(apiToken) {
 }
 
 module.exports = async (req, res) => {
-  if (req.method !== "GET" && req.method !== "POST") {
+  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE") {
     res.status(405).json({ error: "method_not_allowed" });
     return;
   }
@@ -79,6 +79,32 @@ module.exports = async (req, res) => {
     const listRes = await fetch(listUrl, { headers: { Authorization: "Bearer " + apiToken } });
     const listData = await listRes.json().catch(() => ({}));
     res.status(listRes.ok ? 200 : 502).json(listData);
+    return;
+  }
+
+  // DELETE — cancels a scheduled event by uuid (?event=<uuid>), e.g. to
+  // clean up a test booking made while verifying the webhook flow.
+  if (req.method === "DELETE") {
+    const apiToken = process.env.CALENDLY_API_TOKEN;
+    if (!apiToken) {
+      res.status(400).json({ error: "token_not_configured" });
+      return;
+    }
+    const eventUuid = typeof req.query.event === "string" ? req.query.event : "";
+    if (!/^[a-f0-9-]{10,64}$/i.test(eventUuid)) {
+      res.status(400).json({ error: "invalid_event" });
+      return;
+    }
+    const cancelRes = await fetch(
+      "https://api.calendly.com/scheduled_events/" + eventUuid + "/cancellation",
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "Test booking cleanup" }),
+      }
+    );
+    const cancelData = await cancelRes.json().catch(() => ({}));
+    res.status(cancelRes.ok ? 200 : 502).json(cancelRes.ok ? { ok: true } : { error: "cancel_failed", detail: cancelData });
     return;
   }
 
