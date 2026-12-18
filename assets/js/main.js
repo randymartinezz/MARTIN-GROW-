@@ -756,6 +756,54 @@
       videoEl.addEventListener("volumechange", updateMuteButton);
     }
 
+    // Auto-hide the native playback controls (play/pause, ±10s skip,
+    // scrubber) 1.5s after playback starts or the last interaction, and
+    // bring them back on hover/tap — browsers expose no API to retime
+    // their own internal hide timer, so this toggles the standard
+    // `controls` attribute itself rather than touching UA-internal UI.
+    // The custom mute button above is a separate overlay and is never
+    // hidden, so sound stays reachable regardless of this state.
+    if (videoEl.controls) {
+      var CONTROLS_HIDE_DELAY = 1500;
+      var controlsHideTimer = null;
+
+      var scheduleControlsHide = function () {
+        if (controlsHideTimer) clearTimeout(controlsHideTimer);
+        controlsHideTimer = setTimeout(function () {
+          if (!videoEl.paused) videoEl.controls = false;
+        }, CONTROLS_HIDE_DELAY);
+      };
+      var showControls = function () {
+        videoEl.controls = true;
+        if (!videoEl.paused) {
+          scheduleControlsHide();
+        } else if (controlsHideTimer) {
+          clearTimeout(controlsHideTimer);
+          controlsHideTimer = null;
+        }
+      };
+
+      videoEl.addEventListener("play", showControls);
+      videoEl.addEventListener("pause", function () {
+        if (controlsHideTimer) {
+          clearTimeout(controlsHideTimer);
+          controlsHideTimer = null;
+        }
+        videoEl.controls = true;
+      });
+
+      ["mousemove", "touchstart", "touchmove", "click", "keydown"].forEach(function (evt) {
+        player.addEventListener(
+          evt,
+          function () {
+            if (videoEl.hidden) return;
+            showControls();
+          },
+          { passive: true }
+        );
+      });
+    }
+
     if (allowAutoplay) {
       var observer = new IntersectionObserver(
         function (entries) {
