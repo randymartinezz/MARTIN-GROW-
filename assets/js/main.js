@@ -545,9 +545,9 @@
   function withEmbedParams(url) {
     var params = [
       "hide_event_type_details=1",
-      "background_color=e3e3e3",
-      "text_color=111111",
-      "primary_color=8aabca",
+      "background_color=f6f1e7",
+      "text_color=241d13",
+      "primary_color=c9b183",
     ];
     var sep = url.indexOf("?") === -1 ? "?" : "&";
     return url + sep + params.join("&");
