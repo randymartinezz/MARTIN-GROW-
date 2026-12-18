@@ -187,7 +187,7 @@
   var CALENDLY_WIDGET_SRC = "https://assets.calendly.com/assets/external/widget.js";
   var WHATSAPP_CONSENT_VERSION = "whatsapp-consent-v1";
 
-  var state = { leadId: null, scheduleInitialized: false };
+  var state = { leadId: null, scheduleInitialized: false, scheduleHeightConfirmed: false };
   var fields = {
     name: "", email: "", phone: "", company: "",
     industry: "", stage: "", objectives: [], timeline: "", site: "",
@@ -211,7 +211,7 @@
     if (lastTrigger && lastTrigger.focus) lastTrigger.focus();
   }
   function resetFlow() {
-    state = { leadId: null, scheduleInitialized: false };
+    state = { leadId: null, scheduleInitialized: false, scheduleHeightConfirmed: false };
     fields = {
       name: "", email: "", phone: "", company: "",
       industry: "", stage: "", objectives: [], timeline: "", site: "",
@@ -584,6 +584,15 @@
               prefill: { name: fields.name, email: fields.email },
               utm: { utmSource: "martingrow_site", utmCampaign: "booking_modal" },
             });
+            // Watchdog — if Calendly never reports a usable height (the
+            // resize listener below depends on its postMessage payload
+            // format, which has changed before), don't leave visitors
+            // staring at a calendar clipped down to a blank sliver.
+            window.setTimeout(function () {
+              if (!state.scheduleHeightConfirmed) {
+                showScheduleFallback("No pudimos mostrar el calendario correctamente.", calendlyUrl);
+              }
+            }, 8000);
           })
           .catch(function () {
             showScheduleFallback("No pudimos cargar el calendario en este momento.", calendlyUrl);
@@ -605,9 +614,20 @@
     if (!e.data || typeof e.data.event !== "string" || e.data.event.indexOf("calendly.") !== 0) return;
 
     if (e.data.event === "calendly.page_height" && calendlyContainerEl) {
-      var h = e.data.payload && e.data.payload.height;
+      // Root cause of the invisible-calendar bug: Calendly's current
+      // widget sends payload.height already suffixed with "px" (e.g.
+      // "602px"), not a bare number. Appending "px" to that produced an
+      // invalid CSS value ("602pxpx"), which browsers silently reject —
+      // so the iframe never grew past its default ~150px intrinsic
+      // height, clipping the whole calendar grid and time slots below
+      // the header out of view. parseFloat handles that string, a bare
+      // number, or a plain numeric string alike.
+      var h = parseFloat(e.data.payload && e.data.payload.height);
       var iframe = calendlyContainerEl.querySelector("iframe");
-      if (h && iframe) iframe.style.height = h + "px";
+      if (h && iframe) {
+        iframe.style.height = h + "px";
+        state.scheduleHeightConfirmed = true;
+      }
       return;
     }
 
