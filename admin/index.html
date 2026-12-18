@@ -38,6 +38,7 @@
             <nav class="admin-nav">
               <button type="button" data-view-tab="leads" class="is-active">Prospectos</button>
               <button type="button" data-view-tab="calendar">Calendario</button>
+              <button type="button" data-view-tab="clients">Clientes</button>
               <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
             </nav>
             <div class="admin-user">
@@ -137,6 +138,15 @@
           </div>
         </section>
 
+        <section class="admin-section admin-card" id="view-clients" hidden>
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Clientes</h2>
+            <button type="button" class="admin-btn admin-btn--ghost" id="new-client-btn">+ Nuevo cliente</button>
+          </div>
+          <div class="admin-clients-list" id="clients-list"></div>
+          <p class="admin-empty" id="clients-empty" hidden>Aún no hay clientes.</p>
+        </section>
+
         <section class="admin-section admin-card" id="view-users" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Usuarios</h2>
@@ -217,6 +227,114 @@
           <button type="submit" class="admin-btn">Guardar contraseña</button>
           <p class="admin-error-text" id="change-password-error" hidden></p>
           <p class="admin-hint" id="change-password-success" hidden>Contraseña actualizada.</p>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="new-client-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title">Nuevo cliente / cuenta</div>
+          <button type="button" class="admin-modal__close" id="new-client-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <p class="admin-hint" style="margin-bottom:1rem;">Si el ID de cliente ya existe, esto solo agrega otra cuenta (ej. un segundo socio) a ese mismo proyecto.</p>
+        <form id="new-client-form">
+          <div class="admin-field">
+            <label for="nc-client-id">ID de cliente (slug)</label>
+            <input id="nc-client-id" type="text" placeholder="verano-desert" required />
+          </div>
+          <div class="admin-field">
+            <label for="nc-business-name">Nombre del negocio</label>
+            <input id="nc-business-name" type="text" placeholder="VERANO DESERT®" />
+          </div>
+          <div class="admin-field">
+            <label for="nc-start-date">Fecha de inicio</label>
+            <input id="nc-start-date" type="date" />
+          </div>
+          <div class="admin-field">
+            <label for="nc-delivery-date">Fecha de entrega</label>
+            <input id="nc-delivery-date" type="date" />
+          </div>
+          <div class="admin-field">
+            <label for="nc-username">Usuario de la cuenta</label>
+            <input id="nc-username" type="text" required />
+          </div>
+          <div class="admin-field">
+            <label for="nc-password">Contraseña temporal</label>
+            <input id="nc-password" type="password" minlength="10" required />
+          </div>
+          <button type="submit" class="admin-btn">Crear</button>
+          <p class="admin-error-text" id="new-client-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="project-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title" id="project-modal-title">Proyecto</div>
+          <button type="button" class="admin-modal__close" id="project-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="project-update-form">
+          <div class="admin-field">
+            <label for="pr-business-name">Nombre del negocio</label>
+            <input id="pr-business-name" type="text" />
+          </div>
+          <div class="admin-field">
+            <label for="pr-start-date">Fecha de inicio</label>
+            <input id="pr-start-date" type="date" />
+          </div>
+          <div class="admin-field">
+            <label for="pr-delivery-date">Fecha de entrega</label>
+            <input id="pr-delivery-date" type="date" />
+          </div>
+          <div class="admin-field">
+            <label for="pr-phase">Fase actual</label>
+            <select id="pr-phase">
+              <option value="discover">Discover</option>
+              <option value="build">Build</option>
+              <option value="connect">Connect</option>
+              <option value="refine_launch">Refine &amp; Launch</option>
+            </select>
+          </div>
+          <div class="admin-field">
+            <label for="pr-progress">Progreso verificado (%)</label>
+            <input id="pr-progress" type="number" min="0" max="100" />
+          </div>
+          <div class="admin-field">
+            <label for="pr-activity">Actividad actual</label>
+            <textarea id="pr-activity"></textarea>
+          </div>
+          <div class="admin-field">
+            <label for="pr-next-steps">Próximos pasos</label>
+            <textarea id="pr-next-steps"></textarea>
+          </div>
+          <div class="admin-field">
+            <label>Hitos</label>
+            <div id="pr-milestones"></div>
+            <button type="button" class="admin-btn admin-btn--ghost" id="pr-add-milestone">+ Agregar hito</button>
+          </div>
+          <div class="admin-field">
+            <label>Aprobaciones pendientes</label>
+            <div id="pr-approvals"></div>
+            <button type="button" class="admin-btn admin-btn--ghost" id="pr-add-approval">+ Agregar aprobación</button>
+          </div>
+          <button type="submit" class="admin-btn">Guardar cambios</button>
+          <p class="admin-error-text" id="project-update-error" hidden></p>
+        </form>
+        <h3 style="font-size:0.95rem;margin:1.4rem 0 0.75rem;">Actualizaciones diarias</h3>
+        <div id="pr-updates-list" class="admin-meeting-list" style="margin-bottom:0.9rem;"></div>
+        <form id="daily-update-form">
+          <div class="admin-field">
+            <label for="du-date">Fecha</label>
+            <input id="du-date" type="date" required />
+          </div>
+          <div class="admin-field">
+            <label for="du-summary">Resumen</label>
+            <textarea id="du-summary" required></textarea>
+          </div>
+          <button type="submit" class="admin-btn admin-btn--ghost">Agregar actualización</button>
+          <p class="admin-error-text" id="daily-update-error" hidden></p>
         </form>
       </div>
     </div>

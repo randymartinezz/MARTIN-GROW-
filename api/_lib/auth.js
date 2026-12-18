@@ -16,6 +16,13 @@ const SESSION_COOKIE = "mg_admin_session";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const BCRYPT_ROUNDS = 12;
 
+// Client portal uses its own cookie + Redis prefix (client:session:*,
+// see store.js) and its own gate function below — not an extra role
+// inside requireRole's admin list. A client session is structurally
+// unable to pass requireRole (wrong cookie entirely), and an admin
+// session is structurally unable to pass requireClientAuth.
+const CLIENT_SESSION_COOKIE = "mg_client_session";
+
 function parseCookies(req) {
   const header = req.headers.cookie;
   const out = {};
@@ -30,9 +37,9 @@ function parseCookies(req) {
   return out;
 }
 
-function setSessionCookie(res, token, maxAgeSeconds) {
+function setCookie(res, name, token, maxAgeSeconds) {
   const parts = [
-    SESSION_COOKIE + "=" + encodeURIComponent(token),
+    name + "=" + encodeURIComponent(token),
     "Path=/",
     "HttpOnly",
     "Secure",
@@ -42,8 +49,16 @@ function setSessionCookie(res, token, maxAgeSeconds) {
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
+function clearCookie(res, name) {
+  res.setHeader("Set-Cookie", name + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0");
+}
+
+function setSessionCookie(res, token, maxAgeSeconds) {
+  setCookie(res, SESSION_COOKIE, token, maxAgeSeconds);
+}
+
 function clearSessionCookie(res) {
-  res.setHeader("Set-Cookie", SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0");
+  clearCookie(res, SESSION_COOKIE);
 }
 
 function hashPassword(password) {
@@ -107,6 +122,49 @@ async function logout(req, res) {
   clearSessionCookie(res);
 }
 
+/* ====================================================================
+   Client portal auth — separate cookie/session namespace, see note at
+   CLIENT_SESSION_COOKIE above. session shape: { username, clientId }.
+   ==================================================================== */
+
+async function createSessionForClient(res, clientUser) {
+  const token = genToken();
+  await store.createClientSession(token, { username: clientUser.username, clientId: clientUser.clientId }, SESSION_TTL_SECONDS);
+  setCookie(res, CLIENT_SESSION_COOKIE, token, SESSION_TTL_SECONDS);
+  return token;
+}
+
+async function getClientSessionUser(req) {
+  const token = parseCookies(req)[CLIENT_SESSION_COOKIE];
+  if (!token) return null;
+  try {
+    return (await store.getClientSession(token)) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function requireClientAuth(req, res) {
+  const session = await getClientSessionUser(req);
+  if (!session) {
+    res.status(401).json({ error: "unauthenticated" });
+    return null;
+  }
+  return session;
+}
+
+async function clientLogout(req, res) {
+  const token = parseCookies(req)[CLIENT_SESSION_COOKIE];
+  if (token) {
+    try {
+      await store.deleteClientSession(token);
+    } catch (err) {
+      // Best-effort, same as admin logout above.
+    }
+  }
+  clearCookie(res, CLIENT_SESSION_COOKIE);
+}
+
 module.exports = {
   hashPassword,
   verifyPassword,
@@ -114,4 +172,8 @@ module.exports = {
   getSessionUser,
   requireRole,
   logout,
+  createSessionForClient,
+  getClientSessionUser,
+  requireClientAuth,
+  clientLogout,
 };

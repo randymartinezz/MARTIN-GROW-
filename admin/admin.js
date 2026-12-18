@@ -88,10 +88,12 @@
       tabButtons.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
       hide(document.getElementById("view-leads"));
       hide(document.getElementById("view-calendar"));
+      hide(document.getElementById("view-clients"));
       hide(document.getElementById("view-users"));
       show(document.getElementById("view-" + tab));
       if (tab === "users") loadUsers();
       if (tab === "calendar") initCalendarTab();
+      if (tab === "clients") loadClients();
     });
   });
 
@@ -680,6 +682,255 @@
   document.getElementById("meeting-modal-close").addEventListener("click", function () { hide(meetingModal); });
   meetingModal.addEventListener("click", function (e) {
     if (e.target === meetingModal) hide(meetingModal);
+  });
+
+  /* ------------------------------- Clients ------------------------------ */
+  var PHASE_LABELS = { discover: "Discover", build: "Build", connect: "Connect", refine_launch: "Refine & Launch" };
+  var MILESTONE_STATUS_LABELS = { done: "Completado", in_progress: "En progreso", upcoming: "Próximo" };
+  var APPROVAL_STATUS_LABELS = { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada" };
+
+  function loadClients() {
+    api("/api/admin/clients").then(function (res) {
+      if (!res.ok) return;
+      var clients = res.data.clients || [];
+      var list = document.getElementById("clients-list");
+      var empty = document.getElementById("clients-empty");
+      if (!clients.length) {
+        list.innerHTML = "";
+        show(empty);
+        return;
+      }
+      hide(empty);
+      list.innerHTML = clients
+        .map(function (c) {
+          return (
+            '<div class="admin-client-card" data-client-id="' + escapeHtml(c.clientId) + '">' +
+            '<div class="admin-client-card__main">' +
+            '<div class="admin-client-card__name">' + escapeHtml(c.businessName || c.clientId) + "</div>" +
+            '<div class="admin-client-card__sub">' + escapeHtml(c.clientId) + " · " + (c.accounts || []).length + " cuenta(s)</div>" +
+            "</div>" +
+            '<span class="admin-pill">' + (PHASE_LABELS[c.phase] || c.phase) + "</span>" +
+            '<span class="admin-client-card__pct">' + (Number(c.verifiedProgressPercent) || 0) + "%</span>" +
+            "</div>"
+          );
+        })
+        .join("");
+      Array.prototype.slice.call(list.querySelectorAll("[data-client-id]")).forEach(function (card) {
+        card.addEventListener("click", function () {
+          openProject(card.getAttribute("data-client-id"));
+        });
+      });
+    });
+  }
+
+  document.getElementById("new-client-btn").addEventListener("click", function () {
+    document.getElementById("new-client-form").reset();
+    hide(document.getElementById("new-client-error"));
+    show(document.getElementById("new-client-modal-backdrop"));
+  });
+  document.getElementById("new-client-modal-close").addEventListener("click", function () {
+    hide(document.getElementById("new-client-modal-backdrop"));
+  });
+  document.getElementById("new-client-modal-backdrop").addEventListener("click", function (e) {
+    if (e.target === this) hide(this);
+  });
+  document.getElementById("new-client-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById("new-client-error");
+    hide(errEl);
+    var payload = {
+      clientId: document.getElementById("nc-client-id").value.trim().toLowerCase(),
+      businessName: document.getElementById("nc-business-name").value.trim(),
+      startDate: document.getElementById("nc-start-date").value,
+      deliveryDate: document.getElementById("nc-delivery-date").value,
+      username: document.getElementById("nc-username").value.trim().toLowerCase(),
+      password: document.getElementById("nc-password").value,
+    };
+    api("/api/admin/clients", { method: "POST", body: JSON.stringify(payload) }).then(function (res) {
+      if (!res.ok) {
+        var messages = {
+          invalid_client_id: "ID de cliente inválido (letras, números y guiones).",
+          invalid_username: "Usuario inválido.",
+          weak_password: "La contraseña debe tener al menos 10 caracteres.",
+          user_exists: "Ese usuario ya existe.",
+        };
+        errEl.textContent = messages[res.data && res.data.error] || "No se pudo crear.";
+        show(errEl);
+        return;
+      }
+      hide(document.getElementById("new-client-modal-backdrop"));
+      loadClients();
+    });
+  });
+
+  var projectModal = document.getElementById("project-modal-backdrop");
+  var currentProjectClientId = null;
+
+  function milestoneRow(m) {
+    m = m || { id: "", title: "", phase: "discover", status: "upcoming" };
+    var row = document.createElement("div");
+    row.className = "admin-subrow";
+    row.innerHTML =
+      '<input type="text" class="pr-m-title" placeholder="Título del hito" value="' + escapeHtml(m.title) + '" />' +
+      '<select class="pr-m-phase">' +
+      Object.keys(PHASE_LABELS).map(function (k) { return '<option value="' + k + '"' + (k === m.phase ? " selected" : "") + ">" + PHASE_LABELS[k] + "</option>"; }).join("") +
+      "</select>" +
+      '<select class="pr-m-status">' +
+      Object.keys(MILESTONE_STATUS_LABELS).map(function (k) { return '<option value="' + k + '"' + (k === m.status ? " selected" : "") + ">" + MILESTONE_STATUS_LABELS[k] + "</option>"; }).join("") +
+      "</select>" +
+      '<button type="button" class="admin-icon-btn pr-remove-row" aria-label="Quitar">✕</button>';
+    row.dataset.id = m.id || "";
+    row.querySelector(".pr-remove-row").addEventListener("click", function () { row.remove(); });
+    return row;
+  }
+
+  function approvalRow(a) {
+    a = a || { id: "", title: "", description: "", status: "pending" };
+    var row = document.createElement("div");
+    row.className = "admin-subrow";
+    row.innerHTML =
+      '<input type="text" class="pr-a-title" placeholder="Título" value="' + escapeHtml(a.title) + '" />' +
+      '<input type="text" class="pr-a-desc" placeholder="Descripción / activo requerido" value="' + escapeHtml(a.description || "") + '" />' +
+      '<select class="pr-a-status">' +
+      Object.keys(APPROVAL_STATUS_LABELS).map(function (k) { return '<option value="' + k + '"' + (k === a.status ? " selected" : "") + ">" + APPROVAL_STATUS_LABELS[k] + "</option>"; }).join("") +
+      "</select>" +
+      '<button type="button" class="admin-icon-btn pr-remove-row" aria-label="Quitar">✕</button>';
+    row.dataset.id = a.id || "";
+    row.dataset.requestedAt = a.requestedAt || "";
+    row.querySelector(".pr-remove-row").addEventListener("click", function () { row.remove(); });
+    return row;
+  }
+
+  document.getElementById("pr-add-milestone").addEventListener("click", function () {
+    document.getElementById("pr-milestones").appendChild(milestoneRow());
+  });
+  document.getElementById("pr-add-approval").addEventListener("click", function () {
+    document.getElementById("pr-approvals").appendChild(approvalRow());
+  });
+
+  function renderProjectUpdates(updates) {
+    var el = document.getElementById("pr-updates-list");
+    if (!updates || !updates.length) {
+      el.innerHTML = '<p class="admin-empty">Sin actualizaciones aún.</p>';
+      return;
+    }
+    el.innerHTML = updates
+      .slice()
+      .reverse()
+      .map(function (u) {
+        return (
+          '<div class="admin-meeting-row"><div class="admin-meeting-row__main">' +
+          '<div class="admin-meeting-row__name">' + escapeHtml(u.date) + "</div>" +
+          '<div class="admin-meeting-row__sub">' + escapeHtml(u.summary) + "</div>" +
+          "</div></div>"
+        );
+      })
+      .join("");
+  }
+
+  function openProject(clientId) {
+    api("/api/admin/project?clientId=" + encodeURIComponent(clientId)).then(function (res) {
+      if (!res.ok) return;
+      var p = res.data.project;
+      currentProjectClientId = clientId;
+      document.getElementById("project-modal-title").textContent = p.businessName || clientId;
+      document.getElementById("pr-business-name").value = p.businessName || "";
+      document.getElementById("pr-start-date").value = p.startDate || "";
+      document.getElementById("pr-delivery-date").value = p.deliveryDate || "";
+      document.getElementById("pr-phase").value = p.phase || "discover";
+      document.getElementById("pr-progress").value = Number(p.verifiedProgressPercent) || 0;
+      document.getElementById("pr-activity").value = p.currentActivity || "";
+      document.getElementById("pr-next-steps").value = p.nextSteps || "";
+
+      var mEl = document.getElementById("pr-milestones");
+      mEl.innerHTML = "";
+      (p.milestones || []).forEach(function (m) { mEl.appendChild(milestoneRow(m)); });
+
+      var aEl = document.getElementById("pr-approvals");
+      aEl.innerHTML = "";
+      (p.pendingApprovals || []).forEach(function (a) { aEl.appendChild(approvalRow(a)); });
+
+      renderProjectUpdates(p.dailyUpdates);
+      document.getElementById("du-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("du-summary").value = "";
+      hide(document.getElementById("project-update-error"));
+      hide(document.getElementById("daily-update-error"));
+      show(projectModal);
+    });
+  }
+
+  document.getElementById("project-modal-close").addEventListener("click", function () { hide(projectModal); });
+  projectModal.addEventListener("click", function (e) {
+    if (e.target === projectModal) hide(projectModal);
+  });
+
+  document.getElementById("project-update-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById("project-update-error");
+    hide(errEl);
+
+    var milestones = Array.prototype.slice.call(document.getElementById("pr-milestones").children).map(function (row) {
+      return {
+        id: row.dataset.id || undefined,
+        title: row.querySelector(".pr-m-title").value.trim(),
+        phase: row.querySelector(".pr-m-phase").value,
+        status: row.querySelector(".pr-m-status").value,
+      };
+    });
+    var approvals = Array.prototype.slice.call(document.getElementById("pr-approvals").children).map(function (row) {
+      return {
+        id: row.dataset.id || undefined,
+        title: row.querySelector(".pr-a-title").value.trim(),
+        description: row.querySelector(".pr-a-desc").value.trim(),
+        status: row.querySelector(".pr-a-status").value,
+        requestedAt: row.dataset.requestedAt || undefined,
+      };
+    });
+
+    var payload = {
+      clientId: currentProjectClientId,
+      businessName: document.getElementById("pr-business-name").value.trim(),
+      startDate: document.getElementById("pr-start-date").value,
+      deliveryDate: document.getElementById("pr-delivery-date").value,
+      phase: document.getElementById("pr-phase").value,
+      verifiedProgressPercent: Number(document.getElementById("pr-progress").value) || 0,
+      currentActivity: document.getElementById("pr-activity").value,
+      nextSteps: document.getElementById("pr-next-steps").value,
+      milestones: milestones,
+      pendingApprovals: approvals,
+    };
+
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify(payload) }).then(function (res) {
+      if (!res.ok) {
+        errEl.textContent = "No se pudo guardar. Revisa los campos.";
+        show(errEl);
+        return;
+      }
+      hide(projectModal);
+      loadClients();
+    });
+  });
+
+  document.getElementById("daily-update-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById("daily-update-error");
+    hide(errEl);
+    var payload = {
+      clientId: currentProjectClientId,
+      addDailyUpdate: {
+        date: document.getElementById("du-date").value,
+        summary: document.getElementById("du-summary").value.trim(),
+      },
+    };
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify(payload) }).then(function (res) {
+      if (!res.ok) {
+        errEl.textContent = "No se pudo agregar la actualización.";
+        show(errEl);
+        return;
+      }
+      renderProjectUpdates(res.data.project.dailyUpdates);
+      document.getElementById("du-summary").value = "";
+    });
   });
 
   checkSession();

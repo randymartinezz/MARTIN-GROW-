@@ -1,0 +1,127 @@
+"use strict";
+
+/* ====================================================================
+   GET  /api/admin/clients                  — list projects (owner+manager)
+   POST /api/admin/clients { clientId, businessName?, startDate?,
+                              deliveryDate?, username, password }
+        — owner-only. If clientId is new, creates the project (phase
+        defaults to "discover", empty milestones/approvals/updates)
+        plus its first client account. If clientId already exists,
+        businessName/startDate/deliveryDate are ignored and this just
+        attaches another account to that project — covers Verano
+        Desert's two partner accounts with one endpoint.
+   ==================================================================== */
+
+const store = require("../_lib/store");
+const auth = require("../_lib/auth");
+
+const CLIENT_ID_PATTERN = /^[a-z0-9-]{2,64}$/;
+const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
+const PHASES = ["discover", "build", "connect", "refine_launch"];
+
+function sanitize(v, max) {
+  if (typeof v !== "string") return "";
+  return v.slice(0, max || 200).trim();
+}
+
+module.exports = async (req, res) => {
+  if (!store.isConfigured()) {
+    res.status(503).json({ error: "store_not_configured" });
+    return;
+  }
+
+  if (req.method === "GET") {
+    const session = await auth.requireRole(req, res, ["owner", "manager"]);
+    if (!session) return;
+
+    const clientIds = await store.listClientIds();
+    const projects = await Promise.all(clientIds.map((id) => store.getProject(id)));
+    const clients = await Promise.all(
+      clientIds.map(async (id, i) => {
+        const p = projects[i];
+        if (!p) return null;
+        const accounts = await store.listClientAccountsForProject(id);
+        return {
+          clientId: id,
+          businessName: p.businessName,
+          phase: p.phase,
+          verifiedProgressPercent: p.verifiedProgressPercent,
+          startDate: p.startDate,
+          deliveryDate: p.deliveryDate,
+          accounts,
+        };
+      })
+    );
+    res.status(200).json({ clients: clients.filter(Boolean) });
+    return;
+  }
+
+  if (req.method === "POST") {
+    const session = await auth.requireRole(req, res, ["owner"]);
+    if (!session) return;
+
+    let body = req.body;
+    if (typeof body === "string") {
+      try {
+        body = JSON.parse(body);
+      } catch (e) {
+        body = {};
+      }
+    }
+    body = body || {};
+
+    const clientId = sanitize(body.clientId, 64).toLowerCase();
+    const username = sanitize(body.username, 32).toLowerCase();
+    const password = typeof body.password === "string" ? body.password : "";
+
+    if (!clientId || !CLIENT_ID_PATTERN.test(clientId)) {
+      res.status(400).json({ error: "invalid_client_id" });
+      return;
+    }
+    if (!username || !USERNAME_PATTERN.test(username)) {
+      res.status(400).json({ error: "invalid_username" });
+      return;
+    }
+    if (password.length < 10) {
+      res.status(400).json({ error: "weak_password" });
+      return;
+    }
+
+    const existingAccount = await store.getClientUser(username);
+    if (existingAccount) {
+      res.status(409).json({ error: "user_exists" });
+      return;
+    }
+
+    let project = await store.getProject(clientId);
+    if (!project) {
+      const phase = PHASES.indexOf(body.phase) !== -1 ? body.phase : "discover";
+      project = {
+        clientId,
+        businessName: sanitize(body.businessName, 200) || clientId,
+        startDate: sanitize(body.startDate, 32),
+        deliveryDate: sanitize(body.deliveryDate, 32),
+        phase,
+        verifiedProgressPercent: 0,
+        milestones: [],
+        currentActivity: "",
+        nextSteps: "",
+        pendingApprovals: [],
+        dailyUpdates: [],
+        updatedAt: new Date().toISOString(),
+        updatedBy: session.username,
+      };
+      await store.saveProject(clientId, project);
+      await store.addClientIdToIndex(clientId);
+    }
+
+    const passwordHash = await auth.hashPassword(password);
+    await store.saveClientUser(username, { username, passwordHash, clientId, disabled: false, createdAt: new Date().toISOString() });
+    await store.addClientAccountToProject(clientId, username);
+
+    res.status(200).json({ clientId, username, created: true });
+    return;
+  }
+
+  res.status(405).json({ error: "method_not_allowed" });
+};
