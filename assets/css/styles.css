@@ -2378,3 +2378,86 @@ textarea.booking-input {
     border-radius: 0;
   }
 }
+
+/* ================================================================== */
+/*  BSL VIDEO — shared poster/play component for the permanent inline */
+/*  "watch how it works" section.                                     */
+/* ================================================================== */
+.bsl-video {
+  position: relative;
+  margin-top: 2.5rem;
+  margin-inline: auto;
+  width: 100%;
+  max-width: 52rem;
+  aspect-ratio: 16 / 9;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+.bsl-video__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.bsl-video__poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.bsl-video__play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 4rem;
+  height: 4rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111111;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.bsl-video__frame:hover .bsl-video__play {
+  transform: translate(-50%, -50%) scale(1.06);
+  background: #ffffff;
+}
+.bsl-video__play svg {
+  width: 22px;
+  height: 22px;
+  margin-left: 3px;
+}
+.bsl-video__el {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #0a0a0a;
+}
+.bsl-video[data-playing="true"] .bsl-video__frame {
+  display: none;
+}
+@media (min-width: 640px) {
+  .bsl-video {
+    border-radius: 1.25rem;
+  }
+}
+
+/* Centered CTA beneath the inline BSL video section, matching the
+   same fit-content + auto-margin pattern used by other chapter CTAs. */
+#watch > .container > .btn {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
+  margin-top: 2.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bsl-video__frame,
+  .bsl-video__play {
+    transition: none;
+  }
+}

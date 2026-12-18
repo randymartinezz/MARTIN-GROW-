@@ -468,3 +468,29 @@
 
   renderCal();
 })();
+
+/* ================================================================== */
+/*  BSL video — tap-to-play poster/player for the permanent inline     */
+/*  "watch how it works" section.                                     */
+/* ================================================================== */
+(function bslVideo() {
+  "use strict";
+
+  function pauseOthers(activeEl) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-video-el]"), function (v) {
+      if (v !== activeEl && !v.paused) v.pause();
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-video-player]"), function (player) {
+    var playBtn = player.querySelector("[data-video-play]");
+    var videoEl = player.querySelector("[data-video-el]");
+    if (!playBtn || !videoEl) return;
+    playBtn.addEventListener("click", function () {
+      pauseOthers(videoEl);
+      player.setAttribute("data-playing", "true");
+      videoEl.hidden = false;
+      playBtn.hidden = true;
+      videoEl.play().catch(function () {});
+    });
+  });
+})();
