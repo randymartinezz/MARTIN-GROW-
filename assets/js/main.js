@@ -200,18 +200,12 @@
     resetFlow();
     showPanel("welcome");
     track("booking_modal_open", {});
-    document.dispatchEvent(new CustomEvent("mg:booking-open"));
   }
   function closeModal() {
     modal.hidden = true;
     document.body.style.overflow = "";
     if (lastTrigger && lastTrigger.focus) lastTrigger.focus();
-    document.dispatchEvent(new CustomEvent("mg:booking-close"));
   }
-  window.MG = window.MG || {};
-  window.MG.isBookingOpen = function () {
-    return !modal.hidden;
-  };
   function resetFlow() {
     state = { leadId: null, scheduleInitialized: false };
     fields = {
@@ -582,9 +576,10 @@
 })();
 
 /* ================================================================== */
-/*  BSL video — tap-to-play poster/player, shared by the permanent    */
-/*  inline chapter section and the delayed floating modal, plus the   */
-/*  modal's own open/close/once-per-session timing.                   */
+/*  BSL video — tap-to-play poster/player for the permanent inline     */
+/*  "watch how it works" section. The floating delayed popup that      */
+/*  used to share this component was removed; the VSL now lives only   */
+/*  once on the page, right after the Hero.                            */
 /* ================================================================== */
 (function bslVideo() {
   "use strict";
@@ -603,67 +598,16 @@
     var playBtn = player.querySelector("[data-video-play]");
     var videoEl = player.querySelector("[data-video-el]");
     if (!playBtn || !videoEl) return;
-    var context = player.closest("#video-modal") ? "modal" : "inline";
     playBtn.addEventListener("click", function () {
       pauseOthers(videoEl);
       player.setAttribute("data-playing", "true");
       videoEl.hidden = false;
       playBtn.hidden = true;
       videoEl.play().catch(function () {});
-      track("video_play", { context: context });
+      track("video_play", { context: "inline" });
     });
     videoEl.addEventListener("ended", function () {
-      track("video_complete", { context: context });
+      track("video_complete", { context: "inline" });
     });
   });
-
-  /* ---- delayed floating modal ---- */
-  var videoModal = document.getElementById("video-modal");
-  if (!videoModal) return;
-  var modalVideoEl = videoModal.querySelector("[data-video-el]");
-
-  function isBookingOpen() {
-    return Boolean(window.MG && window.MG.isBookingOpen && window.MG.isBookingOpen());
-  }
-  function openVideoModal() {
-    if (isBookingOpen()) return;
-    videoModal.hidden = false;
-    document.body.style.overflow = "hidden";
-    track("video_modal_open", {});
-  }
-  function closeVideoModal() {
-    videoModal.hidden = true;
-    if (modalVideoEl) modalVideoEl.pause();
-    // Don't clear the lock if the booking modal is the one holding it —
-    // this fires on mg:booking-open too (see below), right as that
-    // modal sets its own overflow:hidden.
-    if (!isBookingOpen()) document.body.style.overflow = "";
-  }
-  Array.prototype.forEach.call(videoModal.querySelectorAll("[data-video-modal-close]"), function (el) {
-    el.addEventListener("click", closeVideoModal);
-  });
-  window.addEventListener("keydown", function (e) {
-    if (!videoModal.hidden && e.key === "Escape") closeVideoModal();
-  });
-  // Suppressed during an active booking/application flow — close it
-  // immediately if that flow opens while this modal happens to be up.
-  document.addEventListener("mg:booking-open", closeVideoModal);
-
-  // Once per browser session, 8s after load, unless the booking/
-  // application flow is already open (checked again at fire time, not
-  // just at schedule time, since the user may open it during the wait).
-  var SHOWN_KEY = "mg_bsl_modal_shown";
-  try {
-    if (!sessionStorage.getItem(SHOWN_KEY)) {
-      window.setTimeout(function () {
-        if (sessionStorage.getItem(SHOWN_KEY)) return;
-        sessionStorage.setItem(SHOWN_KEY, "1");
-        if (isBookingOpen()) return;
-        openVideoModal();
-      }, 8000);
-    }
-  } catch (e) {
-    // sessionStorage unavailable (private browsing) — skip rather than
-    // risk showing the modal on every single page view instead.
-  }
 })();
