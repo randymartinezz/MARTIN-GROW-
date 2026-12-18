@@ -79,7 +79,7 @@ module.exports = async (req, res) => {
     }
 
     patch.updatedAt = new Date().toISOString();
-    patch.updatedBy = session.email;
+    patch.updatedBy = session.username;
     const merged = Object.assign({}, existing, patch);
     const retentionDays = Number(process.env.LEAD_RETENTION_DAYS) || 400;
     await store.saveLead(targetId, merged, retentionDays);

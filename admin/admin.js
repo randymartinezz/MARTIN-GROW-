@@ -40,18 +40,18 @@
   loginForm.addEventListener("submit", function (e) {
     e.preventDefault();
     hide(loginError);
-    var email = document.getElementById("login-email").value.trim();
+    var username = document.getElementById("login-username").value.trim();
     var password = document.getElementById("login-password").value;
     var submitBtn = loginForm.querySelector("button[type=submit]");
     submitBtn.disabled = true;
-    api("/api/admin/login", { method: "POST", body: JSON.stringify({ email: email, password: password }) })
+    api("/api/admin/login", { method: "POST", body: JSON.stringify({ username: username, password: password }) })
       .then(function (res) {
         submitBtn.disabled = false;
         if (!res.ok) {
           var messages = {
-            invalid_credentials: "Correo o contraseña incorrectos.",
+            invalid_credentials: "Usuario o contraseña incorrectos.",
             rate_limited: "Demasiados intentos — espera unos minutos.",
-            missing_credentials: "Completa correo y contraseña.",
+            missing_credentials: "Completa usuario y contraseña.",
           };
           loginError.textContent = messages[res.data && res.data.error] || "No se pudo iniciar sesión.";
           show(loginError);
@@ -71,7 +71,7 @@
 
   /* ----------------------------- Dashboard shell ----------------------- */
   function enterDashboard() {
-    document.getElementById("current-user-email").textContent = currentUser.email;
+    document.getElementById("current-user-username").textContent = currentUser.username;
     document.getElementById("current-user-role").textContent = currentUser.role === "owner" ? "Owner" : "Manager";
     if (currentUser.role === "owner") {
       show(document.getElementById("nav-users-btn"));
@@ -269,7 +269,7 @@
         var row = document.createElement("div");
         row.className = "admin-user-row";
         row.innerHTML =
-          '<div class="admin-user-row__meta">' + escapeHtml(u.email) +
+          '<div class="admin-user-row__meta">' + escapeHtml(u.username) +
           '<small>' + (u.role === "owner" ? "Owner" : "Manager") + (u.disabled ? " · Deshabilitado" : "") + "</small></div>";
         if (u.role !== "owner") {
           var toggleBtn = document.createElement("button");
@@ -279,12 +279,34 @@
           toggleBtn.addEventListener("click", function () {
             api("/api/admin/users", {
               method: "PATCH",
-              body: JSON.stringify({ email: u.email, disabled: !u.disabled }),
+              body: JSON.stringify({ username: u.username, disabled: !u.disabled }),
             }).then(function (r) {
               if (r.ok) loadUsers();
             });
           });
           row.appendChild(toggleBtn);
+
+          var resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "admin-btn admin-btn--ghost";
+          resetBtn.textContent = "Restablecer contraseña";
+          resetBtn.addEventListener("click", function () {
+            var newPassword = window.prompt(
+              "Nueva contraseña para " + u.username + " (mínimo 10 caracteres):"
+            );
+            if (!newPassword) return;
+            if (newPassword.length < 10) {
+              window.alert("La contraseña debe tener al menos 10 caracteres.");
+              return;
+            }
+            api("/api/admin/users", {
+              method: "PATCH",
+              body: JSON.stringify({ username: u.username, newPassword: newPassword }),
+            }).then(function (r) {
+              window.alert(r.ok ? "Contraseña actualizada." : "No se pudo actualizar la contraseña.");
+            });
+          });
+          row.appendChild(resetBtn);
         }
         usersList.appendChild(row);
       });
@@ -294,18 +316,18 @@
   createUserForm.addEventListener("submit", function (e) {
     e.preventDefault();
     hide(createUserError);
-    var email = document.getElementById("new-user-email").value.trim();
+    var username = document.getElementById("new-user-username").value.trim();
     var password = document.getElementById("new-user-password").value;
     var submitBtn = createUserForm.querySelector("button[type=submit]");
     submitBtn.disabled = true;
-    api("/api/admin/users", { method: "POST", body: JSON.stringify({ email: email, password: password }) })
+    api("/api/admin/users", { method: "POST", body: JSON.stringify({ username: username, password: password }) })
       .then(function (res) {
         submitBtn.disabled = false;
         if (!res.ok) {
           var messages = {
-            invalid_email: "Correo inválido.",
+            invalid_username: "Usuario inválido (3 a 32 caracteres: letras, números, . _ -).",
             weak_password: "La contraseña debe tener al menos 10 caracteres.",
-            user_exists: "Ya existe una cuenta con ese correo.",
+            user_exists: "Ya existe una cuenta con ese usuario.",
           };
           createUserError.textContent = messages[res.data && res.data.error] || "No se pudo crear la cuenta.";
           show(createUserError);
@@ -314,6 +336,52 @@
         createUserForm.reset();
         loadUsers();
       });
+  });
+
+  /* --------------------------- Change own password -------------------------- */
+  var passwordModal = document.getElementById("password-modal-backdrop");
+  var changePasswordForm = document.getElementById("change-password-form");
+  var changePasswordError = document.getElementById("change-password-error");
+  var changePasswordSuccess = document.getElementById("change-password-success");
+
+  document.getElementById("change-password-btn").addEventListener("click", function () {
+    changePasswordForm.reset();
+    hide(changePasswordError);
+    hide(changePasswordSuccess);
+    show(passwordModal);
+  });
+  document.getElementById("password-modal-close").addEventListener("click", function () { hide(passwordModal); });
+  passwordModal.addEventListener("click", function (e) {
+    if (e.target === passwordModal) hide(passwordModal);
+  });
+
+  changePasswordForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    hide(changePasswordError);
+    hide(changePasswordSuccess);
+    var currentPassword = document.getElementById("current-password").value;
+    var newPassword = document.getElementById("new-password").value;
+    var submitBtn = changePasswordForm.querySelector("button[type=submit]");
+    submitBtn.disabled = true;
+    api("/api/admin/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: currentPassword, newPassword: newPassword }),
+    }).then(function (res) {
+      submitBtn.disabled = false;
+      if (!res.ok) {
+        var messages = {
+          invalid_current_password: "La contraseña actual no es correcta.",
+          weak_password: "La contraseña nueva debe tener al menos 10 caracteres.",
+          missing_fields: "Completa ambos campos.",
+          rate_limited: "Demasiados intentos — espera unos minutos.",
+        };
+        changePasswordError.textContent = messages[res.data && res.data.error] || "No se pudo actualizar la contraseña.";
+        show(changePasswordError);
+        return;
+      }
+      changePasswordForm.reset();
+      show(changePasswordSuccess);
+    });
   });
 
   checkSession();

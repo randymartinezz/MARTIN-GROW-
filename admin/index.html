@@ -17,8 +17,8 @@
         <p class="admin-hint">Panel interno — inicia sesión</p>
         <form id="login-form" autocomplete="on">
           <div class="admin-field">
-            <label for="login-email">Correo</label>
-            <input id="login-email" type="email" name="email" autocomplete="username" required />
+            <label for="login-username">Usuario</label>
+            <input id="login-username" type="text" name="username" autocomplete="username" required />
           </div>
           <div class="admin-field">
             <label for="login-password">Contraseña</label>
@@ -40,9 +40,10 @@
               <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
             </nav>
             <div class="admin-user">
-              <span class="admin-user__email" id="current-user-email"></span>
+              <span class="admin-user__email" id="current-user-username"></span>
               <span class="admin-role-badge" id="current-user-role"></span>
             </div>
+            <button type="button" class="admin-btn admin-btn--ghost" id="change-password-btn">Contraseña</button>
             <button type="button" class="admin-logout" id="logout-btn">Salir</button>
           </div>
         </div>
@@ -113,8 +114,8 @@
           <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Crear cuenta de Manager</h3>
           <form id="create-user-form">
             <div class="admin-field">
-              <label for="new-user-email">Correo</label>
-              <input id="new-user-email" type="email" required />
+              <label for="new-user-username">Usuario</label>
+              <input id="new-user-username" type="text" required />
             </div>
             <div class="admin-field">
               <label for="new-user-password">Contraseña temporal</label>
@@ -152,6 +153,28 @@
           </div>
           <button type="submit" class="admin-btn">Guardar cambios</button>
           <p class="admin-error-text" id="lead-update-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="password-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title">Cambiar contraseña</div>
+          <button type="button" class="admin-modal__close" id="password-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="change-password-form">
+          <div class="admin-field">
+            <label for="current-password">Contraseña actual</label>
+            <input id="current-password" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="admin-field">
+            <label for="new-password">Contraseña nueva</label>
+            <input id="new-password" type="password" minlength="10" autocomplete="new-password" required />
+          </div>
+          <button type="submit" class="admin-btn">Guardar contraseña</button>
+          <p class="admin-error-text" id="change-password-error" hidden></p>
+          <p class="admin-hint" id="change-password-success" hidden>Contraseña actualizada.</p>
         </form>
       </div>
     </div>

@@ -9,5 +9,5 @@ module.exports = async (req, res) => {
   }
   const session = await auth.requireRole(req, res, ["owner", "manager"]);
   if (!session) return;
-  res.status(200).json({ email: session.email, role: session.role });
+  res.status(200).json({ username: session.username, role: session.role });
 };

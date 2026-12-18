@@ -2,17 +2,19 @@
 
 /* ====================================================================
    GET/POST/PATCH /api/admin/users — Owner-only account management.
-   Owner creates/disables Manager accounts; the Owner account itself
-   can't be disabled or demoted through this endpoint.
+   Owner creates/disables Manager accounts and can reset a Manager's
+   password (the only recovery path, since there's no email on file);
+   the Owner account itself can't be disabled, demoted, or reset
+   through this endpoint.
    ==================================================================== */
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
 
-function sanitizeEmail(v) {
-  return typeof v === "string" ? v.trim().toLowerCase().slice(0, 160) : "";
+function sanitizeUsername(v) {
+  return typeof v === "string" ? v.trim().toLowerCase().slice(0, 32) : "";
 }
 
 module.exports = async (req, res) => {
@@ -27,7 +29,7 @@ module.exports = async (req, res) => {
   if (req.method === "GET") {
     const users = await store.listUsers();
     res.status(200).json({
-      users: users.map((u) => ({ email: u.email, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt })),
+      users: users.map((u) => ({ username: u.username, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt })),
     });
     return;
   }
@@ -43,35 +45,35 @@ module.exports = async (req, res) => {
   body = body || {};
 
   if (req.method === "POST") {
-    const email = sanitizeEmail(body.email);
+    const username = sanitizeUsername(body.username);
     const password = typeof body.password === "string" ? body.password : "";
-    if (!email || !EMAIL_PATTERN.test(email)) {
-      res.status(400).json({ error: "invalid_email" });
+    if (!username || !USERNAME_PATTERN.test(username)) {
+      res.status(400).json({ error: "invalid_username" });
       return;
     }
     if (password.length < 10) {
       res.status(400).json({ error: "weak_password" });
       return;
     }
-    const existing = await store.getUser(email);
+    const existing = await store.getUser(username);
     if (existing) {
       res.status(409).json({ error: "user_exists" });
       return;
     }
     const passwordHash = await auth.hashPassword(password);
-    const user = { email, passwordHash, role: "manager", disabled: false, createdAt: new Date().toISOString() };
-    await store.saveUser(email, user);
-    res.status(200).json({ email: user.email, role: user.role });
+    const user = { username, passwordHash, role: "manager", disabled: false, createdAt: new Date().toISOString() };
+    await store.saveUser(username, user);
+    res.status(200).json({ username: user.username, role: user.role });
     return;
   }
 
   if (req.method === "PATCH") {
-    const targetEmail = sanitizeEmail(body.email);
-    if (!targetEmail) {
-      res.status(400).json({ error: "invalid_email" });
+    const targetUsername = sanitizeUsername(body.username);
+    if (!targetUsername) {
+      res.status(400).json({ error: "invalid_username" });
       return;
     }
-    const target = await store.getUser(targetEmail);
+    const target = await store.getUser(targetUsername);
     if (!target) {
       res.status(404).json({ error: "not_found" });
       return;
@@ -80,10 +82,23 @@ module.exports = async (req, res) => {
       res.status(400).json({ error: "cannot_modify_owner" });
       return;
     }
+
+    if (typeof body.newPassword === "string") {
+      if (body.newPassword.length < 10) {
+        res.status(400).json({ error: "weak_password" });
+        return;
+      }
+      target.passwordHash = await auth.hashPassword(body.newPassword);
+      target.passwordResetAt = new Date().toISOString();
+      await store.saveUser(targetUsername, target);
+      res.status(200).json({ username: target.username, passwordReset: true });
+      return;
+    }
+
     target.disabled = body.disabled === true;
     target.disabledAt = target.disabled ? new Date().toISOString() : null;
-    await store.saveUser(targetEmail, target);
-    res.status(200).json({ email: target.email, disabled: target.disabled });
+    await store.saveUser(targetUsername, target);
+    res.status(200).json({ username: target.username, disabled: target.disabled });
     return;
   }
 

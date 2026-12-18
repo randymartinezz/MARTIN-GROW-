@@ -1,24 +1,32 @@
 "use strict";
 
 /* ====================================================================
-   POST /api/admin/setup — one-time Owner account creation.
+   POST /api/admin/setup — token-gated initial account creation.
 
-   Gated by ADMIN_SETUP_TOKEN (a server-side secret set directly in
-   Vercel, never typed into chat — see CONFIGURATION.md) sent as the
-   X-Setup-Token header, AND by a permanent "owner already exists" flag
-   that disables this endpoint forever after the first successful call.
-   The Owner sets their own password directly through this endpoint
-   from the browser — it never passes through anyone else.
+   Always requires ADMIN_SETUP_TOKEN (a server-side secret set directly
+   in Vercel, never typed into chat — see CONFIGURATION.md) as the
+   X-Setup-Token header. The account owner (Owner or a new Manager)
+   types their own username/password directly into this endpoint from
+   the browser — it never passes through anyone else.
+
+   Two account kinds, different one-time rules:
+     - role "owner": allowed only once, ever (store.ownerExists()) —
+       there is exactly one Owner.
+     - role "manager": allowed repeatedly, once per distinct username
+       (store.getUser rejects a duplicate) — this is how a new Manager
+       (e.g. a test account) is bootstrapped, since only an existing
+       Owner can otherwise create one via api/admin/users.js.
    ==================================================================== */
 
 const crypto = require("crypto");
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
+const ROLES = ["owner", "manager"];
 
-function sanitizeEmail(v) {
-  return typeof v === "string" ? v.trim().toLowerCase().slice(0, 160) : "";
+function sanitizeUsername(v) {
+  return typeof v === "string" ? v.trim().toLowerCase().slice(0, 32) : "";
 }
 
 function timingSafeTokenMatch(expected, provided) {
@@ -45,11 +53,6 @@ module.exports = async (req, res) => {
     return;
   }
 
-  if (await store.ownerExists()) {
-    res.status(409).json({ error: "owner_already_exists" });
-    return;
-  }
-
   let body = req.body;
   if (typeof body === "string") {
     try {
@@ -60,11 +63,12 @@ module.exports = async (req, res) => {
   }
   body = body || {};
 
-  const email = sanitizeEmail(body.email);
+  const role = ROLES.indexOf(body.role) !== -1 ? body.role : "owner";
+  const username = sanitizeUsername(body.username);
   const password = typeof body.password === "string" ? body.password : "";
 
-  if (!email || !EMAIL_PATTERN.test(email)) {
-    res.status(400).json({ error: "invalid_email" });
+  if (!username || !USERNAME_PATTERN.test(username)) {
+    res.status(400).json({ error: "invalid_username" });
     return;
   }
   if (password.length < 10) {
@@ -72,17 +76,30 @@ module.exports = async (req, res) => {
     return;
   }
 
+  if (role === "owner") {
+    if (await store.ownerExists()) {
+      res.status(409).json({ error: "owner_already_exists" });
+      return;
+    }
+  } else {
+    const existing = await store.getUser(username);
+    if (existing) {
+      res.status(409).json({ error: "user_exists" });
+      return;
+    }
+  }
+
   const passwordHash = await auth.hashPassword(password);
   const user = {
-    email,
+    username,
     passwordHash,
-    role: "owner",
+    role,
     disabled: false,
     createdAt: new Date().toISOString(),
   };
-  await store.saveUser(email, user);
-  await store.markOwnerCreated();
+  await store.saveUser(username, user);
+  if (role === "owner") await store.markOwnerCreated();
   await auth.createSessionForUser(res, user);
 
-  res.status(200).json({ email: user.email, role: user.role });
+  res.status(200).json({ username: user.username, role: user.role });
 };

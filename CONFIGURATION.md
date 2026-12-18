@@ -125,7 +125,8 @@ serverless functions — tell me what you see and I'll help diagnose it.
 ## Step 5 — create your Owner account for /admin (required, one-time)
 
 The admin dashboard (`/admin`) needs one Owner account before anyone
-can sign in — there's no default password, nothing hardcoded.
+can sign in — there's no default password, nothing hardcoded. Login
+is by **username**, not email.
 
 1. Generate a random token, e.g. run `openssl rand -hex 32` in a
    terminal (or ask me to generate one for you — it's not a password,
@@ -134,15 +135,28 @@ can sign in — there's no default password, nothing hardcoded.
    - `ADMIN_SETUP_TOKEN` = (the random value from step 1)
 3. Redeploy so the variable takes effect.
 4. Visit `https://www.mvrtin.com/admin/setup.html?token=<that value>`
-   and create your Owner account directly there — your email and
+   and create your Owner account directly there — your username and
    password are typed into that page and go straight to the server;
    they never pass through chat or anywhere else.
-5. That page (and the token) only works **once** — as soon as the
-   Owner account exists, it's permanently disabled. From then on, sign
-   in at `https://www.mvrtin.com/admin/`.
+5. That page (and the token) only works **once** for the Owner role —
+   as soon as the Owner account exists, that path is permanently
+   disabled. From then on, sign in at `https://www.mvrtin.com/admin/`.
 
-As Owner, you can create/disable Manager accounts from inside the
-dashboard itself (no env vars needed for that part).
+As Owner, you can create/disable Manager accounts, and reset a
+Manager's password (useful if they forget it — there's no email on
+file to send a reset link to), from inside the dashboard itself.
+
+The same `ADMIN_SETUP_TOKEN` and setup page also bootstrap a Manager
+account directly — useful for creating the first Manager before any
+Owner has logged in to do it from the dashboard. Visit
+`https://www.mvrtin.com/admin/setup.html?token=<token>&role=manager&username=<desired-username>`
+and have that person type their own password in. Unlike the Owner
+path, this one isn't single-use overall — it just rejects a username
+that's already taken, so the same link (or a fresh token) can
+bootstrap more than one Manager account if needed.
+
+Anyone signed in can change their own password from the dashboard
+(the "Contraseña" button next to their name).
 
 ---
 

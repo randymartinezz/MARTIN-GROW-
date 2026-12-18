@@ -60,7 +60,7 @@ function genToken() {
 
 async function createSessionForUser(res, user) {
   const token = genToken();
-  await store.createSession(token, { email: user.email, role: user.role }, SESSION_TTL_SECONDS);
+  await store.createSession(token, { username: user.username, role: user.role }, SESSION_TTL_SECONDS);
   setSessionCookie(res, token, SESSION_TTL_SECONDS);
   return token;
 }

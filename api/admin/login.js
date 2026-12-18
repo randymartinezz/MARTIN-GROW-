@@ -43,17 +43,17 @@ module.exports = async (req, res) => {
   }
   body = body || {};
 
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
-  if (!email || !password) {
+  if (!username || !password) {
     res.status(400).json({ error: "missing_credentials" });
     return;
   }
 
   let user;
   try {
-    user = await store.getUser(email);
+    user = await store.getUser(username);
   } catch (err) {
     res.status(503).json({ error: "store_error" });
     return;
@@ -71,5 +71,5 @@ module.exports = async (req, res) => {
   }
 
   await auth.createSessionForUser(res, user);
-  res.status(200).json({ email: user.email, role: user.role });
+  res.status(200).json({ username: user.username, role: user.role });
 };

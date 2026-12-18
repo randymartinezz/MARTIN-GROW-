@@ -136,20 +136,20 @@ async function countConfirmedLeads() {
    logout (no JWT-style unrevokable tokens).
    ==================================================================== */
 
-async function getUser(email) {
-  const result = await cmd(["get", "admin:user:" + email.toLowerCase()]);
+async function getUser(username) {
+  const result = await cmd(["get", "admin:user:" + username.toLowerCase()]);
   return result ? JSON.parse(result) : null;
 }
 
-async function saveUser(email, user) {
-  await cmd(["set", "admin:user:" + email.toLowerCase(), JSON.stringify(user)]);
-  await cmd(["sadd", "admin:users", email.toLowerCase()]);
+async function saveUser(username, user) {
+  await cmd(["set", "admin:user:" + username.toLowerCase(), JSON.stringify(user)]);
+  await cmd(["sadd", "admin:users", username.toLowerCase()]);
 }
 
 async function listUsers() {
-  const emails = await cmd(["smembers", "admin:users"]);
-  if (!emails || !emails.length) return [];
-  const users = await Promise.all(emails.map((e) => getUser(e)));
+  const usernames = await cmd(["smembers", "admin:users"]);
+  if (!usernames || !usernames.length) return [];
+  const users = await Promise.all(usernames.map((u) => getUser(u)));
   return users.filter(Boolean);
 }
 
