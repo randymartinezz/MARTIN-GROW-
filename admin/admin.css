@@ -1,16 +1,69 @@
 /* ==================================================================
    MARTIN GROW® — admin dashboard
-   Built on the same tokens/fonts as assets/css/styles.css (linked
-   before this file in admin/index.html) — light, near-monochrome,
-   editorial, with a subtle frosted-glass card treatment appropriate
-   for a light background (distinct from the hero's dark glass).
+   Visual language matches the site's hero/booking-modal glass system:
+   a heavily blurred photographic background behind a warm dark wash,
+   frosted translucent cards with a specular highlight, cream text.
+   Local tokens below (scoped to .admin-body, same pattern as
+   .booking-modal's --bm-* tokens in assets/css/styles.css) — this file
+   never reaches for --ink/--muted/--line/--accent etc., since those
+   are tuned for the site's light sections, not a dark glass surface.
+
+   Structure/markup/classes are unchanged from before this pass — this
+   is a styling-only rewrite; admin.js's DOM hooks (ids, .is-active,
+   .admin-pill--<status>, [hidden]) all still apply.
    ================================================================== */
 
 body.admin-body {
-  background: var(--paper);
-  color: var(--ink);
+  --adm-bg: #15110d;
+  --adm-text: #f6f1e7;
+  --adm-text-muted: rgba(246, 241, 231, 0.72);
+  --adm-text-faint: rgba(246, 241, 231, 0.52);
+  --adm-line: rgba(255, 255, 255, 0.14);
+  --adm-line-strong: rgba(255, 255, 255, 0.3);
+  --adm-glass: rgba(255, 255, 255, 0.07);
+  --adm-glass-strong: rgba(255, 255, 255, 0.13);
+  --adm-glass-border: rgba(255, 255, 255, 0.16);
+  --adm-glass-border-strong: rgba(255, 255, 255, 0.32);
+  --adm-sand: #ffffff;
+  --adm-ink-on-sand: #1c1712;
+  --adm-row-hover: rgba(255, 255, 255, 0.055);
+  --adm-link: #bcd6ff;
+
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
+  background-color: var(--adm-bg);
+  color: var(--adm-text);
   font-family: var(--font-sans);
+}
+
+/* Heavily blurred, scaled-up photo — same technique as
+   .booking-modal__bg — fixed so it reads as one calm backdrop while
+   the dashboard content scrolls over it. */
+body.admin-body::before {
+  content: "";
+  position: fixed;
+  inset: -10%;
+  z-index: -2;
+  background-image: url("/assets/images/office.png");
+  background-size: cover;
+  background-position: center;
+  filter: blur(60px) saturate(105%) brightness(0.55);
+  transform: scale(1.15);
+}
+/* Warm charcoal wash over the image so cards/text stay legible —
+   matches .booking-modal__dialog::before's gradient treatment. */
+body.admin-body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(21, 17, 13, 0.82) 0%,
+    rgba(21, 17, 13, 0.92) 55%,
+    rgba(16, 13, 10, 0.96) 100%
+  );
 }
 
 .admin-shell {
@@ -27,22 +80,48 @@ body.admin-body {
 
 /* ------------------------------ Glass card ------------------------ */
 .admin-card {
-  background: rgba(255, 255, 255, 0.66);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--adm-glass);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--adm-glass-border);
   border-radius: 1.1rem;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 20px 40px -26px rgba(0, 0, 0, 0.22);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.14),
+    0 24px 50px -28px rgba(0, 0, 0, 0.65);
+}
+/* Specular highlight — same soft glossy sheen as the hero cards. */
+.admin-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(
+    120% 90% at 18% -12%,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.05) 30%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  pointer-events: none;
+}
+.admin-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* -------------------------------- Topbar --------------------------- */
 .admin-topbar {
+  position: sticky;
+  top: 0.9rem;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem 1rem;
-  padding: 0.9rem 1.25rem;
+  padding: 1rem 1.35rem;
   margin-bottom: 1.5rem;
 }
 @media (max-width: 640px) {
@@ -62,16 +141,17 @@ body.admin-body {
   align-items: baseline;
   gap: 0.6rem;
   font-family: var(--font-serif);
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 600;
+  color: var(--adm-text);
 }
 .admin-topbar__brand small {
   font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--faint);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--adm-text-faint);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 .admin-topbar__right {
   display: flex;
@@ -88,13 +168,14 @@ body.admin-body {
 .admin-user__email {
   font-size: 0.85rem;
   font-weight: 600;
+  color: var(--adm-text);
 }
 .admin-role-badge {
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--faint);
+  letter-spacing: 0.09em;
+  color: var(--adm-text-faint);
 }
 .admin-nav {
   display: flex;
@@ -104,36 +185,39 @@ body.admin-body {
   font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
-  padding: 0.5rem 0.9rem;
+  padding: 0.5rem 1rem;
   border-radius: 9999px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--adm-text-muted);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .admin-nav button:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
+  border-color: var(--adm-glass-border);
+  color: var(--adm-text);
 }
 .admin-nav button.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--adm-glass-strong);
+  border-color: var(--adm-glass-border-strong);
+  color: var(--adm-text);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2);
 }
 .admin-logout {
   font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
-  padding: 0.5rem 0.95rem;
+  padding: 0.5rem 1.05rem;
   border-radius: 9999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  color: var(--adm-text);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .admin-logout:hover {
-  border-color: var(--line-strong);
+  background: var(--adm-glass-strong);
+  border-color: var(--adm-glass-border-strong);
 }
 
 /* ------------------------------- Metrics ---------------------------- */
@@ -149,23 +233,30 @@ body.admin-body {
   }
 }
 .admin-metric {
-  padding: 1.1rem 1.2rem;
+  padding: 1.3rem 1.35rem;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+.admin-metric:hover {
+  transform: translateY(-2px);
+  border-color: var(--adm-glass-border-strong);
 }
 .admin-metric__value {
   font-family: var(--font-serif);
-  font-size: 2.1rem;
+  font-size: 2.3rem;
   font-weight: 600;
   line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--adm-text);
 }
 .admin-metric__label {
-  margin-top: 0.4rem;
+  margin-top: 0.5rem;
   font-size: 0.78rem;
-  color: var(--muted);
+  color: var(--adm-text-muted);
 }
 
 /* -------------------------------- Sections -------------------------- */
 .admin-section {
-  padding: 1.25rem;
+  padding: 1.4rem 1.4rem 1.6rem;
   margin-bottom: 1.5rem;
 }
 .admin-section__head {
@@ -174,12 +265,13 @@ body.admin-body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.1rem;
 }
 .admin-section__title {
   font-family: var(--font-serif);
-  font-size: 1.3rem;
+  font-size: 1.35rem;
   font-weight: 600;
+  color: var(--adm-text);
 }
 
 /* -------------------------------- Filters ---------------------------- */
@@ -192,90 +284,115 @@ body.admin-body {
 .admin-filters select {
   font: inherit;
   font-size: 0.85rem;
-  padding: 0.55rem 0.85rem;
-  border-radius: 0.7rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+  padding: 0.6rem 0.95rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--adm-text);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.admin-filters input[type="search"]::placeholder {
+  color: var(--adm-text-faint);
+}
+.admin-filters input[type="search"]:focus,
+.admin-filters select:focus {
+  outline: none;
+  background: var(--adm-glass-strong);
+  border-color: var(--adm-glass-border-strong);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.1);
 }
 .admin-filters input[type="search"] {
   min-width: 14rem;
   flex: 1;
 }
+.admin-filters select option {
+  color: var(--adm-ink-on-sand);
+}
 
 /* --------------------------------- Table ----------------------------- */
 .admin-table-wrap {
   overflow-x: auto;
-  border-radius: 0.8rem;
-  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.03);
 }
 table.admin-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.85rem;
-  background: var(--surface);
 }
 .admin-table th,
 .admin-table td {
-  padding: 0.7rem 0.9rem;
+  padding: 0.85rem 1rem;
   text-align: left;
   white-space: nowrap;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--adm-line);
 }
 .admin-table th {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--faint);
+  letter-spacing: 0.07em;
+  color: var(--adm-text-faint);
   font-weight: 700;
 }
 .admin-table tbody tr {
   cursor: pointer;
-  transition: background-color 0.1s ease;
+  transition: background-color 0.15s ease;
 }
 .admin-table tbody tr:hover {
-  background: var(--alt);
+  background: var(--adm-row-hover);
 }
 .admin-table tbody tr:last-child td {
   border-bottom: none;
 }
+.admin-table td {
+  color: var(--adm-text-muted);
+}
+.admin-table td:first-child {
+  color: var(--adm-text);
+  font-weight: 600;
+}
 .admin-empty {
-  padding: 2rem 1rem;
+  padding: 2.5rem 1rem;
   text-align: center;
-  color: var(--faint);
+  color: var(--adm-text-faint);
   font-size: 0.9rem;
 }
 
 .admin-pill {
   display: inline-block;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  padding: 0.2rem 0.6rem;
+  padding: 0.3rem 0.7rem;
   border-radius: 9999px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
-.admin-pill--pending { background: #eee3c9; color: #6b5a1f; }
-.admin-pill--confirmed { background: #d9ead9; color: #2b5d2b; }
-.admin-pill--nuevo { background: #e3e3e3; color: #444; }
-.admin-pill--agendado { background: #d8e6f2; color: #244b66; }
-.admin-pill--contactado { background: #e3dcf2; color: #4a3a73; }
-.admin-pill--en_negociacion { background: #f2e4d8; color: #7a4a1f; }
-.admin-pill--ganado { background: #d9ead9; color: #2b5d2b; }
-.admin-pill--perdido { background: #f2d9d9; color: #7a2b2b; }
+.admin-pill--pending { background: rgba(245, 191, 89, 0.16); color: #f3cf8a; border-color: rgba(245, 191, 89, 0.35); }
+.admin-pill--confirmed { background: rgba(110, 209, 140, 0.16); color: #9fe6b4; border-color: rgba(110, 209, 140, 0.35); }
+.admin-pill--nuevo { background: rgba(255, 255, 255, 0.1); color: var(--adm-text-muted); border-color: var(--adm-glass-border); }
+.admin-pill--agendado { background: rgba(103, 170, 255, 0.16); color: #a9cdfd; border-color: rgba(103, 170, 255, 0.35); }
+.admin-pill--contactado { background: rgba(176, 130, 255, 0.16); color: #d2bbff; border-color: rgba(176, 130, 255, 0.35); }
+.admin-pill--en_negociacion { background: rgba(255, 159, 67, 0.16); color: #ffc694; border-color: rgba(255, 159, 67, 0.35); }
+.admin-pill--ganado { background: rgba(110, 209, 140, 0.2); color: #9fe6b4; border-color: rgba(110, 209, 140, 0.4); }
+.admin-pill--perdido { background: rgba(255, 99, 99, 0.16); color: #ffb3b3; border-color: rgba(255, 99, 99, 0.35); }
 
 /* --------------------------------- Forms ------------------------------ */
 .admin-field {
-  margin-bottom: 1rem;
+  margin-bottom: 1.1rem;
 }
 .admin-field label {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--faint);
-  margin-bottom: 0.4rem;
+  letter-spacing: 0.09em;
+  color: var(--adm-text-faint);
+  margin-bottom: 0.5rem;
 }
 .admin-field input[type="email"],
 .admin-field input[type="password"],
@@ -285,52 +402,94 @@ table.admin-table {
   width: 100%;
   font: inherit;
   font-size: 0.95rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.7rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+  padding: 0.85rem 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--adm-text);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.admin-field input::placeholder,
+.admin-field textarea::placeholder {
+  color: var(--adm-text-faint);
+}
+.admin-field input:focus,
+.admin-field select:focus,
+.admin-field textarea:focus {
+  outline: none;
+  background: var(--adm-glass-strong);
+  border-color: var(--adm-sand);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
 }
 .admin-field textarea {
   min-height: 6rem;
   resize: vertical;
 }
+
+/* Primary action — frosted glass pill, matching the booking modal's
+   .btn--accent treatment (same specular-highlight technique). */
 .admin-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   font: inherit;
   font-size: 0.9rem;
   font-weight: 700;
-  padding: 0.75rem 1.4rem;
+  padding: 0.8rem 1.5rem;
   border-radius: 9999px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background-color: rgba(255, 255, 255, 0.14);
+  color: var(--adm-sand);
   cursor: pointer;
-  transition: background-color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.3),
+    0 16px 36px -20px rgba(0, 0, 0, 0.6);
+}
+.admin-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    120% 140% at 20% -20%,
+    rgba(255, 255, 255, 0.45) 0%,
+    rgba(255, 255, 255, 0.12) 35%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  pointer-events: none;
 }
 .admin-btn:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 .admin-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 .admin-btn--ghost {
-  background: transparent;
-  color: var(--ink);
-  border-color: var(--line);
+  background-color: transparent;
+  color: var(--adm-text);
+  border-color: var(--adm-glass-border);
+  box-shadow: none;
+}
+.admin-btn--ghost::before {
+  display: none;
 }
 .admin-btn--ghost:hover {
-  background: var(--alt);
-  border-color: var(--line-strong);
+  background-color: var(--adm-glass);
+  border-color: var(--adm-glass-border-strong);
 }
 .admin-error-text {
-  color: #9a2d2d;
+  color: #ff9c9c;
   font-size: 0.85rem;
-  margin-top: 0.6rem;
+  font-weight: 600;
+  margin-top: 0.7rem;
 }
 .admin-hint {
-  color: var(--muted);
+  color: var(--adm-text-muted);
   font-size: 0.85rem;
 }
 
@@ -348,22 +507,25 @@ table.admin-table {
 .admin-auth-card {
   width: 100%;
   max-width: 24rem;
-  padding: 2rem;
+  padding: 2.25rem 2rem;
 }
 .admin-auth-card h1 {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
-  margin-bottom: 0.3rem;
+  font-size: 1.6rem;
+  margin-bottom: 0.35rem;
+  color: var(--adm-text);
 }
 .admin-auth-card p.admin-hint {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.6rem;
 }
 
 /* --------------------------------- Modal -------------------------------- */
 .admin-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(17, 17, 17, 0.45);
+  background: rgba(10, 8, 6, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -374,41 +536,56 @@ table.admin-table {
 .admin-modal-backdrop[hidden] {
   display: none;
 }
+/* Denser than the page's other glass cards — this holds long-form
+   lead detail text, so it leans closer to .booking-modal__dialog's
+   solid warm-dark panel for maximum readability. */
 .admin-modal {
   width: 100%;
   max-width: 42rem;
-  padding: 1.75rem;
-  background: rgba(255, 255, 255, 0.92);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  backdrop-filter: blur(24px) saturate(160%);
+  padding: 1.85rem;
+  background: rgba(26, 21, 16, 0.94);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
 }
 .admin-modal__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.1rem;
 }
 .admin-modal__title {
   font-family: var(--font-serif);
-  font-size: 1.4rem;
+  font-size: 1.45rem;
   font-weight: 600;
+  color: var(--adm-text);
 }
 .admin-modal__close {
   font: inherit;
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   line-height: 1;
-  border: none;
-  background: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
   cursor: pointer;
-  color: var(--muted);
-  padding: 0.2rem 0.5rem;
+  color: var(--adm-text-muted);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.admin-modal__close:hover {
+  background: var(--adm-glass-strong);
+  color: var(--adm-text);
 }
 .admin-detail-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.7rem 1.2rem;
-  margin-bottom: 1.25rem;
+  gap: 0.9rem 1.3rem;
+  margin-bottom: 1.4rem;
 }
 @media (max-width: 560px) {
   .admin-detail-grid {
@@ -416,46 +593,49 @@ table.admin-table {
   }
 }
 .admin-detail-item dt {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--faint);
+  letter-spacing: 0.07em;
+  color: var(--adm-text-faint);
   font-weight: 700;
 }
 .admin-detail-item dd {
   font-size: 0.92rem;
-  margin: 0.15rem 0 0;
+  margin: 0.2rem 0 0;
   word-break: break-word;
+  color: var(--adm-text);
 }
 .admin-detail-item dd a {
-  color: var(--ink);
+  color: var(--adm-link);
 }
 
 .admin-users-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
+  gap: 0.6rem;
+  margin-bottom: 1.4rem;
 }
 .admin-user-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  padding: 0.65rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--surface);
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--adm-glass-border);
+  border-radius: 0.85rem;
+  background: var(--adm-glass);
 }
 .admin-user-row__meta {
   font-size: 0.85rem;
+  color: var(--adm-text);
 }
 .admin-user-row__meta small {
   display: block;
-  color: var(--faint);
+  color: var(--adm-text-faint);
   font-size: 0.7rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 .admin-loading {
@@ -463,7 +643,7 @@ table.admin-table {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
+  color: var(--adm-text-muted);
   font-size: 0.9rem;
 }
 .admin-loading[hidden] {
