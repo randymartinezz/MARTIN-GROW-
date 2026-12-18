@@ -75,7 +75,10 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const signingKey = process.env.CALENDLY_WEBHOOK_SIGNING_KEY;
+  let signingKey = process.env.CALENDLY_WEBHOOK_SIGNING_KEY;
+  if (!signingKey && store.isConfigured()) {
+    signingKey = await store.getCalendlyWebhookSigningKey();
+  }
   if (!signingKey) {
     res.status(200).json({ ok: false, reason: "not_configured" });
     return;
