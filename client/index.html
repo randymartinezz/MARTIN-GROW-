@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MARTIN GROW® — Portal de cliente</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+    <link rel="stylesheet" href="/client/client.css" />
+  </head>
+  <body class="client-body">
+    <div id="view-loading" class="client-loading">Cargando…</div>
+
+    <div id="view-login" class="client-auth-wrap" hidden>
+      <div class="client-auth-card client-card">
+        <h1>MARTIN GROW®</h1>
+        <p class="client-hint">Portal de cliente — inicia sesión</p>
+        <form id="login-form" autocomplete="on">
+          <div class="client-field">
+            <label for="login-username">Usuario</label>
+            <input id="login-username" type="text" name="username" autocomplete="username" required />
+          </div>
+          <div class="client-field">
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" type="password" name="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" class="client-btn" style="width:100%">Entrar</button>
+          <p class="client-error-text" id="login-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div id="view-dashboard" hidden>
+      <div class="client-shell">
+        <div class="client-topbar client-card">
+          <div class="client-topbar__brand">
+            MARTIN GROW® <small>Portal de cliente</small>
+          </div>
+          <button type="button" class="client-logout" id="logout-btn">Salir</button>
+        </div>
+
+        <div class="client-card client-hero">
+          <div class="client-ring">
+            <svg viewBox="0 0 120 120">
+              <circle class="client-ring__track" cx="60" cy="60" r="52"></circle>
+              <circle class="client-ring__value" id="progress-ring-circle" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="client-ring__label">
+              <div class="client-ring__pct" id="progress-pct">—</div>
+              <div class="client-ring__caption">Completado</div>
+            </div>
+          </div>
+          <div>
+            <h1 class="client-hero__title" id="business-name">—</h1>
+            <div class="client-hero__day" id="day-label">—</div>
+            <div class="client-elapsed-track">
+              <div class="client-elapsed-track__fill" id="elapsed-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="client-card">
+          <h2>Fases del proyecto</h2>
+          <div class="client-phases" id="phase-stepper"></div>
+        </div>
+
+        <div class="client-card">
+          <h2>Hitos</h2>
+          <div class="client-list" id="milestones-list"></div>
+        </div>
+
+        <div class="client-card">
+          <h2>Actividad actual</h2>
+          <p class="client-text" id="current-activity">—</p>
+          <h2 style="margin-top:1.4rem">Próximos pasos</h2>
+          <p class="client-text" id="next-steps">—</p>
+        </div>
+
+        <div class="client-card" id="approvals-card">
+          <h2>Pendiente de tu aprobación</h2>
+          <div class="client-list" id="approvals-list"></div>
+        </div>
+
+        <div class="client-card">
+          <h2>Actualizaciones diarias</h2>
+          <div id="updates-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/client/client.js"></script>
+  </body>
+</html>
