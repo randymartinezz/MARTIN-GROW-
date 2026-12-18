@@ -279,42 +279,36 @@
       </section>
 
       <!-- ===================== BSL — WATCH HOW IT WORKS ===================== -->
-      <section id="watch" class="chapter chapter--video">
+      <section id="watch" class="chapter chapter--video chapter--video-minimal">
+        <div class="bsl-video reveal" style="transition-delay: 60ms" data-video-player>
+          <button type="button" class="bsl-video__frame" data-video-play aria-label="Reproducir video: Cómo Trabajamos">
+            <img class="bsl-video__poster" src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg" alt="" loading="lazy" />
+            <span class="bsl-video__play" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 21 12 7 20"/></svg>
+            </span>
+          </button>
+          <video
+            class="bsl-video__el"
+            data-video-el
+            playsinline
+            muted
+            preload="none"
+            poster="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg"
+            controls
+            hidden
+          >
+            <source src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-web.mp4" type="video/mp4" />
+          </video>
+          <button type="button" class="bsl-video__mute" data-video-mute data-muted="true" aria-label="Activar sonido">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+          </button>
+        </div>
+
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">THE MVRTIN METHOD</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            Descubre cómo transformamos negocios.
-          </h2>
-
-          <p class="chapter__subtitle reveal" style="transition-delay: 140ms">
-            Estrategia, presencia digital y tecnología integradas para llevar
-            tu negocio a su siguiente versión.
-          </p>
-
-          <div class="bsl-video reveal" style="transition-delay: 180ms" data-video-player>
-            <button type="button" class="bsl-video__frame" data-video-play aria-label="Reproducir video: Cómo Trabajamos">
-              <img class="bsl-video__poster" src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg" alt="" loading="lazy" />
-              <span class="bsl-video__play" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 21 12 7 20"/></svg>
-              </span>
-            </button>
-            <video
-              class="bsl-video__el"
-              data-video-el
-              playsinline
-              preload="none"
-              poster="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg"
-              controls
-              hidden
-            >
-              <source src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-web.mp4" type="video/mp4" />
-            </video>
-          </div>
-
-          <a class="btn btn--accent btn--lg reveal" href="#book" data-cta="apply" style="transition-delay: 220ms">
+          <a class="btn btn--cta-pulse btn--lg reveal" href="#book" data-cta="apply" style="transition-delay: 140ms">
             Agenda una llamada
           </a>
+          <p class="watch-cta-note reveal" style="transition-delay: 180ms">Obtén un diagnóstico inicial gratis</p>
         </div>
       </section>
 
@@ -815,29 +809,14 @@
               3 pasos rápidos para conocer tu negocio — luego eliges el día y
               la hora que mejor te funcione. Menos de 2 minutos.
             </p>
-            <button type="button" class="btn btn--accent btn--lg" data-step-next="contact">Comenzar</button>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-name">Comenzar</button>
           </section>
 
-          <!-- STEP 1 — contact info -->
-          <section class="booking-step" data-step="contact">
-            <h2 class="booking-step__q">Tus datos de contacto</h2>
-            <p class="booking-step__hint">Para poder confirmarte la cita.</p>
-
+          <!-- Q1 — name -->
+          <section class="booking-step" data-step="q-name">
+            <h2 class="booking-step__q" id="q-name-label">¿Cómo te llamas?</h2>
             <div class="booking-field">
-              <label for="booking-name">Nombre completo</label>
-              <input id="booking-name" class="booking-input" type="text" autocomplete="name" placeholder="Juan Pérez" data-field="name" />
-            </div>
-            <div class="booking-field">
-              <label for="booking-email">Correo electrónico</label>
-              <input id="booking-email" class="booking-input" type="email" autocomplete="email" placeholder="juan@tunegocio.com" data-field="email" />
-            </div>
-            <div class="booking-field">
-              <label for="booking-phone">Número de WhatsApp</label>
-              <input id="booking-phone" class="booking-input" type="tel" autocomplete="tel" placeholder="+1 555 000 1234" data-field="phone" />
-            </div>
-            <div class="booking-field">
-              <label for="booking-company">Empresa / negocio</label>
-              <input id="booking-company" class="booking-input" type="text" autocomplete="organization" placeholder="Nombre de tu negocio" data-field="company" />
+              <input id="booking-name" class="booking-input" type="text" autocomplete="name" placeholder="Nombre y apellido" aria-labelledby="q-name-label" data-field="name" />
             </div>
             <!-- Honeypot — invisible to real visitors, left out of validation
                  and the review/mailto, used only as a cheap bot filter.
@@ -851,86 +830,174 @@
               <label for="booking-hp">Sitio web</label>
               <input id="booking-hp" class="booking-input" type="text" tabindex="-1" autocomplete="off" />
             </div>
-            <label class="booking-consent">
-              <input type="checkbox" id="booking-consent" data-field="consent" />
-              <span>
-                Acepto que MARTIN GROW® use estos datos para contactarme sobre esta solicitud.
-                Nunca los compartimos con terceros.
-              </span>
-            </label>
-            <p class="sched__error" data-step-error="contact" hidden></p>
-
-            <button type="button" class="btn btn--accent btn--lg" data-step-next="business">Continuar</button>
+            <p class="sched__error" data-step-error="q-name" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-email">Continuar</button>
           </section>
 
-          <!-- STEP 2 — about your business -->
-          <section class="booking-step" data-step="business">
-            <button type="button" class="booking-back" data-step-back="contact">
+          <!-- Q2 — email -->
+          <section class="booking-step" data-step="q-email">
+            <button type="button" class="booking-back" data-step-back="q-name">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               Atrás
             </button>
-            <h2 class="booking-step__q">Sobre tu negocio</h2>
-            <p class="booking-step__hint">Nos ayuda a preparar la conversación.</p>
+            <h2 class="booking-step__q" id="q-email-label">¿Cuál es tu correo electrónico?</h2>
+            <div class="booking-field">
+              <input id="booking-email" class="booking-input" type="email" autocomplete="email" placeholder="juan@tunegocio.com" aria-labelledby="q-email-label" data-field="email" />
+            </div>
+            <p class="sched__error" data-step-error="q-email" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-phone">Continuar</button>
+          </section>
 
+          <!-- Q3 — WhatsApp number -->
+          <section class="booking-step" data-step="q-phone">
+            <button type="button" class="booking-back" data-step-back="q-email">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q" id="q-phone-label">¿Cuál es tu número de WhatsApp?</h2>
+            <p class="booking-step__hint">Incluye el código de país.</p>
             <div class="booking-field">
-              <label for="booking-site">Sitio web o Instagram (opcional)</label>
-              <input id="booking-site" class="booking-input" type="text" placeholder="instagram.com/tunegocio" data-field="site" />
+              <input id="booking-phone" class="booking-input" type="tel" autocomplete="tel" placeholder="+1 809 000 0000" aria-labelledby="q-phone-label" data-field="phone" />
             </div>
+            <p class="sched__error" data-step-error="q-phone" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-company">Continuar</button>
+          </section>
+
+          <!-- Q4 — business name -->
+          <section class="booking-step" data-step="q-company">
+            <button type="button" class="booking-back" data-step-back="q-phone">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q" id="q-company-label">¿Cómo se llama tu negocio?</h2>
             <div class="booking-field">
-              <label for="booking-about">¿A qué se dedica tu negocio?</label>
-              <textarea id="booking-about" class="booking-input" data-field="about" rows="2"></textarea>
+              <input id="booking-company" class="booking-input" type="text" autocomplete="organization" placeholder="Nombre de tu negocio" aria-labelledby="q-company-label" data-field="company" />
             </div>
+            <p class="sched__error" data-step-error="q-company" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-industry">Continuar</button>
+          </section>
+
+          <!-- Q5 — industry -->
+          <section class="booking-step" data-step="q-industry">
+            <button type="button" class="booking-back" data-step-back="q-company">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q" id="q-industry-label">¿A qué sector pertenece tu negocio?</h2>
             <div class="booking-field">
-              <label>Tamaño del equipo</label>
-              <div class="booking-choices" role="group" aria-label="Tamaño del equipo" data-field-group="teamSize">
-                <button type="button" class="booking-choice" data-value="Solo yo">Solo yo</button>
-                <button type="button" class="booking-choice" data-value="2–10">2–10</button>
-                <button type="button" class="booking-choice" data-value="11–50">11–50</button>
-                <button type="button" class="booking-choice" data-value="50+">50+</button>
+              <div class="booking-choices" role="group" aria-labelledby="q-industry-label" data-field-group="industry">
+                <button type="button" class="booking-choice" data-value="Restaurante / Gastronomía">Restaurante / Gastronomía</button>
+                <button type="button" class="booking-choice" data-value="Belleza / Bienestar">Belleza / Bienestar</button>
+                <button type="button" class="booking-choice" data-value="Servicios profesionales">Servicios profesionales</button>
+                <button type="button" class="booking-choice" data-value="Inmobiliario">Inmobiliario</button>
+                <button type="button" class="booking-choice" data-value="Comercio / Retail">Comercio / Retail</button>
+                <button type="button" class="booking-choice" data-value="Turismo / Hospitalidad">Turismo / Hospitalidad</button>
+                <button type="button" class="booking-choice" data-value="Otro">Otro</button>
               </div>
             </div>
-
-            <button type="button" class="btn btn--accent btn--lg" data-step-next="goals">Continuar</button>
+            <p class="sched__error" data-step-error="q-industry" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-stage">Continuar</button>
           </section>
 
-          <!-- STEP 3 — goals & timeline -->
-          <section class="booking-step" data-step="goals">
-            <button type="button" class="booking-back" data-step-back="business">
+          <!-- Q6 — business stage -->
+          <section class="booking-step" data-step="q-stage">
+            <button type="button" class="booking-back" data-step-back="q-industry">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               Atrás
             </button>
-            <h2 class="booking-step__q">Tus objetivos</h2>
-            <p class="booking-step__hint">Último paso antes de elegir horario.</p>
-
+            <h2 class="booking-step__q" id="q-stage-label">¿En qué etapa se encuentra tu negocio?</h2>
             <div class="booking-field">
-              <label>¿Qué te gustaría mejorar?</label>
-              <div class="booking-choices" role="group" aria-label="Objetivo principal" data-field-group="objective">
+              <div class="booking-choices" role="group" aria-labelledby="q-stage-label" data-field-group="stage">
+                <button type="button" class="booking-choice" data-value="Tengo una idea">Tengo una idea</button>
+                <button type="button" class="booking-choice" data-value="Acabo de comenzar">Acabo de comenzar</button>
+                <button type="button" class="booking-choice" data-value="Ya está operando">Ya está operando</button>
+                <button type="button" class="booking-choice" data-value="Está creciendo y quiero llevarlo al siguiente nivel">Está creciendo y quiero llevarlo al siguiente nivel</button>
+              </div>
+            </div>
+            <p class="sched__error" data-step-error="q-stage" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-objectives">Continuar</button>
+          </section>
+
+          <!-- Q7 — what to improve (up to 3) -->
+          <section class="booking-step" data-step="q-objectives">
+            <button type="button" class="booking-back" data-step-back="q-stage">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q" id="q-objectives-label">¿Qué quieres mejorar de tu negocio?</h2>
+            <p class="booking-step__hint">Elige hasta 3 opciones.</p>
+            <div class="booking-field">
+              <div class="booking-choices" role="group" aria-labelledby="q-objectives-label" data-field-group="objectives" data-multi="3">
+                <button type="button" class="booking-choice" data-value="Mi presencia digital">Mi presencia digital</button>
                 <button type="button" class="booking-choice" data-value="Conseguir más clientes">Conseguir más clientes</button>
-                <button type="button" class="booking-choice" data-value="Mejorar nuestra presencia digital">Mejorar nuestra presencia digital</button>
-                <button type="button" class="booking-choice" data-value="Automatizar procesos">Automatizar procesos</button>
-                <button type="button" class="booking-choice" data-value="Aumentar conversiones">Aumentar conversiones</button>
-                <button type="button" class="booking-choice" data-value="Algo más">Algo más</button>
+                <button type="button" class="booking-choice" data-value="Mi posicionamiento en Google y redes">Mi posicionamiento en Google y redes</button>
+                <button type="button" class="booking-choice" data-value="La experiencia digital de mis clientes">La experiencia digital de mis clientes</button>
+                <button type="button" class="booking-choice" data-value="Mi marca e identidad">Mi marca e identidad</button>
+                <button type="button" class="booking-choice" data-value="Otro">Otro</button>
               </div>
             </div>
-            <div class="booking-field">
-              <label>¿Cuándo te gustaría comenzar?</label>
-              <div class="booking-choices" role="group" aria-label="Momento para comenzar" data-field-group="timeline">
-                <button type="button" class="booking-choice" data-value="Lo antes posible">Lo antes posible</button>
-                <button type="button" class="booking-choice" data-value="Este mes">Este mes</button>
-                <button type="button" class="booking-choice" data-value="Próximo trimestre">Próximo trimestre</button>
-                <button type="button" class="booking-choice" data-value="Solo explorando">Solo explorando</button>
-              </div>
-            </div>
-            <p class="sched__error" data-step-error="goals" hidden></p>
-
-            <button type="button" class="btn btn--accent btn--lg" data-step-next="schedule">Continuar y Elegir Horario</button>
+            <p class="sched__error" data-step-error="q-objectives" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-timeline">Continuar</button>
           </section>
 
-          <!-- STEP 4 — Calendly scheduling. Calendly is the source of truth
-               for availability, event creation and Google Calendar sync —
+          <!-- Q8 — desired start timeline -->
+          <section class="booking-step" data-step="q-timeline">
+            <button type="button" class="booking-back" data-step-back="q-objectives">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q" id="q-timeline-label">¿Cuándo te gustaría comenzar?</h2>
+            <div class="booking-field">
+              <div class="booking-choices" role="group" aria-labelledby="q-timeline-label" data-field-group="timeline">
+                <button type="button" class="booking-choice" data-value="Lo antes posible">Lo antes posible</button>
+                <button type="button" class="booking-choice" data-value="En los próximos 30 días">En los próximos 30 días</button>
+                <button type="button" class="booking-choice" data-value="En los próximos 1–3 meses">En los próximos 1–3 meses</button>
+                <button type="button" class="booking-choice" data-value="Estoy explorando opciones">Estoy explorando opciones</button>
+              </div>
+            </div>
+            <p class="sched__error" data-step-error="q-timeline" hidden></p>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="q-site">Continuar</button>
+          </section>
+
+          <!-- Q9 — website or Instagram (optional) -->
+          <section class="booking-step" data-step="q-site">
+            <button type="button" class="booking-back" data-step-back="q-timeline">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q" id="q-site-label">¿Dónde podemos conocer tu negocio?</h2>
+            <p class="booking-step__hint">Opcional — Instagram o sitio web.</p>
+            <div class="booking-field">
+              <input id="booking-site" class="booking-input" type="text" placeholder="instagram.com/tunegocio" aria-labelledby="q-site-label" data-field="site" />
+            </div>
+            <button type="button" class="btn btn--accent btn--lg" data-step-next="consent">Continuar</button>
+          </section>
+
+          <!-- WHATSAPP CONSENT — independent of the ability to book; both
+               options continue straight to Calendly. -->
+          <section class="booking-step" data-step="consent">
+            <button type="button" class="booking-back" data-step-back="q-site">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Atrás
+            </button>
+            <h2 class="booking-step__q">Te contactaremos por WhatsApp para continuar el proceso.</h2>
+            <p class="booking-step__hint">¿Estás de acuerdo?</p>
+            <div class="booking-consent-actions">
+              <button type="button" class="btn btn--accent btn--lg" data-consent-accept>SÍ, ACEPTO</button>
+              <button type="button" class="booking-skip" data-consent-decline>Prefiero no recibir mensajes</button>
+            </div>
+            <p class="booking-step__hint booking-consent-note">
+              Tu respuesta no afecta la confirmación de tu llamada. Los detalles de tu cita
+              siempre se envían por correo electrónico; si aceptas, también te escribiremos
+              por WhatsApp para coordinar o dar seguimiento.
+            </p>
+          </section>
+
+          <!-- Calendly scheduling. Calendly is the source of truth for
+               availability, event creation and Google Calendar sync —
                see assets/js/main.js for the embed + confirmation listener. -->
           <section class="booking-step" data-step="schedule">
-            <button type="button" class="booking-back" data-step-back="goals">
+            <button type="button" class="booking-back" data-step-back="consent">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               Atrás
             </button>
@@ -959,13 +1026,13 @@
             <span class="booking-success__badge" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
             </span>
-            <h2 class="booking-step__q">Cita Confirmada</h2>
+            <h2 class="booking-step__q">Tu llamada está confirmada.</h2>
             <p class="booking-success__text" data-success-text>
-              Tu sesión estratégica quedó agendada con éxito.<br /><br />
-              Te enviaremos los detalles por WhatsApp y correo.
+              Gracias por dar el primer paso. Recibirás los detalles de tu
+              reunión en tu correo electrónico.
             </p>
             <div class="booking-success__actions">
-              <button type="button" class="booking-skip" data-booking-close>Cerrar</button>
+              <button type="button" class="btn btn--accent btn--lg" data-booking-close data-return-home>Volver al inicio</button>
             </div>
           </section>
 

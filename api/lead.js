@@ -2,11 +2,16 @@
 
 /* ====================================================================
    POST /api/lead
-   Two shapes of request, both gated on `consent: true`:
+   Two shapes of request:
 
    1. Initial application submission (no `id` in the body) — sent the
-      moment the visitor reaches the Calendly scheduling step, so the
-      application is captured even if they never complete booking.
+      moment the visitor finishes the qualification questions and the
+      optional WhatsApp-consent step, so the application is captured
+      even if they never complete booking. Storage is NOT gated on
+      WhatsApp consent — a visitor who declines WhatsApp follow-up is
+      still a valid, storable lead and can still proceed to Calendly;
+      `whatsappConsent` is recorded purely as a fact about the lead,
+      alongside its timestamp and the consent copy version shown.
       Stores the lead (api/_lib/store.js) and emails a notification
       (api/_lib/email.js), each independently optional. Returns the
       new record's `id`.
@@ -68,11 +73,6 @@ module.exports = async (req, res) => {
     return;
   }
 
-  if (!body.consent) {
-    res.status(400).json({ stored: false, reason: "consent_required" });
-    return;
-  }
-
   const storeReady = store.isConfigured();
   if (storeReady) {
     try {
@@ -100,6 +100,7 @@ module.exports = async (req, res) => {
           calendlyEventUri: sanitize(body.calendlyEventUri, 300),
           calendlyInviteeUri: sanitize(body.calendlyInviteeUri, 300),
           calendlyConfirmedAt: new Date().toISOString(),
+          bookingStatus: "confirmed",
         });
         await store.saveLead(incomingId, merged, retentionDays);
         result = { stored: true, updated: true };
@@ -111,20 +112,27 @@ module.exports = async (req, res) => {
     return;
   }
 
+  const objectives = Array.isArray(body.objectives)
+    ? body.objectives.slice(0, 3).map((v) => sanitize(v, 80)).filter(Boolean)
+    : [];
+
   const lead = {
     receivedAt: new Date().toISOString(),
     name: sanitize(body.name, 120),
     email: sanitize(body.email, 160),
     phone: sanitize(body.phone, 40),
     company: sanitize(body.company, 160),
-    site: sanitize(body.site, 200),
-    about: sanitize(body.about, 600),
-    teamSize: sanitize(body.teamSize, 40),
-    objective: sanitize(body.objective, 80),
+    industry: sanitize(body.industry, 80),
+    stage: sanitize(body.stage, 120),
+    objectives,
     timeline: sanitize(body.timeline, 80),
+    site: sanitize(body.site, 200),
     source: sanitize(body.source, 80) || "martingrow.com",
-    consent: true,
-    consentedAt: sanitize(body.consentedAt, 40) || new Date().toISOString(),
+    whatsappConsent: body.whatsappConsent === true,
+    whatsappConsentedAt: sanitize(body.whatsappConsentedAt, 40) || new Date().toISOString(),
+    whatsappConsentVersion: sanitize(body.whatsappConsentVersion, 40),
+    status: "application_completed",
+    bookingStatus: "pending",
     calendlyConfirmed: false,
   };
 

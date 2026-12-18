@@ -174,21 +174,25 @@
   var progressEl = modal.querySelector("[data-booking-progress]");
   var progressText = modal.querySelector("[data-progress-text]");
   var progressFill = modal.querySelector("[data-progress-fill]");
-  var successTextEl = modal.querySelector("[data-success-text]");
   var scheduleLoadingEl = modal.querySelector("[data-schedule-loading]");
   var calendlyContainerEl = modal.querySelector("[data-calendly-container]");
   var scheduleFallbackEl = modal.querySelector("[data-schedule-fallback]");
   var scheduleFallbackTextEl = modal.querySelector("[data-schedule-fallback-text]");
   var scheduleOpenTabEl = modal.querySelector("[data-schedule-open-tab]");
 
-  var PROGRESS_STEPS = ["contact", "business", "goals", "schedule"];
+  var PROGRESS_STEPS = [
+    "q-name", "q-email", "q-phone", "q-company", "q-industry",
+    "q-stage", "q-objectives", "q-timeline", "q-site", "consent", "schedule",
+  ];
   var CALENDLY_WIDGET_SRC = "https://assets.calendly.com/assets/external/widget.js";
+  var WHATSAPP_CONSENT_VERSION = "whatsapp-consent-v1";
 
   var state = { leadId: null, scheduleInitialized: false };
   var fields = {
     name: "", email: "", phone: "", company: "",
-    site: "", about: "", teamSize: "",
-    objective: "", timeline: "", hp: "",
+    industry: "", stage: "", objectives: [], timeline: "", site: "",
+    hp: "",
+    whatsappConsent: false, whatsappConsentedAt: "", whatsappConsentVersion: "",
   };
   var lastTrigger = null;
 
@@ -210,15 +214,13 @@
     state = { leadId: null, scheduleInitialized: false };
     fields = {
       name: "", email: "", phone: "", company: "",
-      site: "", about: "", teamSize: "",
-      objective: "", timeline: "", hp: "",
-      consent: false, consentedAt: "",
+      industry: "", stage: "", objectives: [], timeline: "", site: "",
+      hp: "",
+      whatsappConsent: false, whatsappConsentedAt: "", whatsappConsentVersion: "",
     };
     Array.prototype.forEach.call(modal.querySelectorAll(".booking-input"), function (el) {
       el.value = "";
     });
-    var consentInput = document.getElementById("booking-consent");
-    if (consentInput) consentInput.checked = false;
     Array.prototype.forEach.call(modal.querySelectorAll(".booking-choice"), function (el) {
       el.removeAttribute("aria-pressed");
     });
@@ -241,9 +243,14 @@
       openModal(trigger);
       return;
     }
-    if (e.target.closest("[data-booking-close]")) {
+    var closeTrigger = e.target.closest("[data-booking-close]");
+    if (closeTrigger) {
       e.preventDefault();
       closeModal();
+      if (closeTrigger.hasAttribute("data-return-home")) {
+        var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      }
     }
   });
 
@@ -265,7 +272,10 @@
     track("booking_step_view", { step: key });
     var active = modal.querySelector('[data-step="' + key + '"]');
     if (!active) return;
-    var focusable = active.querySelector("input, textarea") || active.querySelector("button");
+    var focusable =
+      active.querySelector("input, textarea") ||
+      active.querySelector(".booking-choice") ||
+      active.querySelector("button");
     if (focusable) window.setTimeout(function () { focusable.focus(); }, 80);
   }
 
@@ -296,60 +306,94 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
   }
 
-  // Single-select choice groups (team size, objective, timeline) — each
-  // stores its value on `fields` under its own data-field-group key.
+  // Choice groups double as single-select (industry, stage, timeline) or,
+  // when data-multi is set, a capped multi-select (objectives, up to 3) —
+  // each stores its value(s) on `fields` under its own data-field-group key.
   Array.prototype.forEach.call(modal.querySelectorAll(".booking-choices[data-field-group]"), function (group) {
     var key = group.getAttribute("data-field-group");
-    Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (btn) {
-      btn.addEventListener("click", function () {
-        Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (b) {
-          b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    var maxMulti = parseInt(group.getAttribute("data-multi") || "0", 10);
+    if (maxMulti > 0) {
+      fields[key] = [];
+      Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (btn) {
+        btn.addEventListener("click", function () {
+          var val = btn.getAttribute("data-value");
+          var idx = fields[key].indexOf(val);
+          if (idx !== -1) {
+            fields[key].splice(idx, 1);
+            btn.setAttribute("aria-pressed", "false");
+          } else {
+            if (fields[key].length >= maxMulti) return;
+            fields[key].push(val);
+            btn.setAttribute("aria-pressed", "true");
+          }
         });
-        fields[key] = btn.getAttribute("data-value");
       });
-    });
+    } else {
+      Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (btn) {
+        btn.addEventListener("click", function () {
+          Array.prototype.forEach.call(group.querySelectorAll(".booking-choice"), function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          fields[key] = btn.getAttribute("data-value");
+        });
+      });
+    }
   });
 
   function validateStep(key) {
-    if (key === "contact") {
-      var name = valueOf("booking-name");
-      var email = valueOf("booking-email");
-      var phone = valueOf("booking-phone");
-      var consentInput = document.getElementById("booking-consent");
-      var consentChecked = consentInput ? consentInput.checked : false;
-      var err = modal.querySelector('[data-step-error="contact"]');
-      var msg = "";
-      if (!name) msg = "Agrega tu nombre completo.";
-      else if (!isValidEmail(email)) msg = "Ingresa un correo electrónico válido.";
-      else if (phone.replace(/[^\d]/g, "").length < 7) msg = "Ingresa un número de WhatsApp válido.";
-      else if (!consentChecked) msg = "Debes aceptar el uso de tus datos para continuar.";
-      if (msg) {
-        if (err) { err.textContent = msg; err.hidden = false; }
-        return false;
-      }
+    var err = modal.querySelector('[data-step-error="' + key + '"]');
+    function fail(msg) {
+      if (err) { err.textContent = msg; err.hidden = false; }
+      return false;
+    }
+    function pass() {
       if (err) err.hidden = true;
-      fields.name = name;
-      fields.email = email;
-      fields.phone = phone;
-      fields.company = valueOf("booking-company");
+      return true;
+    }
+    if (key === "q-name") {
+      var name = valueOf("booking-name");
       fields.hp = valueOf("booking-hp");
-      if (!fields.consent) fields.consentedAt = new Date().toISOString();
-      fields.consent = true;
-      return true;
+      if (!name) return fail("Agrega tu nombre completo.");
+      fields.name = name;
+      return pass();
     }
-    if (key === "business") {
+    if (key === "q-email") {
+      var email = valueOf("booking-email");
+      if (!isValidEmail(email)) return fail("Ingresa un correo electrónico válido.");
+      fields.email = email;
+      return pass();
+    }
+    if (key === "q-phone") {
+      var phone = valueOf("booking-phone");
+      if (phone.replace(/[^\d]/g, "").length < 7) return fail("Ingresa un número de WhatsApp válido, con código de país.");
+      fields.phone = phone;
+      return pass();
+    }
+    if (key === "q-company") {
+      var company = valueOf("booking-company");
+      if (!company) return fail("Agrega el nombre de tu negocio.");
+      fields.company = company;
+      return pass();
+    }
+    if (key === "q-industry") {
+      if (!fields.industry) return fail("Selecciona el sector de tu negocio.");
+      return pass();
+    }
+    if (key === "q-stage") {
+      if (!fields.stage) return fail("Selecciona la etapa de tu negocio.");
+      return pass();
+    }
+    if (key === "q-objectives") {
+      if (!fields.objectives || !fields.objectives.length) return fail("Selecciona al menos una opción.");
+      return pass();
+    }
+    if (key === "q-timeline") {
+      if (!fields.timeline) return fail("Selecciona cuándo te gustaría comenzar.");
+      return pass();
+    }
+    if (key === "q-site") {
       fields.site = valueOf("booking-site");
-      fields.about = valueOf("booking-about");
-      return true;
-    }
-    if (key === "goals") {
-      var gErr = modal.querySelector('[data-step-error="goals"]');
-      if (!fields.objective) {
-        if (gErr) { gErr.textContent = "Selecciona qué te gustaría mejorar."; gErr.hidden = false; }
-        return false;
-      }
-      if (gErr) gErr.hidden = true;
-      return true;
+      return pass();
     }
     return true;
   }
@@ -360,16 +404,47 @@
       var currentKey = currentStep ? currentStep.getAttribute("data-step") : null;
       if (currentKey && !validateStep(currentKey)) return;
       var nextKey = btn.getAttribute("data-step-next");
-      if (currentKey === "goals") {
-        track("lead_qualified", { objective: fields.objective, timeline: fields.timeline, teamSize: fields.teamSize });
+      if (currentKey === "q-site") {
+        track("lead_qualified", {
+          industry: fields.industry,
+          stage: fields.stage,
+          timeline: fields.timeline,
+          objectives: fields.objectives.join(","),
+        });
       }
       showPanel(nextKey);
-      if (nextKey === "schedule") {
-        submitApplication();
-        initCalendly();
-      }
     });
   });
+
+  // Keyboard navigation — Enter on a single-line text field advances the
+  // same as clicking that step's "Continuar" button.
+  modal.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    var activeStep = e.target.closest("[data-step].is-active");
+    var nextBtn = activeStep && activeStep.querySelector("[data-step-next]");
+    if (nextBtn) {
+      e.preventDefault();
+      nextBtn.click();
+    }
+  });
+
+  /* ------------------------- WhatsApp consent ------------------------ */
+  function proceedToSchedule() {
+    showPanel("schedule");
+    submitApplication();
+    initCalendly();
+  }
+  var consentAcceptBtn = modal.querySelector("[data-consent-accept]");
+  var consentDeclineBtn = modal.querySelector("[data-consent-decline]");
+  function recordConsent(accepted) {
+    fields.whatsappConsent = accepted;
+    fields.whatsappConsentedAt = new Date().toISOString();
+    fields.whatsappConsentVersion = WHATSAPP_CONSENT_VERSION;
+    track("whatsapp_consent", { consent: accepted });
+    proceedToSchedule();
+  }
+  if (consentAcceptBtn) consentAcceptBtn.addEventListener("click", function () { recordConsent(true); });
+  if (consentDeclineBtn) consentDeclineBtn.addEventListener("click", function () { recordConsent(false); });
 
   /* ------------------------- lead submission ------------------------ */
   function postJSON(url, data) {
@@ -402,17 +477,18 @@
       email: fields.email,
       phone: fields.phone,
       company: fields.company,
-      site: fields.site,
-      about: fields.about,
-      teamSize: fields.teamSize,
-      objective: fields.objective,
+      industry: fields.industry,
+      stage: fields.stage,
+      objectives: fields.objectives,
       timeline: fields.timeline,
+      site: fields.site,
       source: "martingrow.com",
       hp: fields.hp || "",
-      consent: fields.consent === true,
-      consentedAt: fields.consentedAt || "",
+      whatsappConsent: fields.whatsappConsent === true,
+      whatsappConsentedAt: fields.whatsappConsentedAt || "",
+      whatsappConsentVersion: fields.whatsappConsentVersion || "",
     };
-    track("lead_submitted", { objective: fields.objective, timeline: fields.timeline });
+    track("lead_submitted", { industry: fields.industry, stage: fields.stage, timeline: fields.timeline });
     postJSON("/api/lead", payload)
       .then(function (res) {
         if (res && res.id) state.leadId = res.id;
@@ -463,6 +539,20 @@
     if (scheduleFallbackEl) scheduleFallbackEl.hidden = false;
   }
 
+  // Appends the embed-customization params Calendly's docs support
+  // (hiding the event-type details panel, matching the site's neutral
+  // palette) without disturbing anything already in the URL/query.
+  function withEmbedParams(url) {
+    var params = [
+      "hide_event_type_details=1",
+      "background_color=e3e3e3",
+      "text_color=111111",
+      "primary_color=8aabca",
+    ];
+    var sep = url.indexOf("?") === -1 ? "?" : "&";
+    return url + sep + params.join("&");
+  }
+
   function initCalendly() {
     if (state.scheduleInitialized) return;
     state.scheduleInitialized = true;
@@ -489,7 +579,7 @@
             if (scheduleLoadingEl) scheduleLoadingEl.hidden = true;
             calendlyContainerEl.hidden = false;
             window.Calendly.initInlineWidget({
-              url: calendlyUrl,
+              url: withEmbedParams(calendlyUrl),
               parentElement: calendlyContainerEl,
               prefill: { name: fields.name, email: fields.email },
               utm: { utmSource: "martingrow_site", utmCampaign: "booking_modal" },
@@ -525,10 +615,9 @@
       var payload = e.data.payload || {};
       var eventUri = payload.event && payload.event.uri;
       var inviteeUri = payload.invitee && payload.invitee.uri;
-      track("booking_confirmed", { objective: fields.objective });
+      track("booking_confirmed", { industry: fields.industry, stage: fields.stage });
       postJSON("/api/lead", {
         id: state.leadId,
-        consent: true,
         calendlyConfirmed: true,
         calendlyEventUri: eventUri || "",
         calendlyInviteeUri: inviteeUri || "",
@@ -537,12 +626,8 @@
     }
   });
 
+  // Copy lives in the static markup (index.html) — this just surfaces it.
   function showSuccess() {
-    if (successTextEl) {
-      successTextEl.innerHTML =
-        "Tu sesión estratégica quedó agendada con éxito." +
-        "<br /><br />Recibirás la confirmación y el enlace de Google Meet por correo electrónico.";
-    }
     showPanel("success");
   }
 
@@ -576,38 +661,119 @@
 })();
 
 /* ================================================================== */
-/*  BSL video — tap-to-play poster/player for the permanent inline     */
-/*  "watch how it works" section. The floating delayed popup that      */
-/*  used to share this component was removed; the VSL now lives only   */
-/*  once on the page, right after the Hero.                            */
+/*  BSL video — poster/player for the permanent inline "watch how it   */
+/*  works" section. Plays on tap, or automatically (muted) once 60%    */
+/*  of it is visible, pausing again when it scrolls out of view.       */
 /* ================================================================== */
 (function bslVideo() {
   "use strict";
   var track = window.MG && window.MG.track ? window.MG.track : function () {};
 
-  /* ---- tap-to-play wiring for every .bsl-video on the page ---- */
-  // No autoplay anywhere: the poster + explicit play button is itself
-  // how this respects prefers-reduced-motion, so no extra branching
-  // is needed for that media query here.
+  var VISIBILITY_THRESHOLD = 0.6;
+  var prefersReducedMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  var saveData = Boolean(navigator.connection && navigator.connection.saveData);
+  var allowAutoplay = !prefersReducedMotion && !saveData && "IntersectionObserver" in window;
+
+  var MUTE_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>';
+  var UNMUTE_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9a4 4 0 010 6"/><path d="M19 7a7.5 7.5 0 010 10"/></svg>';
+
   function pauseOthers(activeEl) {
     Array.prototype.forEach.call(document.querySelectorAll("[data-video-el]"), function (v) {
       if (v !== activeEl && !v.paused) v.pause();
     });
   }
+
   Array.prototype.forEach.call(document.querySelectorAll("[data-video-player]"), function (player) {
     var playBtn = player.querySelector("[data-video-play]");
     var videoEl = player.querySelector("[data-video-el]");
+    var muteBtn = player.querySelector("[data-video-mute]");
     if (!playBtn || !videoEl) return;
-    playBtn.addEventListener("click", function () {
-      pauseOthers(videoEl);
+
+    var userPaused = false;
+    var pausingFromObserver = false;
+    var soundPreferenceSet = false; // true once the visitor touches the mute toggle
+
+    function reveal() {
       player.setAttribute("data-playing", "true");
       videoEl.hidden = false;
       playBtn.hidden = true;
+    }
+
+    function attemptAutoplay() {
+      if (!allowAutoplay || userPaused) return;
+      if (!soundPreferenceSet) videoEl.muted = true;
+      var playResult = videoEl.play();
+      if (playResult && typeof playResult.then === "function") {
+        playResult.then(reveal).catch(function () {
+          // Autoplay blocked by the browser — leave the poster + play
+          // button in place so the visitor can start it manually.
+        });
+      } else {
+        reveal();
+      }
+    }
+
+    playBtn.addEventListener("click", function () {
+      pauseOthers(videoEl);
+      reveal();
+      userPaused = false;
       videoEl.play().catch(function () {});
       track("video_play", { context: "inline" });
     });
+
     videoEl.addEventListener("ended", function () {
       track("video_complete", { context: "inline" });
     });
+
+    videoEl.addEventListener("play", function () {
+      userPaused = false;
+    });
+    videoEl.addEventListener("pause", function () {
+      if (pausingFromObserver) {
+        pausingFromObserver = false;
+        return;
+      }
+      userPaused = true;
+    });
+
+    if (muteBtn) {
+      var updateMuteButton = function () {
+        var muted = videoEl.muted;
+        muteBtn.setAttribute("aria-label", muted ? "Activar sonido" : "Silenciar");
+        muteBtn.setAttribute("data-muted", muted ? "true" : "false");
+        muteBtn.innerHTML = muted ? MUTE_ICON : UNMUTE_ICON;
+      };
+      updateMuteButton();
+      muteBtn.addEventListener("click", function () {
+        soundPreferenceSet = true;
+        videoEl.muted = !videoEl.muted;
+        updateMuteButton();
+      });
+      videoEl.addEventListener("volumechange", updateMuteButton);
+    }
+
+    if (allowAutoplay) {
+      var observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting && entry.intersectionRatio >= VISIBILITY_THRESHOLD) {
+              if (videoEl.paused) attemptAutoplay();
+            } else if (!videoEl.paused) {
+              pausingFromObserver = true;
+              videoEl.pause();
+            }
+          });
+        },
+        { threshold: [0, VISIBILITY_THRESHOLD] }
+      );
+      observer.observe(player);
+      window.addEventListener("pagehide", function () {
+        observer.disconnect();
+      });
+    }
   });
 })();
