@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MARTIN GROW® — Configuración inicial</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body class="admin-body">
+    <div class="admin-auth-wrap">
+      <div class="admin-auth-card admin-card">
+        <h1 id="setup-heading">Configuración inicial</h1>
+        <p class="admin-hint" id="setup-hint">
+          Crea tu cuenta de <strong>Owner</strong>. Este paso solo puede
+          completarse una vez — después de crear la cuenta, este enlace
+          dejará de funcionar.
+        </p>
+        <form id="setup-form" autocomplete="off">
+          <div class="admin-field">
+            <label for="setup-username">Usuario</label>
+            <input id="setup-username" type="text" required />
+          </div>
+          <div class="admin-field">
+            <label for="setup-password">Contraseña (mínimo 10 caracteres)</label>
+            <input id="setup-password" type="password" minlength="10" required />
+          </div>
+          <div class="admin-field">
+            <label for="setup-password-confirm">Confirmar contraseña</label>
+            <input id="setup-password-confirm" type="password" minlength="10" required />
+          </div>
+          <button type="submit" class="admin-btn" style="width:100%" id="setup-submit">Crear cuenta de Owner</button>
+          <p class="admin-error-text" id="setup-error" hidden></p>
+          <p class="admin-hint" id="setup-success" hidden>
+            Cuenta creada. Redirigiendo al panel…
+          </p>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+        var form = document.getElementById("setup-form");
+        var errorEl = document.getElementById("setup-error");
+        var successEl = document.getElementById("setup-success");
+        var params = new URLSearchParams(window.location.search);
+        var token = params.get("token") || "";
+        var role = params.get("role") === "manager" ? "manager" : "owner";
+        var prefillUsername = params.get("username") || "";
+
+        if (role === "manager") {
+          document.getElementById("setup-heading").textContent = "Crear cuenta de Manager";
+          document.getElementById("setup-hint").innerHTML =
+            "Crea una cuenta de <strong>Manager</strong>. Este enlace puede usarse una vez por cada usuario nuevo.";
+          document.getElementById("setup-submit").textContent = "Crear cuenta de Manager";
+        }
+        if (prefillUsername) {
+          document.getElementById("setup-username").value = prefillUsername;
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          errorEl.hidden = true;
+          var username = document.getElementById("setup-username").value.trim().toLowerCase();
+          var password = document.getElementById("setup-password").value;
+          var confirm = document.getElementById("setup-password-confirm").value;
+
+          if (password !== confirm) {
+            errorEl.textContent = "Las contraseñas no coinciden.";
+            errorEl.hidden = false;
+            return;
+          }
+          if (!token) {
+            errorEl.textContent = "Falta el token de configuración en el enlace.";
+            errorEl.hidden = false;
+            return;
+          }
+
+          var submitBtn = form.querySelector("button[type=submit]");
+          submitBtn.disabled = true;
+
+          fetch("/api/admin/setup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Setup-Token": token },
+            body: JSON.stringify({ username: username, password: password, role: role }),
+          })
+            .then(function (r) {
+              return r.json().then(function (data) {
+                return { ok: r.ok, data: data };
+              });
+            })
+            .then(function (result) {
+              if (!result.ok) {
+                var messages = {
+                  invalid_setup_token: "Token de configuración inválido.",
+                  owner_already_exists: "Ya existe una cuenta de Owner — este enlace ya no es válido.",
+                  user_exists: "Ya existe una cuenta con ese usuario.",
+                  invalid_username: "El usuario debe tener de 3 a 32 caracteres (letras, números, . _ -).",
+                  weak_password: "La contraseña debe tener al menos 10 caracteres.",
+                  store_not_configured: "El almacenamiento no está configurado todavía.",
+                };
+                throw new Error(messages[result.data && result.data.error] || "No se pudo crear la cuenta.");
+              }
+              successEl.hidden = false;
+              window.setTimeout(function () {
+                window.location.href = "/admin/";
+              }, 1200);
+            })
+            .catch(function (err) {
+              errorEl.textContent = err.message;
+              errorEl.hidden = false;
+              submitBtn.disabled = false;
+            });
+        });
+      })();
+    </script>
+  </body>
+</html>

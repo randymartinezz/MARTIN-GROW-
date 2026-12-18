@@ -31,7 +31,9 @@ Step 2 is required for scheduling to be real** rather than a dead end.
 - **Scheduling**: the custom Google Calendar OAuth booking engine
   (`/api/book`, `/api/availability`, `/api/oauth/*`) has been removed.
   Scheduling is now an embedded Calendly widget — see Step 2.
-- `CALENDLY_EVENT_URL` and Resend are not set yet.
+- **Admin dashboard** at `/admin` — leads table, sales pipeline, notes,
+  Owner/Manager accounts. `ADMIN_SETUP_TOKEN` is not set yet; see
+  Step 5 to create the first Owner account.
 
 ---
 
@@ -73,20 +75,21 @@ configure. Once `CALENDLY_EVENT_URL` is set, the booking modal's
 scheduling step embeds your real Calendly calendar directly on the
 site.
 
-### How booking confirmation actually works (read this — it's a real limitation, not a bug)
+### How booking confirmation actually works
 
 The site listens for Calendly's own `calendly.event_scheduled` embed
-message to show the visitor a success screen and to mark the stored
-lead as booked. This is a **client-side signal**, not a
-server-verified one: Calendly's webhooks (the server-to-server way to
-verify a booking happened) require a paid Calendly plan. On the free
-plan, this client-side approach is the honest, functional alternative
-— it's accurate for a real visitor completing a real booking in their
-own browser, but it isn't cryptographically provable after the fact
-the way a webhook would be. If you're on a paid Calendly plan and want
-server-verified confirmation instead, tell me and I'll wire up a
-webhook endpoint (`api/calendly-webhook.js`) using Calendly's
-documented webhook subscriptions API.
+message to show the visitor an instant success screen. That's still a
+**client-side signal** on its own. As of late 2026, Calendly's
+webhooks and Scheduling API are available on the Free plan too (this
+previously required a paid plan — confirmed directly against
+Calendly's current developer docs before building this), so this site
+now ALSO registers a real webhook (`api/calendly-webhook.js`) that
+Calendly calls server-to-server the moment a booking is made,
+cryptographically signed so it can't be spoofed. See **Step 6** below
+to turn this on — until you do, confirmation still works via the
+client-side signal alone, exactly as before; nothing breaks either
+way, and the admin dashboard labels bookings as "verificada por
+servidor" only once the webhook is actually live.
 
 ---
 
@@ -119,6 +122,66 @@ serverless functions — tell me what you see and I'll help diagnose it.
 
 ---
 
+## Step 5 — create your Owner account for /admin (required, one-time)
+
+The admin dashboard (`/admin`) needs one Owner account before anyone
+can sign in — there's no default password, nothing hardcoded. Login
+is by **username**, not email.
+
+1. Generate a random token, e.g. run `openssl rand -hex 32` in a
+   terminal (or ask me to generate one for you — it's not a password,
+   just a one-time setup secret).
+2. In Vercel → **Settings → Environment Variables**, add:
+   - `ADMIN_SETUP_TOKEN` = (the random value from step 1)
+3. Redeploy so the variable takes effect.
+4. Visit `https://www.mvrtin.com/admin/setup.html?token=<that value>`
+   and create your Owner account directly there — your username and
+   password are typed into that page and go straight to the server;
+   they never pass through chat or anywhere else.
+5. That page (and the token) only works **once** for the Owner role —
+   as soon as the Owner account exists, that path is permanently
+   disabled. From then on, sign in at `https://www.mvrtin.com/admin/`.
+
+As Owner, you can create/disable Manager accounts, and reset a
+Manager's password (useful if they forget it — there's no email on
+file to send a reset link to), from inside the dashboard itself.
+
+The same `ADMIN_SETUP_TOKEN` and setup page also bootstrap a Manager
+account directly — useful for creating the first Manager before any
+Owner has logged in to do it from the dashboard. Visit
+`https://www.mvrtin.com/admin/setup.html?token=<token>&role=manager&username=<desired-username>`
+and have that person type their own password in. Unlike the Owner
+path, this one isn't single-use overall — it just rejects a username
+that's already taken, so the same link (or a fresh token) can
+bootstrap more than one Manager account if needed.
+
+Anyone signed in can change their own password from the dashboard
+(the "Contraseña" button next to their name).
+
+---
+
+## Step 6 — server-verified Calendly booking confirmation (optional)
+
+Skip this and booking confirmation still works via the existing
+client-side signal (Step 2). This step upgrades it to server-verified
+using Calendly's webhooks, which are available on the Free plan.
+
+1. In Calendly: **Integrations → API & Webhooks → Get a token**
+   (a Personal Access Token). Copy it.
+2. In this project's `.env.local` (already git-ignored — never commit
+   it, never paste the token into chat), add:
+   - `CALENDLY_API_TOKEN=` (the token from step 1)
+3. Tell me it's done, and I'll run
+   `node scripts/register-calendly-webhook.js` — it registers the
+   webhook with Calendly and writes the resulting signing key straight
+   into Vercel's environment variables (`CALENDLY_WEBHOOK_SIGNING_KEY`)
+   without it ever being printed or pasted anywhere.
+4. Redeploy. From then on, a real booking is confirmed by Calendly
+   calling `api/calendly-webhook.js` directly — the admin dashboard
+   will show "verificada por servidor" on confirmed leads.
+
+---
+
 ## What happens with nothing configured
 
 Every part fails closed, never fabricating a result: the scheduling
@@ -132,9 +195,13 @@ is done.
 
 ## Known limitations (documented honestly, not fixed by this checklist)
 
-- **Booking confirmation is client-side-verified, not server-verified**
-  unless you're on a paid Calendly plan and ask for the webhook
-  endpoint to be added (see Step 2).
+- **Booking confirmation is client-side-verified until Step 6 is done**
+  (registering the Calendly webhook) — not required, but recommended.
 - **Calendly's own plan limits** (number of event types, integrations,
-  team members) apply as usual — this integration doesn't change
-  those.
+  team members, API rate limits) apply as usual — this integration
+  doesn't change those.
+- **The admin leads table shows the most recent 300 leads** per page
+  (newest first) rather than paginating further — fine for a
+  small-agency lead volume; tell me if you need more and I'll add
+  pagination. The four dashboard metrics themselves are always exact,
+  regardless of total volume.

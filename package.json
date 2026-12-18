@@ -1,0 +1,9 @@
+{
+  "name": "martin-grow-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MARTIN GROW® static site + Vercel serverless API",
+  "dependencies": {
+    "bcryptjs": "^2.4.3"
+  }
+}

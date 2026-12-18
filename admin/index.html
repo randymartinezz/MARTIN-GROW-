@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MARTIN GROW® — Panel</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body class="admin-body">
+    <div id="view-loading" class="admin-loading">Cargando…</div>
+
+    <div id="view-login" class="admin-auth-wrap" hidden>
+      <div class="admin-auth-card admin-card">
+        <h1>MARTIN GROW®</h1>
+        <p class="admin-hint">Panel interno — inicia sesión</p>
+        <form id="login-form" autocomplete="on">
+          <div class="admin-field">
+            <label for="login-username">Usuario</label>
+            <input id="login-username" type="text" name="username" autocomplete="username" required />
+          </div>
+          <div class="admin-field">
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" type="password" name="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" class="admin-btn" style="width:100%">Entrar</button>
+          <p class="admin-error-text" id="login-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div id="view-dashboard" hidden>
+      <div class="admin-shell">
+        <div class="admin-topbar admin-card">
+          <div class="admin-topbar__brand">MARTIN GROW® <small>Panel</small></div>
+          <div class="admin-topbar__right">
+            <nav class="admin-nav">
+              <button type="button" data-view-tab="leads" class="is-active">Prospectos</button>
+              <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
+            </nav>
+            <div class="admin-user">
+              <span class="admin-user__email" id="current-user-username"></span>
+              <span class="admin-role-badge" id="current-user-role"></span>
+            </div>
+            <button type="button" class="admin-btn admin-btn--ghost" id="change-password-btn">Contraseña</button>
+            <button type="button" class="admin-logout" id="logout-btn">Salir</button>
+          </div>
+        </div>
+
+        <div class="admin-metrics">
+          <div class="admin-metric admin-card">
+            <div class="admin-metric__value" id="metric-total">—</div>
+            <div class="admin-metric__label">Total de prospectos</div>
+          </div>
+          <div class="admin-metric admin-card">
+            <div class="admin-metric__value" id="metric-scheduled">—</div>
+            <div class="admin-metric__label">Llamadas agendadas</div>
+          </div>
+          <div class="admin-metric admin-card">
+            <div class="admin-metric__value" id="metric-unscheduled">—</div>
+            <div class="admin-metric__label">Sin agendar</div>
+          </div>
+          <div class="admin-metric admin-card">
+            <div class="admin-metric__value" id="metric-new">—</div>
+            <div class="admin-metric__label">Nuevos (últimos 7 días)</div>
+          </div>
+        </div>
+
+        <section class="admin-section admin-card" id="view-leads">
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Prospectos</h2>
+            <div class="admin-filters">
+              <input type="search" id="lead-search" placeholder="Buscar por nombre, negocio o industria…" />
+              <select id="filter-booking">
+                <option value="">Agendado — todos</option>
+                <option value="confirmed">Agendado</option>
+                <option value="pending">Sin agendar</option>
+              </select>
+              <select id="filter-sales">
+                <option value="">Estado de venta — todos</option>
+                <option value="nuevo">Nuevo</option>
+                <option value="agendado">Agendado</option>
+                <option value="contactado">Contactado</option>
+                <option value="en_negociacion">En negociación</option>
+                <option value="ganado">Ganado</option>
+                <option value="perdido">Perdido</option>
+              </select>
+            </div>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Negocio</th>
+                  <th>Industria</th>
+                  <th>Fecha</th>
+                  <th>Agendado</th>
+                  <th>Estado de venta</th>
+                </tr>
+              </thead>
+              <tbody id="leads-tbody"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="leads-empty" hidden>No hay prospectos que coincidan con la búsqueda.</p>
+        </section>
+
+        <section class="admin-section admin-card" id="view-users" hidden>
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Usuarios</h2>
+          </div>
+          <div class="admin-users-list" id="users-list"></div>
+          <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Crear cuenta de Manager</h3>
+          <form id="create-user-form">
+            <div class="admin-field">
+              <label for="new-user-username">Usuario</label>
+              <input id="new-user-username" type="text" required />
+            </div>
+            <div class="admin-field">
+              <label for="new-user-password">Contraseña temporal</label>
+              <input id="new-user-password" type="password" minlength="10" required />
+            </div>
+            <button type="submit" class="admin-btn">Crear manager</button>
+            <p class="admin-error-text" id="create-user-error" hidden></p>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="lead-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title" id="lead-modal-title">Prospecto</div>
+          <button type="button" class="admin-modal__close" id="lead-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <dl class="admin-detail-grid" id="lead-detail-grid"></dl>
+        <form id="lead-update-form">
+          <div class="admin-field">
+            <label for="lead-sales-status">Estado de venta</label>
+            <select id="lead-sales-status">
+              <option value="nuevo">Nuevo</option>
+              <option value="agendado">Agendado</option>
+              <option value="contactado">Contactado</option>
+              <option value="en_negociacion">En negociación</option>
+              <option value="ganado">Ganado</option>
+              <option value="perdido">Perdido</option>
+            </select>
+          </div>
+          <div class="admin-field">
+            <label for="lead-notes">Notas internas</label>
+            <textarea id="lead-notes" placeholder="Notas de seguimiento…"></textarea>
+          </div>
+          <button type="submit" class="admin-btn">Guardar cambios</button>
+          <p class="admin-error-text" id="lead-update-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="password-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title">Cambiar contraseña</div>
+          <button type="button" class="admin-modal__close" id="password-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="change-password-form">
+          <div class="admin-field">
+            <label for="current-password">Contraseña actual</label>
+            <input id="current-password" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="admin-field">
+            <label for="new-password">Contraseña nueva</label>
+            <input id="new-password" type="password" minlength="10" autocomplete="new-password" required />
+          </div>
+          <button type="submit" class="admin-btn">Guardar contraseña</button>
+          <p class="admin-error-text" id="change-password-error" hidden></p>
+          <p class="admin-hint" id="change-password-success" hidden>Contraseña actualizada.</p>
+        </form>
+      </div>
+    </div>
+
+    <script src="/admin/admin.js"></script>
+  </body>
+</html>

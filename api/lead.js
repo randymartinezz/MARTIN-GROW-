@@ -103,6 +103,7 @@ module.exports = async (req, res) => {
           bookingStatus: "confirmed",
         });
         await store.saveLead(incomingId, merged, retentionDays);
+        await store.markLeadConfirmed(incomingId);
         result = { stored: true, updated: true };
       } catch (err) {
         console.error("lead confirmation update failed", err);
@@ -126,7 +127,8 @@ module.exports = async (req, res) => {
     stage: sanitize(body.stage, 120),
     objectives,
     timeline: sanitize(body.timeline, 80),
-    site: sanitize(body.site, 200),
+    instagram: sanitize(body.instagram, 200),
+    website: sanitize(body.website, 200),
     source: sanitize(body.source, 80) || "martingrow.com",
     whatsappConsent: body.whatsappConsent === true,
     whatsappConsentedAt: sanitize(body.whatsappConsentedAt, 40) || new Date().toISOString(),
@@ -134,6 +136,8 @@ module.exports = async (req, res) => {
     status: "application_completed",
     bookingStatus: "pending",
     calendlyConfirmed: false,
+    salesStatus: "nuevo",
+    notes: "",
   };
 
   if (!lead.name && !lead.email && !lead.phone) {
@@ -148,6 +152,7 @@ module.exports = async (req, res) => {
     try {
       const retentionDays = Number(process.env.LEAD_RETENTION_DAYS) || DEFAULT_RETENTION_DAYS;
       await store.saveLead(id, lead, retentionDays);
+      await store.addLeadToIndex(id, Date.parse(lead.receivedAt) || Date.now());
       result.secureStored = true;
     } catch (err) {
       console.error("lead secure storage failed", err);

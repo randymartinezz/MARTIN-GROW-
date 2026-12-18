@@ -190,7 +190,7 @@
   var state = { leadId: null, scheduleInitialized: false, scheduleHeightConfirmed: false };
   var fields = {
     name: "", email: "", phone: "", company: "",
-    industry: "", stage: "", objectives: [], timeline: "", site: "",
+    industry: "", stage: "", objectives: [], timeline: "", instagram: "", website: "",
     hp: "",
     whatsappConsent: false, whatsappConsentedAt: "", whatsappConsentVersion: "",
   };
@@ -214,7 +214,7 @@
     state = { leadId: null, scheduleInitialized: false, scheduleHeightConfirmed: false };
     fields = {
       name: "", email: "", phone: "", company: "",
-      industry: "", stage: "", objectives: [], timeline: "", site: "",
+      industry: "", stage: "", objectives: [], timeline: "", instagram: "", website: "",
       hp: "",
       whatsappConsent: false, whatsappConsentedAt: "", whatsappConsentVersion: "",
     };
@@ -392,7 +392,27 @@
       return pass();
     }
     if (key === "q-site") {
-      fields.site = valueOf("booking-site");
+      var igRaw = valueOf("booking-instagram")
+        .replace(/^@/, "")
+        .replace(/^https?:\/\//i, "")
+        .replace(/^(www\.)?instagram\.com\//i, "")
+        .replace(/\/+$/, "")
+        .trim();
+      if (igRaw && !/^[A-Za-z0-9._]{1,30}$/.test(igRaw)) {
+        return fail("Ese usuario de Instagram no parece válido.");
+      }
+      fields.instagram = igRaw ? "https://instagram.com/" + igRaw : "";
+
+      var webRaw = valueOf("booking-website");
+      if (webRaw) {
+        var normalizedWeb = /^https?:\/\//i.test(webRaw) ? webRaw : "https://" + webRaw;
+        if (!/^https?:\/\/[^\s.]+\.[^\s]{2,}$/i.test(normalizedWeb)) {
+          return fail("Ingresa un sitio web válido, por ejemplo https://tunegocio.com");
+        }
+        fields.website = normalizedWeb;
+      } else {
+        fields.website = "";
+      }
       return pass();
     }
     return true;
@@ -429,10 +449,15 @@
   });
 
   /* ------------------------- WhatsApp consent ------------------------ */
+  // initCalendly() is chained after submitApplication() resolves (not
+  // fired in parallel) so state.leadId is set before the widget is
+  // created — the widget's utm_content is set at creation time only,
+  // and the Calendly webhook (api/calendly-webhook.js) needs it to
+  // correlate a confirmed booking back to this lead. Storage failures
+  // still resolve (not reject), so scheduling is never blocked by it.
   function proceedToSchedule() {
     showPanel("schedule");
-    submitApplication();
-    initCalendly();
+    submitApplication().then(initCalendly, initCalendly);
   }
   var consentAcceptBtn = modal.querySelector("[data-consent-accept]");
   var consentDeclineBtn = modal.querySelector("[data-consent-decline]");
@@ -481,7 +506,8 @@
       stage: fields.stage,
       objectives: fields.objectives,
       timeline: fields.timeline,
-      site: fields.site,
+      instagram: fields.instagram,
+      website: fields.website,
       source: "martingrow.com",
       hp: fields.hp || "",
       whatsappConsent: fields.whatsappConsent === true,
@@ -489,14 +515,14 @@
       whatsappConsentVersion: fields.whatsappConsentVersion || "",
     };
     track("lead_submitted", { industry: fields.industry, stage: fields.stage, timeline: fields.timeline });
-    postJSON("/api/lead", payload)
+    // Resolves (never rejects) regardless of outcome — storage/email
+    // are best-effort and must never block the visitor from reaching
+    // Calendly, nor the caller's chained initCalendly() from running.
+    return postJSON("/api/lead", payload)
       .then(function (res) {
         if (res && res.id) state.leadId = res.id;
       })
-      .catch(function () {
-        /* Lead storage/notification is best-effort — never blocks the
-           visitor from scheduling via Calendly. */
-      });
+      .catch(function () {});
   }
 
   /* ------------------------------ Calendly --------------------------- */
@@ -582,7 +608,15 @@
               url: withEmbedParams(calendlyUrl),
               parentElement: calendlyContainerEl,
               prefill: { name: fields.name, email: fields.email },
-              utm: { utmSource: "martingrow_site", utmCampaign: "booking_modal" },
+              // utmContent carries this lead's id into Calendly's
+              // invitee.created webhook payload (payload.tracking.
+              // utm_content) — api/calendly-webhook.js reads it back to
+              // know which lead a confirmed booking belongs to. Omitted
+              // when storage failed/isn't configured and leadId is null.
+              utm: Object.assign(
+                { utmSource: "martingrow_site", utmCampaign: "booking_modal" },
+                state.leadId ? { utmContent: state.leadId } : {}
+              ),
             });
             // Watchdog — if Calendly never reports a usable height (the
             // resize listener below depends on its postMessage payload

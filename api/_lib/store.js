@@ -90,6 +90,90 @@ async function getLead(id) {
   return result ? JSON.parse(result) : null;
 }
 
+/* ====================================================================
+   Lead index + admin dashboard support. A sorted set keyed by receipt
+   time lets the admin list/paginate leads without a Redis SCAN (which
+   Upstash's REST API doesn't expose safely for this), and a separate
+   set of confirmed-lead ids keeps the "scheduled" metric O(1) instead
+   of requiring every lead body to be fetched just to count them.
+   ==================================================================== */
+
+async function addLeadToIndex(id, timestampMs) {
+  await cmd(["zadd", "leads:index", String(timestampMs), id]);
+}
+
+async function countLeads() {
+  return Number((await cmd(["zcard", "leads:index"])) || 0);
+}
+
+async function countLeadsSince(timestampMs) {
+  return Number((await cmd(["zcount", "leads:index", String(timestampMs), "+inf"])) || 0);
+}
+
+// Newest-first page of lead ids.
+async function listLeadIds(offset, count) {
+  if (count <= 0) return [];
+  const result = await cmd(["zrevrange", "leads:index", String(offset), String(offset + count - 1)]);
+  return result || [];
+}
+
+async function getLeadsByIds(ids) {
+  const leads = await Promise.all(ids.map((id) => getLead(id)));
+  return ids.map((id, i) => (leads[i] ? Object.assign({ id }, leads[i]) : null)).filter(Boolean);
+}
+
+async function markLeadConfirmed(id) {
+  await cmd(["sadd", "leads:confirmed", id]);
+}
+
+async function countConfirmedLeads() {
+  return Number((await cmd(["scard", "leads:confirmed"])) || 0);
+}
+
+/* ====================================================================
+   Admin accounts + sessions — same Redis, separate key namespace
+   (admin:*) from lead data. Session deletion is immediate/complete
+   logout (no JWT-style unrevokable tokens).
+   ==================================================================== */
+
+async function getUser(username) {
+  const result = await cmd(["get", "admin:user:" + username.toLowerCase()]);
+  return result ? JSON.parse(result) : null;
+}
+
+async function saveUser(username, user) {
+  await cmd(["set", "admin:user:" + username.toLowerCase(), JSON.stringify(user)]);
+  await cmd(["sadd", "admin:users", username.toLowerCase()]);
+}
+
+async function listUsers() {
+  const usernames = await cmd(["smembers", "admin:users"]);
+  if (!usernames || !usernames.length) return [];
+  const users = await Promise.all(usernames.map((u) => getUser(u)));
+  return users.filter(Boolean);
+}
+
+async function ownerExists() {
+  return (await cmd(["get", "admin:owner_created"])) === "1";
+}
+
+async function markOwnerCreated() {
+  await cmd(["set", "admin:owner_created", "1"]);
+}
+
+async function createSession(token, data, ttlSeconds) {
+  await cmd(["set", "admin:session:" + token, JSON.stringify(data), "EX", String(ttlSeconds)]);
+}
+
+async function getSession(token) {
+  const result = await cmd(["get", "admin:session:" + token]);
+  return result ? JSON.parse(result) : null;
+}
+
+async function deleteSession(token) {
+  await cmd(["del", "admin:session:" + token]);
+}
+
 module.exports = {
   isConfigured,
   reserveOnce,
@@ -98,4 +182,19 @@ module.exports = {
   incrementRateLimit,
   saveLead,
   getLead,
+  addLeadToIndex,
+  countLeads,
+  countLeadsSince,
+  listLeadIds,
+  getLeadsByIds,
+  markLeadConfirmed,
+  countConfirmedLeads,
+  getUser,
+  saveUser,
+  listUsers,
+  ownerExists,
+  markOwnerCreated,
+  createSession,
+  getSession,
+  deleteSession,
 };
