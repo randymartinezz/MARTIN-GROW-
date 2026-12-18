@@ -2252,7 +2252,7 @@ mark {
    modal body (which already scrolls) stays the single scroll surface
    instead of nesting a second scrollbar inside a fixed-height box. */
 .booking-schedule {
-  margin-top: 1.25rem;
+  margin-top: 0.75rem;
   min-width: 280px;
   min-height: 420px;
 }
