@@ -960,7 +960,7 @@
             <button type="button" class="btn btn--accent btn--lg" data-step-next="q-site">Continuar</button>
           </section>
 
-          <!-- Q9 — website or Instagram (optional) -->
+          <!-- Q9 — Instagram + website (both optional) -->
           <section class="booking-step" data-step="q-site">
             <button type="button" class="booking-back" data-step-back="q-timeline">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -969,8 +969,17 @@
             <h2 class="booking-step__q" id="q-site-label">¿Dónde podemos conocer tu negocio?</h2>
             <p class="booking-step__hint">Opcional — Instagram o sitio web.</p>
             <div class="booking-field">
-              <input id="booking-site" class="booking-input" type="text" placeholder="instagram.com/tunegocio" aria-labelledby="q-site-label" data-field="site" />
+              <label for="booking-instagram">Instagram <span class="booking-field__optional">(opcional)</span></label>
+              <div class="booking-input-group">
+                <span class="booking-input-group__prefix">instagram.com/</span>
+                <input id="booking-instagram" class="booking-input booking-input--grouped" type="text" placeholder="tunegocio" aria-labelledby="q-site-label" data-field="instagram" />
+              </div>
             </div>
+            <div class="booking-field">
+              <label for="booking-website">Sitio web <span class="booking-field__optional">(opcional)</span></label>
+              <input id="booking-website" class="booking-input" type="text" placeholder="https://tunegocio.com" data-field="website" />
+            </div>
+            <p class="sched__error" data-step-error="q-site" hidden></p>
             <button type="button" class="btn btn--accent btn--lg" data-step-next="consent">Continuar</button>
           </section>
 
