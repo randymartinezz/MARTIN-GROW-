@@ -20,7 +20,7 @@ function a(category, text, status) {
 function withRoadmap(key, overlay) {
   return (roadmaps.getRoadmap(key) || []).map((rd) => {
     const o = overlay[rd.day] || {};
-    return { day: rd.day, title: rd.title, summary: rd.summary, status: o.status || "scheduled", activities: o.activities || [] };
+    return { day: rd.day, title: rd.title, summary: rd.summary, plan: rd.plan || [], status: o.status || "scheduled", activities: o.activities || [] };
   });
 }
 

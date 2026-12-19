@@ -372,30 +372,15 @@
     if (!p || !m) return;
     var iso = dateOfDay(p, m, d);
     var when = d === 0 ? (m.calendarState === "not_started" ? "future" : m.calendarDay === 0 ? "today" : "past") : dayState(m, d);
-    var rec = dayRecord(p, d) || { title: "", summary: "", status: "scheduled", activities: [] };
+    var rec = dayRecord(p, d) || { title: "", summary: "", status: "scheduled", plan: [] };
     var ph = phaseForDay(p, d);
 
-    var activities = (rec.activities || []).map(function (a) {
-      return (
-        '<li class="client-activity">' +
-        '<div class="client-activity__top"><span class="client-activity__cat">' + escapeHtml(CATEGORY_LABELS[a.category] || a.category) + "</span>" +
-        (when === "future" ? "" : statusPill(a.status, "client-pill--sm")) + "</div>" +
-        '<div class="client-activity__text">' + escapeHtml(a.text) + "</div>" +
-        "</li>"
-      );
+    // Approved plan of the day (max 3): planned work, never shown as done.
+    var plan = (rec.plan || []).slice(0, 3).map(function (t, i) {
+      return '<li class="client-plan__item"><span class="client-plan__n">' + (i + 1) + "</span><span>" + escapeHtml(t) + "</span></li>";
     });
 
-    var approvals = (p.pendingApprovals || []).filter(function (a) {
-      return (when === "today" && a.status === "pending") || a.requestedAt === iso || a.decidedAt === iso;
-    }).map(function (a) {
-      var what = a.status === "pending"
-        ? (a.requestedAt === iso ? "Solicitada este día · pendiente" : "Pendiente de tu aprobación")
-        : a.decidedAt === iso ? (a.status === "approved" ? "Aprobada este día" : "Rechazada este día") : "Solicitada este día";
-      return "<li><strong>" + escapeHtml(a.title) + "</strong><span>" + what + "</span></li>";
-    });
-    var updates = (p.dailyUpdates || []).filter(function (u) { return u.date === iso; }).map(function (u) {
-      return "<li><strong>" + escapeHtml(u.title || u.summary) + "</strong>" + (u.title && u.summary ? "<span>" + escapeHtml(u.summary) + "</span>" : "") + "</li>";
-    });
+    // Client approvals live in their own section, not repeated per day.
     var completed = (p.milestones || []).filter(function (ms) { return ms.status === "done" && ms.completedAt === iso; }).map(function (ms) {
       return "<li><strong>" + escapeHtml(ms.title) + "</strong><span>Hito aprobado y verificado</span></li>";
     });
@@ -407,17 +392,17 @@
         (rec.summary ? '<p class="client-daypanel__plan">' + escapeHtml(rec.summary) + "</p>" : "") +
         "</div>";
     }
-    if (activities.length) {
-      body += '<div class="client-daypanel__group' + (when === "future" ? " is-scheduled" : "") + '">' +
-        '<div class="client-daypanel__label">' + (when === "future" ? "Actividades programadas" : "Actividades del día") + "</div>" +
-        '<ul class="client-activities">' + activities.join("") + "</ul>" +
-        (when === "future" ? '<p class="client-daypanel__note">Planificado, no completado. Se marca como hecho solo cuando está aprobado y verificado.</p>' : "") +
+    if (plan.length) {
+      body += '<div class="client-daypanel__group is-plan">' +
+        '<div class="client-daypanel__label">Plan del día</div>' +
+        '<ol class="client-plan">' + plan.join("") + "</ol>" +
+        '<p class="client-daypanel__note">Actividades planificadas. El trabajo terminado aparece solo cuando está verificado.</p>' +
         "</div>";
     }
-    body += panelList("Aprobaciones", approvals, "is-approval");
     if (when !== "future") {
-      body += panelList("Avance publicado", updates);
-      body += panelList("Hitos completados", completed, "is-done");
+      // Published updates already have their own feed on the page; the
+      // day shows only work that was approved and verified on it.
+      body += panelList("Trabajo verificado", completed, "is-done");
     }
     if (!body) {
       body = p.roadmapReady === false

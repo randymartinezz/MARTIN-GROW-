@@ -30,9 +30,13 @@ function isConfigured() {
 async function cmd(parts) {
   const b = base();
   if (!b) throw new Error("store_not_configured");
-  const path = parts.map((p) => encodeURIComponent(String(p))).join("/");
-  const res = await fetch(b.url + "/" + path, {
-    headers: { Authorization: "Bearer " + b.token },
+  // Command goes in the JSON body (Upstash REST: POST [cmd, ...args]).
+  // Putting values in the URL path breaks once a project record grows
+  // past the URL/header size limit, and the save fails.
+  const res = await fetch(b.url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + b.token, "Content-Type": "application/json" },
+    body: JSON.stringify(parts.map((p) => String(p))),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");

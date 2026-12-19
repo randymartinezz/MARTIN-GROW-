@@ -748,9 +748,10 @@
       ' <span class="admin-day__st">' + DAY_STATUS_LABELS[d.status] + "</span></summary>" +
       '<div class="admin-day__body">' +
       (d.summary ? '<p class="admin-hint" style="margin:0 0 0.5rem;">' + escapeHtml(d.summary) + "</p>" : "") +
+      ((d.plan || []).length ? '<p class="admin-hint" style="margin:0 0 0.5rem;">Plan para el cliente: ' + d.plan.map(escapeHtml).join(" · ") + "</p>" : "") +
       '<label class="admin-hint">Estado</label>' +
       '<select class="pr-day-status">' + optionsHtml(DAY_STATUS_LABELS, d.status) + "</select>" +
-      '<label class="admin-hint">Actividades visibles para el cliente</label>' +
+      '<label class="admin-hint">Tareas del tracker (internas, nunca visibles al cliente)</label>' +
       '<div class="pr-day-acts"></div>' +
       '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs pr-add-act">+ Actividad</button>' +
       '<details class="admin-day__internal"><summary>Interno (nunca visible al cliente)</summary>' +
@@ -836,7 +837,11 @@
     row.innerHTML =
       '<div class="admin-hint" style="margin:0 0 0.25rem;"><b>' + (d.day === 0 ? "Preparación" : "Día " + d.day) + "</b> · " + escapeHtml(date) + (d.day === 14 ? " · Entrega / lanzamiento" : "") + "</div>" +
       '<input type="text" class="pr-rm-title" maxlength="120" placeholder="Título para el cliente" value="' + escapeHtml(d.title || "") + '" />' +
-      '<textarea class="pr-rm-summary" maxlength="500" placeholder="Descripción breve y general">' + escapeHtml(d.summary || "") + "</textarea>";
+      '<textarea class="pr-rm-summary" maxlength="500" placeholder="Descripción breve y general">' + escapeHtml(d.summary || "") + "</textarea>" +
+      '<div class="admin-hint" style="margin:0.35rem 0 0.2rem;">Plan del día (máx. 3 actividades para el cliente)</div>' +
+      [0, 1, 2].map(function (i) {
+        return '<input type="text" class="pr-rm-plan" maxlength="140" placeholder="Actividad ' + (i + 1) + '" value="' + escapeHtml((d.plan || [])[i] || "") + '" />';
+      }).join("");
     return row;
   }
 
@@ -870,7 +875,12 @@
 
   function collectRoadmap() {
     return Array.prototype.slice.call(document.querySelectorAll("#pr-roadmap .admin-roadmap-row")).map(function (r) {
-      return { day: Number(r.dataset.day), title: r.querySelector(".pr-rm-title").value.trim(), summary: r.querySelector(".pr-rm-summary").value.trim() };
+      return {
+        day: Number(r.dataset.day),
+        title: r.querySelector(".pr-rm-title").value.trim(),
+        summary: r.querySelector(".pr-rm-summary").value.trim(),
+        plan: Array.prototype.slice.call(r.querySelectorAll(".pr-rm-plan")).map(function (x) { return x.value.trim(); }).filter(Boolean),
+      };
     });
   }
 

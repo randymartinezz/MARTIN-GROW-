@@ -161,7 +161,10 @@ function validDays(list, previous) {
       activities.push({ category: a.category, text, status: a.status });
     }
     const prev = prevByDay[day] || {};
+    // Title, summary and plan are the approved client roadmap: they only
+    // change through publishRoadmap, so a tracker sync can't overwrite them.
     const rec = { day, title: prev.title || "", summary: prev.summary || "", status: d.status, activities };
+    if (Array.isArray(prev.plan)) rec.plan = prev.plan;
     const internal = d.internal !== undefined ? validInternal(d.internal) : prev.internal;
     if (internal && Object.keys(internal).length) rec.internal = internal;
     out.push(rec);
@@ -178,7 +181,9 @@ function validRoadmap(list) {
     const day = Number(d.day);
     if (!Number.isInteger(day) || day < 0 || day > 60 || seen[day]) return null;
     seen[day] = true;
-    out.push({ day, title: sanitize(d.title, 120), summary: sanitize(d.summary, 500) });
+    const plan = (Array.isArray(d.plan) ? d.plan : []).map((x) => sanitize(x, 140)).filter(Boolean);
+    if (plan.length > roadmaps.MAX_PLAN_ITEMS) return null;
+    out.push({ day, title: sanitize(d.title, 120), summary: sanitize(d.summary, 500), plan });
   }
   return out.sort((x, y) => x.day - y.day);
 }
@@ -485,6 +490,7 @@ module.exports = async (req, res) => {
         const rec = byDay[d.day] || { day: d.day, status: "scheduled", activities: [] };
         rec.title = d.title;
         rec.summary = d.summary;
+        rec.plan = Array.isArray(d.plan) ? d.plan.slice(0, roadmaps.MAX_PLAN_ITEMS) : [];
         byDay[d.day] = rec;
       });
       patch.days = Object.keys(byDay).map((k) => byDay[k]).sort((x, y) => x.day - y.day);
