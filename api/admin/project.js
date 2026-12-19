@@ -13,7 +13,7 @@
            applyTemplate "<key>"  (only fills empty lists — never
                                    overwrites existing work)
            account { username, action: disable|enable|reset_password,
-                     password }                  (owner only)
+                     password }
 
    Progress is never accepted as a number: the portal derives it from
    milestones marked "done" (approved + verified). Daily updates are
@@ -120,10 +120,6 @@ function parseBody(req) {
 }
 
 async function accountAction(req, res, session, clientId, account) {
-  if (session.role !== "owner") {
-    res.status(403).json({ error: "forbidden" });
-    return;
-  }
   const username = sanitize(account && account.username, 32).toLowerCase();
   const user = username ? await store.getClientUser(username) : null;
   if (!user || user.clientId !== clientId) {

@@ -784,7 +784,6 @@
           weak_password: "La contraseña debe tener al menos 10 caracteres.",
           user_exists: "Ese usuario ya existe.",
           invalid_template: "Plantilla inválida.",
-          forbidden: "Solo el Owner puede crear clientes y cuentas.",
         };
         errEl.textContent = messages[res.data && res.data.error] || "No se pudo crear.";
         show(errEl);
@@ -904,14 +903,14 @@
       el.innerHTML = '<p class="admin-empty">Sin cuentas.</p>';
       return;
     }
-    var isOwner = currentUser && currentUser.role === "owner";
+    var canManage = currentUser && (currentUser.role === "owner" || currentUser.role === "manager");
     el.innerHTML = accounts
       .map(function (a) {
         return (
           '<div class="admin-meeting-row admin-update-row"><div class="admin-meeting-row__main">' +
           '<div class="admin-meeting-row__name">' + escapeHtml(a.username) +
           ' <span class="admin-pill admin-pill--' + (a.disabled ? "canceled" : "active") + '">' + (a.disabled ? "Desactivada" : "Activa") + "</span></div>" +
-          (isOwner
+          (canManage
             ? '<div class="admin-update-row__actions">' +
               '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-account="' + escapeHtml(a.username) + '" data-account-action="' + (a.disabled ? "enable" : "disable") + '">' + (a.disabled ? "Activar" : "Desactivar") + "</button>" +
               '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-account="' + escapeHtml(a.username) + '" data-account-action="reset_password">Nueva contraseña</button>' +

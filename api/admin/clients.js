@@ -4,7 +4,7 @@
    GET  /api/admin/clients                  — list projects (owner+manager)
    POST /api/admin/clients { clientId, businessName?, startDate?,
                               deliveryDate?, username, password }
-        — owner-only. If clientId is new, creates the project (phase
+        — owner + manager. If clientId is new, creates the project (phase
         defaults to "discover", empty milestones/approvals/updates)
         plus its first client account. If clientId already exists,
         businessName/startDate/deliveryDate are ignored and this just
@@ -68,7 +68,7 @@ module.exports = async (req, res) => {
   }
 
   if (req.method === "POST") {
-    const session = await auth.requireRole(req, res, ["owner"]);
+    const session = await auth.requireRole(req, res, ["owner", "manager"]);
     if (!session) return;
 
     let body = req.body;
