@@ -51,31 +51,19 @@
               <h1 class="client-hero__title" id="business-name">—</h1>
               <div class="client-hero__project" id="project-name">—</div>
             </div>
-            <span class="client-pill" id="project-status">—</span>
+            <span class="client-status" id="project-status"><i class="client-status__dot" aria-hidden="true"></i><span id="project-status-text">—</span></span>
           </div>
-          <div class="client-hero__deadline" id="deadline-label">—</div>
 
-          <div class="client-metrics">
-            <div class="client-metric">
-              <div class="client-metric__value" id="metric-day">—</div>
-              <div class="client-metric__label">Día calendario</div>
-              <div class="client-metric__hint">Tiempo transcurrido</div>
+          <div class="client-overall">
+            <div class="client-overall__row">
+              <span class="client-overall__label">Progreso de tu transformación</span>
+              <span class="client-overall__value" id="progress-pct">—</span>
             </div>
-            <div class="client-metric">
-              <div class="client-metric__value" id="metric-workdays">—</div>
-              <div class="client-metric__label">Jornadas documentadas</div>
-              <div class="client-metric__hint">Días con avance publicado</div>
+            <div class="client-progress" role="progressbar" id="progress-bar-wrap" aria-label="Progreso de tu transformación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="client-progress__fill" id="progress-bar"></div>
             </div>
-            <div class="client-metric client-metric--accent">
-              <div class="client-metric__value" id="metric-milestones">—</div>
-              <div class="client-metric__label">Hitos verificados</div>
-              <div class="client-metric__hint" id="metric-milestones-hint">Aprobados y verificados</div>
-            </div>
+            <p class="client-footnote">Basado en entregables aprobados y verificados.</p>
           </div>
-          <div class="client-progress" role="img" id="progress-bar-wrap" aria-label="Progreso verificado">
-            <div class="client-progress__fill" id="progress-bar"></div>
-          </div>
-          <p class="client-footnote">El progreso solo avanza cuando un hito está aprobado y verificado. Nunca es una estimación.</p>
         </section>
 
         <section class="client-card client-calendar" aria-labelledby="calendar-title">

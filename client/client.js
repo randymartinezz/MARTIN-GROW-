@@ -142,36 +142,25 @@
       title.classList.remove("client-visually-hidden");
     }
     setText("project-name", p.projectName || "Proyecto");
+    // "Trabajando" (with the breathing dot) only while the project is in
+    // progress and inside its own calendar; otherwise a plain, static label.
     var statusEl = document.getElementById("project-status");
-    statusEl.textContent = STATUS_LABELS[p.status] || "En curso";
-    statusEl.className = "client-pill client-pill--status-" + (p.status || "in_progress");
+    var status = p.status || "in_progress";
+    var working = status === "in_progress" && m.calendarState === "active";
+    var statusText = working
+      ? "Trabajando"
+      : status === "in_progress" && m.calendarState === "not_started"
+        ? "Por iniciar"
+        : STATUS_LABELS[status] || "En curso";
+    setText("project-status-text", statusText);
+    statusEl.className = "client-status client-status--" + status + (working ? " is-working" : "");
 
-    var deadline = "Entrega: " + fmtDate(p.deliveryDate, true);
-    if (m.calendarState === "active" && m.calendarDay === 0) {
-      deadline += " · hoy es el inicio del proyecto";
-    } else if (m.calendarState === "active" && m.totalDays) {
-      // Count today as a working day: on Day 1 of 14 there are 14 days
-      // left including today; on the delivery day, 1.
-      var left = m.totalDays - m.calendarDay + 1;
-      deadline += m.calendarDay === m.totalDays ? " · hoy es el día de entrega" : " · " + left + " días restantes, incluido hoy";
-    } else if (m.calendarState === "not_started") {
-      deadline += " · inicia el " + fmtDate(p.startDate, false);
-    }
-    setText("deadline-label", deadline);
-
-    if (m.calendarDay === 0 && m.calendarState === "active") {
-      setText("metric-day", "Inicio");
-    } else if (m.calendarDay != null && m.totalDays) {
-      document.getElementById("metric-day").innerHTML = m.calendarDay + '<small>/' + m.totalDays + "</small>";
-    } else {
-      setText("metric-day", "—");
-    }
-    setText("metric-workdays", String(m.documentedWorkdays || 0));
-    document.getElementById("metric-milestones").innerHTML = (m.milestonesDone || 0) + "<small>/" + (m.milestonesTotal || 0) + "</small>";
     var pct = Math.max(0, Math.min(100, Number(m.verifiedProgressPercent) || 0));
-    setText("metric-milestones-hint", pct + "% verificado");
+    setText("progress-pct", pct + "%");
     document.getElementById("progress-bar").style.width = pct + "%";
-    document.getElementById("progress-bar-wrap").setAttribute("aria-label", "Progreso verificado: " + pct + "%");
+    var wrap = document.getElementById("progress-bar-wrap");
+    wrap.setAttribute("aria-valuenow", String(pct));
+    wrap.setAttribute("aria-valuetext", pct + "% verificado");
 
     renderApprovals(p.pendingApprovals || []);
     renderTimeline(p, m);

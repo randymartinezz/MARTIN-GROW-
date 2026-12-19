@@ -396,59 +396,76 @@ body.client-body::after {
   margin: 0;
   letter-spacing: -0.01em;
 }
-.client-hero__deadline {
-  margin: 0.6rem 0 1.1rem;
-  font-size: 0.88rem;
+/* Overall progress: one quiet line instead of three stat cards. */
+.client-overall {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--cl-glass-border);
+}
+.client-overall__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.client-overall__label {
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--cl-text-muted);
+  letter-spacing: -0.005em;
 }
-.client-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-.client-metric {
-  padding: 0.8rem 0.7rem 0.75rem;
-  border-radius: 1rem;
-  border: 1px solid var(--cl-glass-border);
-  background: rgba(255, 255, 255, 0.05);
-  min-width: 0;
-}
-.client-metric--accent {
-  border-color: rgba(159, 230, 180, 0.35);
-  background: rgba(110, 209, 140, 0.08);
-}
-.client-metric__value {
-  font-size: 1.55rem;
-  font-weight: 700;
+.client-overall__value {
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.client-metric__value small {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--cl-text-faint);
-}
-.client-metric--accent .client-metric__value {
-  color: var(--cl-accent);
-}
-.client-metric__label {
-  font-size: 0.7rem;
-  font-weight: 700;
-  margin-top: 0.45rem;
-  line-height: 1.2;
-}
-.client-metric__hint {
-  font-size: 0.66rem;
-  color: var(--cl-text-faint);
-  margin-top: 0.2rem;
-  line-height: 1.25;
-}
 .client-progress {
-  height: 0.35rem;
+  height: 0.3rem;
   border-radius: 9999px;
   background: var(--cl-glass-border);
   overflow: hidden;
-  margin-top: 1rem;
+  margin-top: 0.6rem;
+}
+
+/* Project status: small dot + label; the dot breathes only while working. */
+.client-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  margin-top: 0.15rem;
+  padding: 0.3rem 0.65rem 0.3rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid var(--cl-glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cl-text-muted);
+  white-space: nowrap;
+}
+.client-status__dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--cl-text-faint);
+}
+.client-status--in_progress .client-status__dot { background: var(--cl-accent); }
+.client-status--paused .client-status__dot { background: #f3cf8a; }
+.client-status--delivered .client-status__dot { background: var(--cl-text); }
+.client-status.is-working {
+  color: #cfeedb;
+  border-color: rgba(159, 230, 180, 0.28);
+}
+.client-status.is-working .client-status__dot {
+  animation: client-breathe 2.8s ease-in-out infinite;
+}
+@keyframes client-breathe {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(159, 230, 180, 0.45); }
+  50% { opacity: 0.55; box-shadow: 0 0 0 0.3rem rgba(159, 230, 180, 0); }
 }
 .client-progress__fill {
   height: 100%;
@@ -672,9 +689,6 @@ p.client-error-text.client-card {
 .client-phase__name {
   font-size: 1.1rem;
   letter-spacing: -0.02em;
-}
-.client-metric__value {
-  letter-spacing: -0.03em;
 }
 .client-topbar {
   flex-wrap: nowrap;
@@ -935,6 +949,7 @@ p.client-error-text.client-card {
 @media (prefers-reduced-motion: reduce) {
   .client-progress__fill,
   .client-day__bar { transition: none; }
+  .client-status.is-working .client-status__dot { animation: none; }
   .client-daypanel__inner { animation: none; }
 }
 
