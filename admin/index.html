@@ -51,6 +51,7 @@
           <button type="button" class="mg-nav__item" data-view-tab="tasks" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 12.2l2.6 2.6L16.2 9"/></svg><span>Seguimientos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="clients" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5V8l8.5-4.5L20.5 8v12.5"/><path d="M9 20.5v-6h6v6"/></svg><span>Clientes</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="projects" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Proyectos</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="finance" data-roles="owner manager sales" data-finance><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16"/><path d="M6.5 16v-5"/><path d="M11 16V7.5"/><path d="M15.5 16v-3.5"/><path d="M20 16V5"/></svg><span>Finanzas</span></button>
         </nav>
         <div class="mg-sidebar__foot">
           <button type="button" class="mg-nav__item" data-view-tab="settings" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14.1 2.5h-4.2l-.4 2.5a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4.2l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg><span>Configuración</span></button>
@@ -343,6 +344,236 @@
           <p class="admin-empty" id="clients-empty" hidden>Aún no hay proyectos.</p>
         </section>
 
+        <section class="admin-section admin-card fin" id="view-finance" data-page="finance" hidden>
+          <div class="admin-section__head fin-head">
+            <div>
+              <h2 class="admin-section__title">Finanzas</h2>
+              <p class="admin-hint" style="margin:0.25rem 0 0;">Uso interno de MARTIN GROW®. Montos de reporte en USD.</p>
+            </div>
+            <div class="admin-view-toggle" role="tablist" aria-label="Secciones de Finanzas">
+              <button type="button" data-fin-tab="resumen" role="tab">Resumen</button>
+              <button type="button" data-fin-tab="ingresos" role="tab">Ingresos</button>
+              <button type="button" data-fin-tab="gastos" role="tab">Gastos</button>
+              <button type="button" data-fin-tab="recurrentes" role="tab">Recurrentes</button>
+              <button type="button" data-fin-tab="presupuesto" role="tab">Presupuesto</button>
+              <button type="button" data-fin-tab="proyecciones" role="tab">Proyecciones</button>
+              <button type="button" data-fin-tab="historial" role="tab">Historial</button>
+            </div>
+          </div>
+
+          <div class="fin-toolbar fin-monthbar" id="fin-monthbar">
+            <div class="admin-calendar-toolbar__nav">
+              <button type="button" class="admin-icon-btn" id="fin-prev" aria-label="Mes anterior">‹</button>
+              <span class="admin-calendar-toolbar__label" id="fin-month-label">—</span>
+              <button type="button" class="admin-icon-btn" id="fin-next" aria-label="Mes siguiente">›</button>
+            </div>
+            <button type="button" class="admin-btn admin-btn--ghost" id="fin-this-month">Este mes</button>
+          </div>
+
+          <div data-fin-panel="resumen" hidden>
+            <div class="fin-kpis" id="fin-sum-kpis"></div>
+            <p class="admin-hint fin-note" id="fin-sum-note" hidden></p>
+            <div class="fin-panel fin-chart-panel">
+              <div class="fin-chart-head">
+                <h3 class="fin-panel__title">Ingresos y gastos · últimos 6 meses</h3>
+                <div class="fin-legend" aria-hidden="true">
+                  <span><i class="is-contracted"></i>Contratado</span>
+                  <span><i class="is-collected"></i>Cobrado</span>
+                  <span><i class="is-expenses"></i>Gastos</span>
+                </div>
+                <button type="button" class="admin-btn admin-btn--ghost fin-small-btn" id="fin-chart-toggle" aria-pressed="false">Ver tabla</button>
+              </div>
+              <div class="fin-chart" id="fin-chart" role="img" aria-label="Gráfico de ingresos contratados, cobrados y gastos de los últimos 6 meses"></div>
+              <div class="admin-table-wrap" id="fin-chart-table" hidden>
+                <table class="admin-table">
+                  <thead><tr><th>Mes</th><th>Contratado</th><th>Cobrado</th><th>Gastos</th><th>Flujo de caja</th></tr></thead>
+                  <tbody id="fin-chart-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <details class="fin-defs">
+              <summary>Cómo se calcula cada cifra</summary>
+              <ul>
+                <li><b>Ventas contratadas:</b> oportunidades ganadas con cierre en el mes. No es dinero cobrado.</li>
+                <li><b>Cobrado:</b> pagos registrados con fecha en el mes, menos reembolsos.</li>
+                <li><b>Por cobrar:</b> lo contratado menos lo cobrado de cada venta ganada, a la fecha.</li>
+                <li><b>Gastos operativos:</b> todos los gastos del mes, pagados o no (sin archivados).</li>
+                <li><b>Utilidad operativa proyectada:</b> ventas contratadas menos gastos operativos.</li>
+                <li><b>Flujo de caja real:</b> cobrado menos gastos pagados del mes.</li>
+                <li><b>Margen operativo:</b> utilidad proyectada entre ventas contratadas.</li>
+                <li><b>Meta:</b> la de ingresos se mide sobre lo cobrado; la de utilidad, sobre cobrado menos gastos.</li>
+              </ul>
+            </details>
+          </div>
+
+          <div data-fin-panel="ingresos" hidden>
+            <div class="fin-toolbar">
+              <p class="admin-hint" style="margin:0;">Cada pago se liga a una oportunidad. Ganado no significa cobrado: el estado de pago de la oportunidad se actualiza con estos registros.</p>
+              <span class="fin-toolbar__spacer"></span>
+              <button type="button" class="admin-btn" id="fin-new-payment" data-fin-income>+ Registrar pago</button>
+            </div>
+            <div class="fin-kpis fin-kpis--3">
+              <div class="fin-kpi"><span>Cobrado del mes <em class="fin-tag fin-tag--real">Real</em></span><b id="fin-inc-collected">—</b><small id="fin-inc-collected-note">&nbsp;</small></div>
+              <div class="fin-kpi"><span>Reembolsos del mes</span><b id="fin-inc-refunds">—</b><small>Ya restados de lo cobrado</small></div>
+              <div class="fin-kpi"><span>Por cobrar <em class="fin-tag">A la fecha</em></span><b id="fin-inc-receivable">—</b><small id="fin-inc-receivable-note">&nbsp;</small></div>
+            </div>
+            <h3 class="fin-section-title">Pagos del mes</h3>
+            <div class="fin-list" id="fin-pay-list"></div>
+            <p class="admin-empty" id="fin-pay-empty" hidden>No hay pagos registrados en este mes.</p>
+            <h3 class="fin-section-title">Ventas ganadas y saldo</h3>
+            <div class="fin-list" id="fin-deal-list"></div>
+            <p class="admin-empty" id="fin-deal-empty" hidden>Aún no hay ventas ganadas.</p>
+          </div>
+
+          <div data-fin-panel="gastos">
+            <div class="fin-toolbar">
+              <span class="fin-toolbar__spacer"></span>
+              <button type="button" class="admin-btn admin-btn--ghost" id="fin-categories-btn" data-fin-write>Categorías</button>
+              <button type="button" class="admin-btn" id="fin-new-expense" data-fin-write>+ Nuevo gasto</button>
+            </div>
+
+            <div class="fin-kpis" id="fin-kpis">
+              <div class="fin-kpi"><span>Gastos del mes</span><b id="fin-total">—</b><small id="fin-total-note">&nbsp;</small></div>
+              <div class="fin-kpi"><span>Pagado</span><b id="fin-paid">—</b><small>Gastos con estado pagado</small></div>
+              <div class="fin-kpi"><span>Por pagar</span><b id="fin-unpaid">—</b><small>Pendientes de pago</small></div>
+              <div class="fin-kpi"><span>Planificado</span><b id="fin-planned">—</b><small>Aún no comprometido</small></div>
+            </div>
+
+            <div class="fin-grid">
+              <div class="fin-panel">
+                <h3 class="fin-panel__title">Por categoría</h3>
+                <div id="fin-by-category" class="fin-bars"></div>
+                <div class="fin-split" id="fin-split"></div>
+              </div>
+              <div class="fin-panel">
+                <h3 class="fin-panel__title">Recurrentes por generar</h3>
+                <div id="fin-upcoming" class="fin-upcoming"></div>
+                <p class="admin-empty" id="fin-upcoming-empty">No hay recurrentes pendientes en este mes.</p>
+              </div>
+            </div>
+
+            <div class="fin-filters">
+              <input type="search" id="fin-search" placeholder="Buscar concepto o proveedor…" aria-label="Buscar gasto" />
+              <select id="fin-filter-category" aria-label="Categoría"><option value="">Todas las categorías</option></select>
+              <select id="fin-filter-status" aria-label="Estado">
+                <option value="">Todos los estados</option>
+                <option value="pagado">Pagado</option>
+                <option value="pendiente">Pendiente</option>
+                <option value="planificado">Planificado</option>
+              </select>
+              <label class="fin-check"><input type="checkbox" id="fin-show-archived" /> Ver archivados</label>
+              <div class="admin-view-toggle" role="group" aria-label="Vista de gastos">
+                <button type="button" data-fin-view="concepto" class="is-active">Por concepto</button>
+                <button type="button" data-fin-view="detalle">Detalle</button>
+              </div>
+            </div>
+            <div class="fin-list" id="fin-list" aria-live="polite"></div>
+            <p class="admin-empty" id="fin-empty" hidden>No hay gastos registrados en este mes.</p>
+            <p class="admin-error-text" id="fin-error" hidden></p>
+          </div>
+
+          <div data-fin-panel="recurrentes" hidden>
+            <div class="fin-toolbar">
+              <p class="admin-hint" style="margin:0;">Cada plantilla genera un solo gasto por mes, al abrir ese mes. Editarla solo afecta los meses que aún no se han generado.</p>
+              <span class="fin-toolbar__spacer"></span>
+              <button type="button" class="admin-btn" id="fin-new-recurring" data-fin-write>+ Gasto recurrente</button>
+            </div>
+            <div class="fin-list" id="fin-rec-list"></div>
+            <p class="admin-empty" id="fin-rec-empty" hidden>Aún no hay gastos recurrentes.</p>
+          </div>
+
+          <div data-fin-panel="presupuesto" hidden>
+            <div class="fin-toolbar">
+              <p class="admin-hint" style="margin:0;">Presupuesto por categoría contra lo gastado en el mes, más los recurrentes que faltan por generarse.</p>
+              <span class="fin-toolbar__spacer"></span>
+              <button type="button" class="admin-btn" id="fin-edit-budget" data-fin-owner>Editar presupuesto</button>
+            </div>
+            <div class="fin-kpis">
+              <div class="fin-kpi"><span>Presupuesto</span><b id="fin-bud-planned">—</b><small>Planificado para el mes</small></div>
+              <div class="fin-kpi"><span>Gastado</span><b id="fin-bud-actual">—</b><small id="fin-bud-actual-note">&nbsp;</small></div>
+              <div class="fin-kpi"><span>Restante</span><b id="fin-bud-remaining">—</b><small id="fin-bud-remaining-note">&nbsp;</small></div>
+              <div class="fin-kpi"><span>Costo estimado a fin de mes <em class="fin-tag fin-tag--proj">Proyectado</em></span><b id="fin-bud-estimate">—</b><small id="fin-bud-estimate-note">&nbsp;</small></div>
+            </div>
+            <div class="admin-table-wrap fin-table">
+              <table class="admin-table">
+                <thead><tr><th>Categoría</th><th>Presupuesto</th><th>Gastado</th><th>Restante</th><th>Variación</th><th>Consumido</th></tr></thead>
+                <tbody id="fin-bud-rows"></tbody>
+              </table>
+            </div>
+            <h3 class="fin-section-title">Recurrentes por generar en el mes</h3>
+            <div id="fin-bud-upcoming" class="fin-upcoming"></div>
+            <p class="admin-empty" id="fin-bud-upcoming-empty" hidden>No quedan recurrentes por generar en este mes.</p>
+          </div>
+
+          <div data-fin-panel="proyecciones" hidden>
+            <div class="fin-grid fin-grid--even">
+              <div class="fin-panel">
+                <div class="fin-panel__row">
+                  <h3 class="fin-panel__title">Metas del mes</h3>
+                  <button type="button" class="admin-btn admin-btn--ghost fin-small-btn" id="fin-edit-target" data-fin-owner>Editar metas</button>
+                </div>
+                <div id="fin-targets"></div>
+              </div>
+              <div class="fin-panel">
+                <h3 class="fin-panel__title">Cierre estimado del mes <em class="fin-tag fin-tag--proj">Proyección</em></h3>
+                <div id="fin-monthend"></div>
+              </div>
+            </div>
+
+            <div class="fin-panel fin-calc">
+              <div class="fin-panel__row">
+                <h3 class="fin-panel__title">Punto de equilibrio</h3>
+                <button type="button" class="admin-btn admin-btn--ghost fin-small-btn" id="fin-be-reset">Usar datos reales</button>
+              </div>
+              <p class="admin-hint" style="margin:0 0 0.9rem;" id="fin-be-source"></p>
+              <div class="fin-calc__grid">
+                <label class="fin-calc__field">Gastos fijos del mes (USD)<input type="text" inputmode="decimal" id="fin-be-fixed" /></label>
+                <label class="fin-calc__field">Ticket promedio (USD)<input type="text" inputmode="decimal" id="fin-be-ticket" /></label>
+                <label class="fin-calc__field">Costo variable por cliente (USD)<input type="text" inputmode="decimal" id="fin-be-variable" /></label>
+                <label class="fin-calc__field">Comisión de venta (%)<input type="text" inputmode="decimal" id="fin-be-commission" /></label>
+                <label class="fin-calc__field">Procesamiento de pagos (%)<input type="text" inputmode="decimal" id="fin-be-processing" /></label>
+                <label class="fin-calc__field">Ventas ganadas este mes<input type="text" inputmode="numeric" id="fin-be-sold" /></label>
+              </div>
+              <div class="fin-calc__out" id="fin-be-out" aria-live="polite"></div>
+              <div class="admin-btn-row" data-fin-owner style="margin-top:0.75rem;">
+                <button type="button" class="admin-btn admin-btn--ghost fin-small-btn" id="fin-save-rates">Guardar % de comisión y procesamiento como predeterminados</button>
+              </div>
+            </div>
+
+            <div class="fin-panel fin-calc fin-sim">
+              <div class="fin-panel__row">
+                <h3 class="fin-panel__title">Simulador de escenarios <em class="fin-tag fin-tag--sim">Simulación</em></h3>
+              </div>
+              <p class="admin-hint" style="margin:0 0 0.9rem;">Cambia precio, volumen y costos para ver el resultado. No modifica ningún registro.</p>
+              <div class="fin-calc__grid">
+                <label class="fin-calc__field">Precio por venta (USD)<input type="text" inputmode="decimal" id="fin-sim-price" /></label>
+                <label class="fin-calc__field">Ventas en el mes<input type="text" inputmode="numeric" id="fin-sim-volume" /></label>
+                <label class="fin-calc__field">Gastos fijos (USD)<input type="text" inputmode="decimal" id="fin-sim-fixed" /></label>
+                <label class="fin-calc__field">Costo variable por cliente (USD)<input type="text" inputmode="decimal" id="fin-sim-variable" /></label>
+                <label class="fin-calc__field">Comisión (%)<input type="text" inputmode="decimal" id="fin-sim-commission" /></label>
+                <label class="fin-calc__field">Procesamiento (%)<input type="text" inputmode="decimal" id="fin-sim-processing" /></label>
+              </div>
+              <div class="fin-calc__out" id="fin-sim-out" aria-live="polite"></div>
+            </div>
+
+            <h3 class="fin-section-title">Rentabilidad por proyecto</h3>
+            <p class="admin-hint" style="margin:-0.3rem 0 0.75rem;">Solo costos directos: gastos marcados con el proyecto. Los gastos generales de la empresa no se reparten.</p>
+            <div class="admin-table-wrap fin-table">
+              <table class="admin-table">
+                <thead><tr><th>Proyecto</th><th>Contratado</th><th>Costos directos</th><th>Margen de contribución</th><th>Cobrado</th></tr></thead>
+                <tbody id="fin-proj-rows"></tbody>
+              </table>
+            </div>
+            <p class="admin-empty" id="fin-proj-empty" hidden>Aún no hay proyectos.</p>
+          </div>
+
+          <div data-fin-panel="historial" hidden>
+            <p class="admin-hint" style="margin:0 0 1rem;">Cada cambio financiero, con quién y cuándo. Solo visible para el dueño.</p>
+            <ol class="admin-crm-timeline" id="fin-audit"></ol>
+            <p class="admin-empty" id="fin-audit-empty" hidden>Sin cambios registrados.</p>
+          </div>
+        </section>
+
         <section class="admin-section admin-card" id="view-client-directory" data-page="clients" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Clientes <small class="admin-count" id="clientdir-count"></small></h2>
@@ -449,6 +680,7 @@
                       <tr><td>Clientes y Proyectos</td><td>Sí</td><td>Sí</td><td>No</td></tr>
                       <tr><td>Vincular prospectos antiguos (backfill)</td><td>Sí</td><td>No</td><td>No</td></tr>
                       <tr><td>Equipo (cuentas)</td><td>Sí</td><td>No</td><td>No</td></tr>
+                      <tr><td>Finanzas</td><td>Completo</td><td>Solo si el owner lo otorga</td><td>Solo si el owner lo otorga</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -970,6 +1202,179 @@
       </div>
     </div>
 
+    <div class="admin-modal-backdrop" id="fpay-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="fpay-title">Registrar pago</div>
+            <p class="admin-hint" id="fpay-sub" style="margin:0.25rem 0 0;">El pago queda ligado a la oportunidad y actualiza su estado de pago.</p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <form id="fpay-form" class="admin-crm-form" novalidate>
+          <div class="admin-field" style="grid-column:1/-1;" id="fpay-deal-wrap"><label for="fpay-deal">Oportunidad</label><select id="fpay-deal"></select></div>
+          <div class="admin-field"><label for="fpay-type">Tipo</label><select id="fpay-type"><option value="anticipo">Anticipo</option><option value="parcial">Pago parcial</option><option value="final">Pago final</option><option value="reembolso">Reembolso</option><option value="otro">Otro</option></select></div>
+          <div class="admin-field"><label for="fpay-date">Fecha del pago</label><input id="fpay-date" type="date" required /></div>
+          <div class="admin-field"><label for="fpay-amount">Monto</label><input id="fpay-amount" type="text" inputmode="decimal" placeholder="0.00" required /></div>
+          <div class="admin-field"><label for="fpay-currency">Moneda</label><select id="fpay-currency"><option value="USD">USD</option><option value="DOP">DOP</option></select></div>
+          <div class="admin-field" data-fx><label for="fpay-rate">Tasa (DOP por 1 USD)</label><input id="fpay-rate" type="text" inputmode="decimal" /></div>
+          <div class="admin-field" data-fx><label for="fpay-rate-date">Fecha de la tasa</label><input id="fpay-rate-date" type="date" /></div>
+          <div class="admin-field"><label for="fpay-method">Método</label><select id="fpay-method"><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="stripe">Stripe (registro manual)</option><option value="otro">Otro</option></select></div>
+          <div class="admin-field" id="fpay-ref-wrap"><label for="fpay-ref">Referencia (opcional)</label><input id="fpay-ref" type="text" maxlength="120" placeholder="N.º de transferencia" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="fpay-notes">Notas internas</label><textarea id="fpay-notes" rows="2" maxlength="1000"></textarea></div>
+          <p class="admin-hint" style="grid-column:1/-1;">Con referencia, el mismo pago no se puede registrar dos veces.</p>
+          <p class="admin-error-text" id="fpay-error" style="grid-column:1/-1;" hidden></p>
+          <div class="admin-btn-row" style="grid-column:1/-1;">
+            <button type="submit" class="admin-btn" id="fpay-save" data-fin-income>Guardar pago</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="fpay-void" data-fin-income hidden>Anular</button>
+          </div>
+        </form>
+        <ol class="admin-crm-timeline" id="fpay-history" hidden></ol>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="fbud-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="fbud-title">Presupuesto</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;">Monto en USD por categoría. Deja vacío lo que no tenga presupuesto.</p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <div id="fbud-list" class="fin-cat-list"></div>
+        <div class="admin-btn-row" style="margin-top:0.9rem;">
+          <button type="button" class="admin-btn admin-btn--ghost" id="fbud-copy">Copiar del mes anterior</button>
+          <button type="button" class="admin-btn" id="fbud-save">Guardar presupuesto</button>
+        </div>
+        <p class="admin-error-text" id="fbud-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="ftgt-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="ftgt-title">Metas del mes</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;">En USD. La meta de ingresos se mide sobre lo cobrado.</p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <form id="ftgt-form" class="admin-crm-form" novalidate>
+          <div class="admin-field"><label for="ftgt-revenue">Meta de ingresos</label><input id="ftgt-revenue" type="text" inputmode="decimal" /></div>
+          <div class="admin-field"><label for="ftgt-profit">Meta de utilidad operativa</label><input id="ftgt-profit" type="text" inputmode="decimal" /></div>
+          <p class="admin-error-text" id="ftgt-error" style="grid-column:1/-1;" hidden></p>
+          <div class="admin-btn-row" style="grid-column:1/-1;"><button type="submit" class="admin-btn">Guardar metas</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="fctr-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="fctr-title">Tasa del contrato</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;">Para contar una venta en DOP en los totales en USD.</p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <form id="fctr-form" class="admin-crm-form" novalidate>
+          <div class="admin-field"><label for="fctr-rate">Tasa (DOP por 1 USD)</label><input id="fctr-rate" type="text" inputmode="decimal" /></div>
+          <div class="admin-field"><label for="fctr-date">Fecha de la tasa</label><input id="fctr-date" type="date" /></div>
+          <p class="admin-error-text" id="fctr-error" style="grid-column:1/-1;" hidden></p>
+          <div class="admin-btn-row" style="grid-column:1/-1;"><button type="submit" class="admin-btn">Guardar tasa</button></div>
+        </form>
+      </div>
+    </div>
+    <div class="admin-modal-backdrop" id="fexp-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="fexp-title">Nuevo gasto</div>
+            <p class="admin-hint" id="fexp-sub" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <form id="fexp-form" class="admin-crm-form" novalidate>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="fexp-name">Concepto</label><input id="fexp-name" type="text" maxlength="120" list="fin-concepts" placeholder="Ej.: FB &amp; IG Ads, Sueldo Alejandro" required /></div>
+          <div class="admin-field"><label for="fexp-amount">Monto</label><input id="fexp-amount" type="text" inputmode="decimal" placeholder="0.00" required /></div>
+          <div class="admin-field"><label for="fexp-currency">Moneda</label><select id="fexp-currency"><option value="USD">USD</option><option value="DOP">DOP</option></select></div>
+          <div class="admin-field" data-fx><label for="fexp-rate">Tasa (DOP por 1 USD)</label><input id="fexp-rate" type="text" inputmode="decimal" placeholder="58.50" /></div>
+          <div class="admin-field" data-fx><label for="fexp-rate-date">Fecha de la tasa</label><input id="fexp-rate-date" type="date" /></div>
+          <p class="admin-hint fin-fx-preview" id="fexp-usd" style="grid-column:1/-1;" data-fx></p>
+          <div class="admin-field"><label for="fexp-category">Categoría</label><select id="fexp-category"></select></div>
+          <div class="admin-field"><label for="fexp-kind">Tipo</label><select id="fexp-kind"><option value="fijo">Fijo</option><option value="variable">Variable</option></select></div>
+          <div class="admin-field"><label for="fexp-vendor">Proveedor</label><input id="fexp-vendor" type="text" maxlength="120" /></div>
+          <div class="admin-field"><label for="fexp-date">Fecha del gasto</label><input id="fexp-date" type="date" required /></div>
+          <div class="admin-field"><label for="fexp-status">Estado de pago</label><select id="fexp-status"><option value="pendiente">Pendiente</option><option value="pagado">Pagado</option><option value="planificado">Planificado</option></select></div>
+          <div class="admin-field" id="fexp-paid-wrap"><label for="fexp-paid">Fecha de pago</label><input id="fexp-paid" type="date" /></div>
+          <div class="admin-field"><label for="fexp-due">Vencimiento (opcional)</label><input id="fexp-due" type="date" /></div>
+          <div class="admin-field"><label for="fexp-project">Proyecto (opcional)</label><select id="fexp-project"><option value="">Gasto general de la empresa</option></select></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="fexp-receipt">Enlace al recibo o factura (opcional)</label><input id="fexp-receipt" type="url" maxlength="500" placeholder="https://…" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="fexp-desc">Descripción</label><input id="fexp-desc" type="text" maxlength="500" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="fexp-notes">Notas internas</label><textarea id="fexp-notes" rows="2" maxlength="1000"></textarea></div>
+          <p class="admin-error-text" id="fexp-error" style="grid-column:1/-1;" hidden></p>
+          <div class="admin-btn-row" style="grid-column:1/-1;">
+            <button type="submit" class="admin-btn" id="fexp-save" data-fin-write>Guardar gasto</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="fexp-archive" data-fin-write hidden>Archivar</button>
+          </div>
+        </form>
+        <ol class="admin-crm-timeline" id="fexp-history" hidden></ol>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="frec-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="frec-title">Gasto recurrente</div>
+            <p class="admin-hint" id="frec-sub" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <form id="frec-form" class="admin-crm-form" novalidate>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="frec-name">Concepto</label><input id="frec-name" type="text" maxlength="120" list="fin-concepts" placeholder="Ej.: Sueldo Ivanna" required /><datalist id="fin-concepts"></datalist></div>
+          <div class="admin-field"><label for="frec-amount">Monto</label><input id="frec-amount" type="text" inputmode="decimal" placeholder="0.00" required /></div>
+          <div class="admin-field"><label for="frec-currency">Moneda</label><select id="frec-currency"><option value="USD">USD</option><option value="DOP">DOP</option></select></div>
+          <div class="admin-field" data-fx><label for="frec-rate">Tasa (DOP por 1 USD)</label><input id="frec-rate" type="text" inputmode="decimal" /></div>
+          <div class="admin-field" data-fx><label for="frec-rate-date">Fecha de la tasa</label><input id="frec-rate-date" type="date" /></div>
+          <div class="admin-field"><label for="frec-category">Categoría</label><select id="frec-category"></select></div>
+          <div class="admin-field"><label for="frec-kind">Tipo</label><select id="frec-kind"><option value="fijo">Fijo</option><option value="variable">Variable</option></select></div>
+          <div class="admin-field"><label for="frec-vendor">Proveedor</label><input id="frec-vendor" type="text" maxlength="120" /></div>
+          <div class="admin-field"><label for="frec-frequency">Frecuencia</label><select id="frec-frequency"><option value="mensual">Mensual</option><option value="trimestral">Trimestral</option><option value="anual">Anual</option></select></div>
+          <div class="admin-field"><label for="frec-start">Primer mes</label><input id="frec-start" type="month" required /></div>
+          <div class="admin-field"><label for="frec-end">Último mes (opcional)</label><input id="frec-end" type="month" /></div>
+          <div class="admin-field"><label for="frec-day">Día del mes</label><input id="frec-day" type="number" min="1" max="31" value="1" /></div>
+          <div class="admin-field"><label for="frec-project">Proyecto (opcional)</label><select id="frec-project"><option value="">Gasto general de la empresa</option></select></div>
+          <div class="admin-field" id="frec-from-wrap" hidden><label for="frec-from">Los cambios aplican desde</label><input id="frec-from" type="month" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="frec-notes">Notas internas</label><textarea id="frec-notes" rows="2" maxlength="1000"></textarea></div>
+          <p class="admin-hint" id="frec-note" style="grid-column:1/-1;"></p>
+          <p class="admin-error-text" id="frec-error" style="grid-column:1/-1;" hidden></p>
+          <div class="admin-btn-row" style="grid-column:1/-1;">
+            <button type="submit" class="admin-btn" id="frec-save" data-fin-write>Guardar</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="frec-archive" data-fin-write hidden>Detener</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="fcat-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title">Categorías de gasto</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;">Renombra, agrega o archiva. Una categoría archivada se conserva en los gastos que ya la usan.</p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <div id="fcat-list" class="fin-cat-list"></div>
+        <div class="admin-btn-row" style="margin-top:0.9rem;">
+          <button type="button" class="admin-btn admin-btn--ghost" id="fcat-add">+ Agregar categoría</button>
+          <button type="button" class="admin-btn" id="fcat-save">Guardar categorías</button>
+        </div>
+        <p class="admin-error-text" id="fcat-error" hidden></p>
+      </div>
+    </div>
     <div class="admin-modal-backdrop" id="appt-modal-backdrop" hidden>
       <div class="admin-modal admin-card">
         <div class="admin-modal__head">
@@ -1010,6 +1415,7 @@
 
     <div class="mg-toasts" id="mg-toasts" aria-live="polite" aria-atomic="false"></div>
 
+    <script src="/admin/finance-calc.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>
