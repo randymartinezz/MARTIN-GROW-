@@ -239,28 +239,32 @@
     timelineState.p = p;
     timelineState.m = m;
     setText("timeline-total", String(total));
-    var documented = {};
-    (m.documentedDates || []).forEach(function (d) { documented[d] = true; });
+    // Board bindings from the API: currentDay, completedDays, documentedDays, launchDay.
+    var launchDay = m.launchDay || total;
+    var currentDay = m.currentDay != null ? m.currentDay : null;
+    var completed = {};
+    (m.completedDays || []).forEach(function (d) { completed[d] = true; });
+    (m.documentedDays || m.documentedDates || []).forEach(function (d) { completed[d] = true; });
 
     var cells = [];
     for (var d = 1; d <= total; d++) {
       var iso = addDays(p.startDate, d);
-      var rec = dayRecord(p, d);
-      var status = rec ? rec.status : "scheduled";
       var when = dayState(m, d);
+      var isToday = currentDay === d;
+      var isDone = !isToday && when === "past" && completed[d];
       var cls = "client-day";
-      if (when === "past") cls += " is-elapsed";
-      if (when === "today") cls += " is-today";
-      if (documented[d]) cls += " is-documented";
-      if (d === total) cls += " is-delivery";
+      if (isToday) cls += " is-today";
+      else if (isDone) cls += " is-complete";
+      else if (when === "past") cls += " is-elapsed";
+      if (isToday && completed[d]) cls += " is-documented";
+      if (d === launchDay) cls += " is-launch";
       var label =
-        "Día " + d + ", " + weekday(iso) + " " + fmtDate(iso, false) + (when === "today" ? ", hoy" : "") +
-        ", " + DAY_STATUS_LABELS[status] +
-        (documented[d] ? ", jornada documentada" : "") +
-        (d === total ? ", entrega" : "");
+        "Día " + d + " de " + total + ", " + weekday(iso) + " " + fmtDate(iso, false) +
+        (isToday ? ", hoy, en ejecución" : isDone ? ", completado" : when === "past" ? ", transcurrido" : ", programado") +
+        (d === launchDay ? ", día de lanzamiento" : "");
       cells.push(
         '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false" aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '">' +
-        '<span class="client-day__bar" aria-hidden="true"></span>' +
+        '<span class="client-day__bar" aria-hidden="true">' + (d === launchDay ? '<span class="client-day__star">★</span>' : "") + "</span>" +
         '<span class="client-day__num" aria-hidden="true">' + d + "</span>" +
         "</button>"
       );
