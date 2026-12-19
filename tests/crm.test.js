@@ -612,3 +612,118 @@ test("staff edit only their own profile; integrations are booleans and hidden fr
   r = await call(meApi, { method: "PATCH", body: { avatar: null }, cookie: owner });
   assert.equal(r.data.profile.avatar, null);
 });
+
+/* ------------------------ Refinement: overview, meetings ------------------------ */
+test("executive overview: real values per currency, won in period, deals without value counted", async () => {
+  const owner = await staff("randy", "owner");
+  const a = await contactFor();
+  const b = await contactFor({ email: "luis@ejemplo.test", phone: "8095550000", company: "Estudio" });
+  let [oa] = await pipeline.listOppsForContact(a);
+  let [ob] = await pipeline.listOppsForContact(b);
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: oa.id, version: oa.version, value: 1200, stage: "propuesta_enviada", nextAction: "Llamar el lunes" }, cookie: owner });
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: ob.id, version: ob.version, value: 800, currency: "DOP", stage: "ganado" }, cookie: owner });
+  const r = await call(crmApi, { query: { r: "overview", period: "month" }, cookie: owner });
+  const e = r.data.executive;
+  assert.deepEqual(e.openValue, { USD: 1200 });
+  assert.equal(e.openCount, 1);
+  assert.deepEqual(e.wonValue, { DOP: 800 });
+  assert.equal(e.proposalsAwaiting, 1);
+  assert.equal(r.data.period, "month");
+  oa = await pipeline.getOpp(oa.id);
+  assert.equal(oa.nextAction, "Llamar el lunes");
+  // An old win is outside "this month".
+  const old = await pipeline.getOpp(ob.id);
+  old.closedAt = "2020-01-01T00:00:00Z";
+  await store.cmd(["set", "crm:opp:" + old.id, JSON.stringify(old)]);
+  const r2 = await call(crmApi, { query: { r: "overview", period: "month" }, cookie: owner });
+  assert.deepEqual(r2.data.executive.wonValue, {});
+  const r3 = await call(crmApi, { query: { r: "overview", period: "all" }, cookie: owner });
+  assert.deepEqual(r3.data.executive.wonValue, { DOP: 800 });
+});
+
+test("new contact by hand: duplicate email refused, phone flagged, opportunity created", async () => {
+  const owner = await staff("randy", "owner");
+  const rep = await staff("vendedor", "sales");
+  const existing = await contactFor();
+  let r = await call(crmApi, { method: "POST", query: { r: "contact" }, body: { name: "Otra", email: "ana@example.com" }, cookie: owner });
+  assert.equal(r.status, 409); assert.equal(r.data.contactId, existing);
+  r = await call(crmApi, { method: "POST", query: { r: "contact" }, body: { name: "Otra", email: "ana@example.com" }, cookie: rep });
+  assert.equal(r.status, 409); assert.equal(r.data.contactId, undefined, "sales doesn't learn whose contact it is");
+  r = await call(crmApi, { method: "POST", query: { r: "contact" }, body: {}, cookie: owner });
+  assert.equal(r.status, 400);
+  r = await call(crmApi, { method: "POST", query: { r: "contact" }, body: { name: "Pedro", company: "Taller", phone: "809-555-1234" }, cookie: rep });
+  assert.equal(r.status, 200);
+  const c = await crm.getContact(r.data.contact.id);
+  assert.equal(c.owner, "vendedor");
+  assert.deepEqual(c.possibleDuplicateOf, [existing]);
+  r = await call(crmApi, { method: "POST", query: { r: "opp" }, body: { contactId: c.id, title: "Web", value: 500, nextAction: "Enviar propuesta", source: "application" }, cookie: rep });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.opp.owner, "vendedor"); assert.equal(r.data.opp.source, "manual"); assert.equal(r.data.opp.nextAction, "Enviar propuesta");
+});
+
+test("manual meetings: linked to the pipeline, no duplicates, reschedule/cancel, shown with Calendly, sales denied", async () => {
+  const owner = await staff("randy", "owner");
+  await staff("mgr", "manager");
+  const rep = await staff("vendedor", "sales");
+  const id = await contactFor();
+  let [opp] = await pipeline.listOppsForContact(id);
+  assert.equal(opp.stage, "nuevo_lead");
+  const start = "2026-12-21T14:00:00.000Z";
+  let r = await call(crmApi, { method: "POST", query: { r: "appointment" }, body: { contactId: id, start, durationMinutes: 45, owner: "mgr", meetUrl: "https://meet.google.com/abc-defg-hij" }, cookie: owner });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  let a = r.data.appointment;
+  assert.equal(a.oppId, opp.id); assert.equal(a.owner, "mgr");
+  assert.equal((await pipeline.getOpp(opp.id)).stage, "llamada_agendada", "deal moves to Llamada agendada");
+  r = await call(crmApi, { method: "POST", query: { r: "appointment" }, body: { contactId: id, start }, cookie: owner });
+  assert.equal(r.status, 409); assert.equal(r.data.error, "duplicate_meeting");
+  for (const bad of [{ start: "mañana" }, { start, durationMinutes: 2 }, { start: "2026-12-22T10:00:00Z", meetUrl: "javascript:alert(1)" }, { start: "2026-12-22T11:00:00Z", owner: "ghost" }]) {
+    r = await call(crmApi, { method: "POST", query: { r: "appointment" }, body: Object.assign({ contactId: id }, bad), cookie: owner });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  r = await call(crmApi, { method: "PATCH", query: { r: "appointment" }, body: { id: a.id, version: a.version, action: "reschedule", start: "2026-12-22T15:00:00Z" }, cookie: owner });
+  assert.equal(r.status, 200); a = r.data.appointment;
+  assert.equal(a.startTime, "2026-12-22T15:00:00.000Z");
+  // The old slot is free again.
+  r = await call(crmApi, { method: "POST", query: { r: "appointment" }, body: { contactId: id, start }, cookie: owner });
+  assert.equal(r.status, 200);
+  r = await call(crmApi, { method: "PATCH", query: { r: "appointment" }, body: { id: a.id, version: 1, action: "cancel" }, cookie: owner });
+  assert.equal(r.status, 409, "stale version");
+  r = await call(crmApi, { method: "PATCH", query: { r: "appointment" }, body: { id: a.id, version: a.version, action: "cancel", reason: "Cliente pidió otra fecha" }, cookie: owner });
+  assert.equal(r.data.appointment.status, "cancelada");
+  // Calendar shows manual meetings even without Calendly, with owner + source.
+  const cal = await call(calendarApi, { query: { start: "2026-12-20T00:00:00Z", end: "2026-12-27T00:00:00Z" }, cookie: owner });
+  assert.equal(cal.data.events.length, 2);
+  assert.ok(cal.data.events.every((e) => e.source === "manual"));
+  assert.deepEqual(cal.data.events.map((e) => e.status).sort(), ["active", "canceled"]);
+  // Sales can't create meetings or read the calendar.
+  r = await call(crmApi, { method: "POST", query: { r: "appointment" }, body: { contactId: id, start: "2026-12-23T10:00:00Z" }, cookie: rep });
+  assert.equal(r.status, 403);
+  assert.equal((await call(calendarApi, { query: { start: "2026-12-20T00:00:00Z", end: "2026-12-27T00:00:00Z" }, cookie: rep })).status, 403);
+  const act = (await crm.listActivity(id)).map((x) => x.type);
+  for (const t of ["meeting_created", "meeting_rescheduled", "meeting_canceled"]) assert.ok(act.includes(t), t);
+  // Profile lists them.
+  const prof = await call(crmApi, { query: { r: "contact", id }, cookie: owner });
+  assert.equal(prof.data.appointments.length, 2);
+});
+
+test("a meeting for a contact without an open deal opens one; a confirmed booking links an unlinked lead", async () => {
+  const owner = await staff("randy", "owner");
+  const id = await contactFor();
+  let [opp] = await pipeline.listOppsForContact(id);
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "perdido" }, cookie: owner });
+  const r = await call(crmApi, { method: "POST", query: { r: "appointment" }, body: { contactId: id, start: "2026-12-28T15:00:00Z" }, cookie: owner });
+  const opps = await pipeline.listOppsForContact(id);
+  assert.equal(opps.length, 2);
+  const fresh = opps.find(pipeline.isOpen);
+  assert.equal(fresh.stage, "llamada_agendada"); assert.equal(r.data.appointment.oppId, fresh.id);
+  // Old lead never linked: a confirmed booking links it and opens its deal at Llamada agendada.
+  await store.saveLead("legacy-9", { receivedAt: "2026-11-01T10:00:00Z", name: "Pedro", email: "pedro@ejemplo.test", company: "Taller", salesStatus: "nuevo" }, 400);
+  const cid = await crm.onBookingConfirmed("legacy-9", await store.getLead("legacy-9"), "webhook");
+  assert.ok(cid);
+  const [o] = await pipeline.listOppsForContact(cid);
+  assert.equal(o.stage, "llamada_agendada");
+  assert.ok((await crm.listActivity(cid)).some((a) => a.type === "booking_confirmed"));
+  // Idempotent: a second confirmation doesn't create anything new.
+  await crm.onBookingConfirmed("legacy-9", await store.getLead("legacy-9"), "browser");
+  assert.equal((await pipeline.listOppsForContact(cid)).length, 1);
+});

@@ -50,6 +50,22 @@
    Creating or linking needs a won deal with scope, agreed start date and
    both confirmations; one project per deal and one deal per project.
 
+   Refinement
+   GET   r=overview&period=month|30d|quarter|year|all
+                                     adds executive figures: open pipeline
+                                     value, closed sales value in the
+                                     period, active deals (see
+                                     pipeline.executiveSummary)
+   POST  r=contact {name?, company?, email?, phone?, industry?, website?}
+                                     contact added by hand (same duplicate
+                                     rules; 409 email_exists + contactId)
+   POST  r=appointment {contactId, start, durationMinutes?, title?,
+                        owner?, meetUrl?, notes?}        owner, manager
+   PATCH r=appointment {id, version, action, ...}        owner, manager
+                                     action: update | reschedule | cancel |
+                                     complete | reopen. Internal only: no
+                                     email, invite or Calendly call.
+
    Access, enforced here for every resource:
      owner, manager  everything above (backfill: owner only)
      sales           only contacts they own or that have a deal they own,
@@ -66,9 +82,27 @@ const tasks = require("../_lib/crm-tasks");
 const meetings = require("../_lib/crm-meetings");
 const calendly = require("../_lib/calendly");
 const onboarding = require("../_lib/crm-onboarding");
+const appointments = require("../_lib/crm-appointments");
 
 const STAFF_ROLES = ["owner", "manager", "sales"];
 const BACKFILL_BATCH = 40;
+
+// Periods for the executive overview, in the agency's time zone
+// (America/Santo_Domingo, UTC-4 all year). "all" has no start.
+const PERIODS = ["month", "30d", "quarter", "year", "all"];
+function periodStart(period) {
+  const today = tasks.localToday();
+  const [y, m] = today.split("-").map(Number);
+  const pad = (n) => String(n).padStart(2, "0");
+  if (period === "month") return y + "-" + pad(m) + "-01";
+  if (period === "quarter") return y + "-" + pad(Math.floor((m - 1) / 3) * 3 + 1) + "-01";
+  if (period === "year") return y + "-01-01";
+  if (period === "30d") {
+    const d = new Date(Date.parse(today + "T12:00:00Z") - 29 * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+  return null;
+}
 
 function parseBody(req) {
   let body = req.body;
@@ -200,13 +234,14 @@ module.exports = async (req, res) => {
       const contact = await crm.getContact(String(req.query.id || ""));
       const opps = contact ? await pipeline.listOppsForContact(contact.id) : [];
       if (!contact || !(await canSeeContact(session, contact, opps))) return deny(res);
-      const [company, leads, activity, duplicates, contactTasks, booked] = await Promise.all([
+      const [company, leads, activity, duplicates, contactTasks, booked, manual] = await Promise.all([
         contact.companyId ? crm.getCompany(contact.companyId) : null,
         store.getLeadsByIds(contact.leadIds || []),
         crm.listActivity(contact.id, 100),
         isSales(session) ? [] : Promise.all((contact.possibleDuplicateOf || []).map((id) => crm.getContact(id))),
         tasks.listTasksForContact(contact.id),
         contactMeetings(contact),
+        isSales(session) ? [] : appointments.listForContact(contact.id),
       ]);
       res.status(200).json({
         contact,
@@ -218,6 +253,7 @@ module.exports = async (req, res) => {
         tasks: contactTasks,
         meetings: booked.events,
         meetingsStatus: booked.status,
+        appointments: manual,
         activity,
         duplicates: duplicates.filter(Boolean).map(summary),
       });
@@ -272,6 +308,48 @@ module.exports = async (req, res) => {
       return;
     }
 
+    if (req.method === "POST" && r === "contact") {
+      const body = parseBody(req);
+      const result = await crm.createManualContact(Object.assign({}, body, { owner: isSales(session) ? session.username : null }), session.username);
+      if (result.error) {
+        // A sales rep only learns the email exists, not whose contact it is.
+        const existing = result.error === "email_exists" && !isSales(session) ? result.contactId : undefined;
+        res.status(result.error === "email_exists" ? 409 : 400).json({ error: result.error, contactId: existing });
+        return;
+      }
+      res.status(200).json({ contact: summary(result.contact) });
+      return;
+    }
+
+    /* --------------------------- Manual meetings -------------------------- */
+    if (r === "appointment") {
+      if (isSales(session)) {
+        res.status(403).json({ error: "forbidden" });
+        return;
+      }
+      const body = parseBody(req);
+      const owners = await staffUsernames();
+      const ERR = { not_found: 404, contact_not_found: 404, version_conflict: 409, duplicate_meeting: 409 };
+      let result;
+      if (req.method === "POST") result = await appointments.createAppointment(body, session.username, owners);
+      else if (req.method === "PATCH") {
+        if (body.version === undefined) {
+          res.status(400).json({ error: "version_required" });
+          return;
+        }
+        result = await appointments.updateAppointment(String(body.id || ""), body, body.version, session.username, owners);
+      } else {
+        res.status(405).json({ error: "method_not_allowed" });
+        return;
+      }
+      if (result.error) {
+        res.status(ERR[result.error] || 400).json({ error: result.error, appointment: result.error === "version_conflict" ? result.appointment : undefined });
+        return;
+      }
+      res.status(200).json({ appointment: result.appointment, unchanged: !!result.unchanged });
+      return;
+    }
+
     /* ------------------------------ Pipeline ---------------------------- */
     if (req.method === "GET" && r === "pipeline") {
       const opps = scopeOpps(session, await pipeline.listOpps());
@@ -305,8 +383,12 @@ module.exports = async (req, res) => {
       );
       let open = await tasks.listOpenTasks();
       if (isSales(session)) open = open.filter((t) => t.owner === session.username);
+      const period = PERIODS.indexOf(req.query.period) !== -1 ? req.query.period : "month";
       res.status(200).json({
         scope: isSales(session) ? "mine" : "all",
+        period,
+        periodStart: periodStart(period),
+        executive: pipeline.executiveSummary(opps, periodStart(period) ? Date.parse(periodStart(period) + "T00:00:00-04:00") : 0),
         summary: pipeline.summarize(opps),
         tasks: tasks.taskSummary(open, tasks.localToday()),
         activity: activity.map((a) => Object.assign({}, a, { contactName: names[a.contactId] || "" })),
@@ -327,6 +409,7 @@ module.exports = async (req, res) => {
         }
         body.owner = String(body.owner).toLowerCase();
       } else body.owner = null;
+      body.source = "manual";
       const result = await pipeline.createOpp(contact.id, body, session.username);
       if (result.error) {
         res.status(result.error === "open_opportunity_exists" ? 409 : 400).json(result);

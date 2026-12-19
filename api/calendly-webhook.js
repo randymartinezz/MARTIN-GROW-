@@ -142,8 +142,7 @@ module.exports = async (req, res) => {
     await store.saveLead(leadId, merged, retentionDays);
     await store.markLeadConfirmed(leadId);
     if (!existing.serverVerified) {
-      const contactId = await crm.contactIdForLead(leadId).catch(() => null);
-      if (contactId) await crm.logActivity(contactId, "booking_confirmed", "calendly", { leadId, via: "webhook" }).catch(() => null);
+      await crm.onBookingConfirmed(leadId, merged, "webhook");
     }
     res.status(200).json({ ok: true, matched: true });
   } catch (err) {

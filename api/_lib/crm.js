@@ -315,6 +315,78 @@ async function linkLead(leadId, lead, by, attempt) {
   return { contactId, created: true, linked: true, flagged: contact.possibleDuplicateOf.length > 0 };
 }
 
+/* ------------------------ Contact added by hand ----------------------- */
+
+// For "Nueva oportunidad" with a person who never applied on the site.
+// Same duplicate rules as an application: an existing email is refused
+// (the existing contact is returned so the panel can use it instead);
+// a phone seen on another contact only flags the new one for review.
+async function createManualContact(fields, by) {
+  const name = (clean(fields.name, 120) || "");
+  const company = (clean(fields.company, 160) || "");
+  if (!name && !company) return { error: "name_required" };
+  const email = normalizeEmail(fields.email);
+  if (fields.email && !email) return { error: "invalid_email" };
+  const phone = normalizePhone(fields.phone);
+  const id = genId("c");
+  if (email) {
+    const won = await cmd(["set", "crm:email:" + email, id, "NX"]);
+    if (won !== "OK") return { error: "email_exists", contactId: await cmd(["get", "crm:email:" + email]) };
+  }
+  const now = new Date().toISOString();
+  const contact = {
+    id,
+    name: name || company,
+    email,
+    phone: (clean(fields.phone, 40) || ""),
+    company,
+    companyId: null,
+    industry: (clean(fields.industry, 80) || ""),
+    instagram: "",
+    website: (clean(fields.website, 200) || ""),
+    owner: fields.owner || null,
+    leadIds: [],
+    qualification: [],
+    possibleDuplicateOf: [],
+    source: "manual",
+    createdAt: now,
+    updatedAt: now,
+    updatedBy: by,
+    version: 1,
+  };
+  if (phone) {
+    const phoneOwner = await cmd(["get", "crm:phone:" + phone]);
+    if (phoneOwner && phoneOwner !== id) contact.possibleDuplicateOf = [phoneOwner];
+    else if (!phoneOwner) await cmd(["set", "crm:phone:" + phone, id, "NX"]);
+  }
+  contact.companyId = await ensureCompany(company, contact.website, contact.industry, id);
+  await saveContact(contact);
+  await touchContact(id);
+  if (contact.possibleDuplicateOf.length) await cmd(["sadd", "crm:review", id]);
+  await logActivity(id, "contact_created", by, { source: "manual" });
+  return { contact };
+}
+
+/* ------------------------- Confirmed bookings ------------------------ */
+
+// A confirmed Calendly booking for an application: link the application
+// to its contact if that hasn't happened yet (older leads), record the
+// booking, and move the open deal to "Llamada agendada" when it is still
+// in an earlier stage. Never throws into the booking flow.
+async function onBookingConfirmed(leadId, lead, via) {
+  try {
+    let contactId = await contactIdForLead(leadId);
+    if (!contactId && lead) contactId = (await linkLead(leadId, lead, "calendly")).contactId;
+    if (!contactId) return null;
+    await logActivity(contactId, "booking_confirmed", "calendly", { leadId, via });
+    await pipeline().advanceForMeeting(contactId, "calendly");
+    return contactId;
+  } catch (err) {
+    console.error("crm booking link failed", err && err.message);
+    return null;
+  }
+}
+
 /* ------------------------------ Backfill ----------------------------- */
 
 // Reads every existing lead and reports what linking would do, without
@@ -520,6 +592,8 @@ async function addNote(contactId, text, by) {
 }
 
 module.exports = {
+  createManualContact,
+  onBookingConfirmed,
   normalizeEmail,
   normalizePhone,
   websiteDomain,

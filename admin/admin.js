@@ -148,11 +148,8 @@
     document.getElementById("mg-page-label").textContent = PAGE_LABELS[page] || "";
     document.title = "MARTIN GROW® — " + (PAGE_LABELS[page] || "Panel");
     if (page === "overview" || page === "calendar") placeCalendar(page);
-    if (page === "overview") {
-      loadOverview();
-      if (currentUser.role !== "sales") loadMetrics();
-    }
-    if (page === "leads") loadLeads();
+    if (page === "overview") loadOverview();
+    if (page === "leads") { loadMetrics(); loadLeads(); }
     if (page === "contacts") loadContacts();
     if (page === "pipeline") loadPipeline();
     if (page === "tasks") loadTasks();
@@ -211,8 +208,9 @@
       // Sales reps work only in the CRM (their own deals and contacts);
       // lead metrics and the calendar stay with owner/manager, and the
       // server enforces the same split.
-      hide(document.getElementById("lead-metrics"));
       hide(document.getElementById("view-calendar"));
+      hide(document.getElementById("ov-act-meetings-btn"));
+      document.getElementById("ov-meetings-card").disabled = true;
     } else {
       // The calendar is always on the Resumen page: load it on entry.
       if (calInitialized) { loadCalendarGrid(); loadUpcoming(); } else initCalendarTab();
@@ -645,6 +643,7 @@
       renderContactOpps(currentContactOpps);
       renderContactTasks(res.data.tasks || []);
       renderContactMeetings(res.data.meetings || [], res.data.meetingsStatus);
+      renderContactAppointments(res.data.appointments || []);
       document.getElementById("contact-note").value = "";
       show(contactModal);
     });
@@ -725,7 +724,7 @@
     nuevo_lead: "Nuevo lead", contacto_iniciado: "Contacto iniciado", llamada_agendada: "Llamada agendada",
     propuesta_enviada: "Propuesta enviada", negociacion: "Negociación", ganado: "Ganado", perdido: "Perdido",
   };
-  var OPP_FIELD_LABELS = { title: "título", value: "valor", currency: "moneda", expectedCloseDate: "cierre esperado", lastContactAt: "último contacto", nextFollowUpAt: "próximo seguimiento", lostReason: "motivo de pérdida" };
+  var OPP_FIELD_LABELS = { nextAction: "próxima acción", title: "título", value: "valor", currency: "moneda", expectedCloseDate: "cierre esperado", lastContactAt: "último contacto", nextFollowUpAt: "próximo seguimiento", lostReason: "motivo de pérdida" };
   var allOpps = [];
   var currentOpp = null;
   var pipelineBoard = document.getElementById("pipeline-board");
@@ -786,49 +785,180 @@
   }
 
   /* Overview on the main dashboard */
+  var ovPeriod = "month";
+  var PERIOD_NOTES = { month: "este mes", "30d": "últimos 30 días", quarter: "este trimestre", year: "este año", all: "desde el inicio" };
+
+  function greetingText() {
+    var h = new Date().getHours();
+    var part = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+    var p = currentUser.profile || {};
+    var first = String(p.displayName || currentUser.username || "").trim().split(/\s+/)[0];
+    return part + (first ? ", " + first : "");
+  }
+
+  // Calendar window for a period, in the browser's local time.
+  function periodWindow(period) {
+    var now = new Date();
+    var y = now.getFullYear(), m = now.getMonth();
+    if (period === "month") return { start: new Date(y, m, 1), end: new Date(y, m + 1, 1) };
+    if (period === "quarter") { var q = Math.floor(m / 3) * 3; return { start: new Date(y, q, 1), end: new Date(y, q + 3, 1) }; }
+    if (period === "year") return { start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1) };
+    if (period === "30d") return { start: addDays(startOfDay(now), -29), end: addDays(startOfDay(now), 1) };
+    return { start: addDays(startOfDay(now), -365), end: addDays(startOfDay(now), 120) };
+  }
+
+  function moneyLines(totals) {
+    var keys = Object.keys(totals || {});
+    if (!keys.length) return "";
+    keys.sort(function (x) { return x === "USD" ? -1 : 1; });
+    return keys.map(function (c) { return money(totals[c], c); }).join(" · ");
+  }
+
+  function setKpi(id, value, note, noteId) {
+    var el = document.getElementById(id);
+    el.classList.remove("is-loading");
+    el.textContent = value;
+    if (noteId) document.getElementById(noteId).textContent = note;
+  }
+
   function loadOverview() {
-    api("/api/admin/crm?r=overview").then(function (res) {
-      if (!res.ok) { hide(document.getElementById("crm-overview")); return; }
+    document.getElementById("ov-greeting").textContent = greetingText();
+    document.getElementById("ov-date").textContent = new Date().toLocaleDateString("es-DO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    ["ov-open-value", "ov-won-value", "ov-active", "ov-meetings"].forEach(function (id) { document.getElementById(id).classList.add("is-loading"); });
+    var periodLabel = PERIOD_NOTES[ovPeriod];
+    api("/api/admin/crm?r=overview&period=" + encodeURIComponent(ovPeriod)).then(function (res) {
+      if (!res.ok) {
+        ["ov-open-value", "ov-won-value", "ov-active"].forEach(function (id) { setKpi(id, "—"); });
+        toast("No se pudo cargar el resumen.", "error");
+        return;
+      }
+      var e = res.data.executive || {};
       var s = res.data.summary;
+      var openText = moneyLines(e.openValue);
+      setKpi("ov-open-value", openText || (e.openCount ? "Sin valores" : "US$0"),
+        e.openWithoutValue ? e.openWithoutValue + " de " + e.openCount + " sin valor registrado" : "Valor actual", "ov-open-note");
+      var wonText = moneyLines(e.wonValue);
+      setKpi("ov-won-value", wonText || (e.wonCount ? "Sin valores" : "US$0"),
+        e.wonCount + " ganada" + (e.wonCount === 1 ? "" : "s") + " · " + periodLabel + (e.wonWithoutValue ? " · " + e.wonWithoutValue + " sin valor" : ""), "ov-won-note");
+      setKpi("ov-active", String(e.openCount || 0), res.data.scope === "mine" ? "Asignadas a ti" : "En curso ahora", "ov-active-note");
       document.getElementById("crm-overview-scope").textContent = res.data.scope === "mine" ? "(mis oportunidades)" : "";
-      document.getElementById("crm-kpi-active").textContent = s.activeLeads;
-      document.getElementById("crm-kpi-open").textContent = s.openOpportunities;
-      document.getElementById("crm-kpi-won").textContent = s.won;
-      document.getElementById("crm-kpi-lost").textContent = s.lost;
-      document.getElementById("crm-kpi-followups").textContent = s.overdueFollowUps;
-      document.getElementById("crm-kpi-tasks").textContent = res.data.tasks ? res.data.tasks.overdue : "—";
+      document.getElementById("ov-act-followups").textContent = (s.overdueFollowUps || 0) + (s.dueTodayFollowUps || 0);
+      document.getElementById("ov-act-proposals").textContent = e.proposalsAwaiting || 0;
+      document.getElementById("ov-act-tasks").textContent = res.data.tasks ? res.data.tasks.overdue : "—";
+      markZero();
+
       var max = 1;
       STAGES.forEach(function (st) { max = Math.max(max, s.stages[st].count); });
       var bar = document.getElementById("crm-stage-summary");
       bar.innerHTML = "";
       STAGES.forEach(function (st) {
         var b = s.stages[st];
-        var row = document.createElement("div");
+        var row = document.createElement("button");
+        row.type = "button";
         row.className = "admin-crm-stagebar__row admin-crm-stagebar__row--" + st;
-        var meta = b.count + (b.valued ? " · " + totalsText(b.totals) + (b.valued < b.count ? " (" + b.valued + " con valor)" : "") : "");
+        var meta = b.count + (b.valued ? " · " + totalsText(b.totals) : "");
         row.innerHTML = "<span>" + STAGE_LABELS[st] + '</span><span class="admin-crm-stagebar__track"><span class="admin-crm-stagebar__fill" style="width:' +
           Math.round((b.count / max) * 100) + '%"></span></span><span class="admin-crm-stagebar__meta">' + escapeHtml(meta) + "</span>";
+        row.addEventListener("click", function () { goTo("pipeline", "stage:" + st); });
         bar.appendChild(row);
       });
       var ol = document.getElementById("crm-recent-activity");
       ol.innerHTML = "";
-      (res.data.activity || []).forEach(function (a) {
+      (res.data.activity || []).slice(0, 8).forEach(function (a) {
         var li = document.createElement("li");
         li.innerHTML = "<strong>" + escapeHtml(a.contactName || "Contacto") + "</strong> · " + escapeHtml(activityText(a)) +
           "<small>" + escapeHtml(fmtDateTime(a.at)) + " · " + escapeHtml(a.by || "sistema") + "</small>";
-        li.style.cursor = "pointer";
+        li.tabIndex = 0;
+        li.className = "is-clickable";
         li.addEventListener("click", function () { openContact(a.contactId); });
+        li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") openContact(a.contactId); });
         ol.appendChild(li);
       });
-      if (!(res.data.activity || []).length) ol.innerHTML = "<li>Sin actividad todavía.</li>";
+      if (!(res.data.activity || []).length) ol.innerHTML = '<li class="mg-empty-li">Sin actividad todavía.</li>';
+    });
+
+    // Meetings: the same endpoint the calendar uses.
+    if (currentUser.role === "sales") {
+      setKpi("ov-meetings", "—", "Sin acceso al calendario", "ov-meetings-note");
+      return;
+    }
+    var win = periodWindow(ovPeriod);
+    api("/api/admin/calendar?start=" + encodeURIComponent(win.start.toISOString()) + "&end=" + encodeURIComponent(win.end.toISOString())).then(function (res) {
+      if (!res.ok) { setKpi("ov-meetings", "—", "Calendario no disponible", "ov-meetings-note"); return; }
+      var events = (res.data.events || []).filter(function (ev) { return ev.status !== "canceled"; });
+      var now = Date.now();
+      var upcoming = events.filter(function (ev) { return Date.parse(ev.startTime) >= now; }).length;
+      setKpi("ov-meetings", String(events.length),
+        (ovPeriod === "all" ? "últimos 12 meses y próximas" : periodLabel) + " · " + upcoming + " próxima" + (upcoming === 1 ? "" : "s") +
+        (res.data.configured === false ? " · Calendly no conectado" : ""), "ov-meetings-note");
+      var todayKey = dateKey(new Date());
+      var today = events.filter(function (ev) { return dateKey(new Date(ev.startTime)) === todayKey; });
+      document.getElementById("ov-act-meetings").textContent = today.length;
+      var next = today.filter(function (ev) { return Date.parse(ev.startTime) >= now; })[0];
+      document.getElementById("ov-act-meetings-next").textContent = next ? "Próxima: " + fmtTime(next.startTime) + " · " + (next.company || next.inviteeName || next.eventName || "") : "Calendario";
+      markZero();
     });
   }
 
+  function markZero() {
+    Array.prototype.slice.call(document.querySelectorAll(".mg-action")).forEach(function (b) {
+      var n = b.querySelector(".mg-action__count").textContent;
+      b.classList.toggle("is-zero", n === "0");
+      b.classList.toggle("is-alert", n !== "0" && n !== "—" && (b.getAttribute("data-focus") === "overdue" || b.getAttribute("data-focus") === "followups"));
+    });
+  }
+
+  Array.prototype.slice.call(document.querySelectorAll("[data-period]")).forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      ovPeriod = btn.getAttribute("data-period");
+      document.querySelectorAll("[data-period]").forEach(function (b) { b.classList.toggle("is-active", b === btn); });
+      loadOverview();
+    });
+  });
+
+  // Indicators open the page they summarize, already filtered.
+  function goTo(page, focus) {
+    if (page === "pipeline") pipelineFocusPending = focus || "";
+    if (page === "tasks" && focus) document.getElementById("tasks-view").value = focus;
+    if (page === "calendar" && focus === "today") calAnchor = new Date();
+    showPage(page);
+    if (page === "calendar" && focus === "today") showDayMeetingsFor(new Date());
+  }
+  Array.prototype.slice.call(document.querySelectorAll("[data-go]")).forEach(function (btn) {
+    btn.addEventListener("click", function () { goTo(btn.getAttribute("data-go"), btn.getAttribute("data-focus")); });
+  });
+
   /* Board */
+  var pipelineFocusPending = null;
+  var pipelineFocus = document.getElementById("pipeline-focus");
+  var pipelineStageFocus = "";
+
   function loadPipeline() {
-    ensureOwners();
+    ensureOwners().then(function (owners) {
+      if (pipelineOwner.dataset.filled || currentUser.role === "sales") return;
+      pipelineOwner.dataset.filled = "1";
+      owners.forEach(function (u) {
+        var opt = document.createElement("option");
+        opt.value = u;
+        opt.textContent = u;
+        pipelineOwner.appendChild(opt);
+      });
+    });
+    if (pipelineFocusPending !== null) {
+      var f = pipelineFocusPending;
+      pipelineFocusPending = null;
+      pipelineStageFocus = f.indexOf("stage:") === 0 ? f.slice(6) : "";
+      pipelineFocus.value = f === "followups" || f === "proposals" ? f : "";
+      pipelineStageMobile.value = pipelineStageFocus;
+      pipelineSearch.value = "";
+    }
+    if (!allOpps.length) pipelineBoard.innerHTML = '<div class="mg-loading">Cargando oportunidades…</div>';
     api("/api/admin/crm?r=pipeline").then(function (res) {
-      if (!res.ok) return;
+      if (!res.ok) {
+        pipelineBoard.innerHTML = '<div class="mg-error-state">No se pudo cargar el pipeline. <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs">Reintentar</button></div>';
+        pipelineBoard.querySelector("button").addEventListener("click", loadPipeline);
+        return;
+      }
       allOpps = res.data.opportunities || [];
       renderPipeline();
     });
@@ -844,30 +974,43 @@
     var q = pipelineSearch.value.trim().toLowerCase();
     var owner = pipelineOwner.value;
     var onlyStage = pipelineStageMobile.value;
+    var focus = pipelineFocus.value;
+    var today = todayStr();
     var visible = allOpps.filter(function (o) {
       if (owner === "__me" && o.owner !== currentUser.username) return false;
       if (owner === "__none" && o.owner) return false;
+      if (owner && owner.indexOf("__") !== 0 && o.owner !== owner) return false;
+      if (focus === "followups" && !(pipelineIsOpen(o) && o.nextFollowUpAt && o.nextFollowUpAt <= today)) return false;
+      if (focus === "proposals" && o.stage !== "propuesta_enviada") return false;
       if (q) {
         var c = o.contact || {};
-        var hay = [o.title, c.name, c.company, c.email, o.owner].join(" ").toLowerCase();
+        var hay = [o.title, c.name, c.company, c.email, o.owner, o.nextAction].join(" ").toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
     });
     pipelineBoard.innerHTML = "";
+    document.getElementById("pipeline-count").textContent = "(" + visible.length + (visible.length !== allOpps.length ? " de " + allOpps.length : "") + ")";
     STAGES.forEach(function (st) {
       if (onlyStage && st !== onlyStage) return;
       var items = visible.filter(function (o) { return o.stage === st; });
       var totals = {};
-      items.forEach(function (o) { if (typeof o.value === "number") totals[o.currency] = (totals[o.currency] || 0) + o.value; });
-      var col = document.createElement("div");
-      col.className = "admin-kanban__col";
+      var valued = 0;
+      items.forEach(function (o) { if (typeof o.value === "number") { valued++; totals[o.currency] = (totals[o.currency] || 0) + o.value; } });
+      var col = document.createElement("section");
+      col.className = "admin-kanban__col admin-kanban__col--" + st;
       col.dataset.stage = st;
+      col.setAttribute("aria-label", STAGE_LABELS[st]);
       col.innerHTML = '<div class="admin-kanban__head"><span class="admin-kanban__title">' + STAGE_LABELS[st] +
-        '</span><span class="admin-kanban__meta">' + items.length + (Object.keys(totals).length ? " · " + escapeHtml(totalsText(totals)) : "") + "</span></div>";
-      items.forEach(function (o) { col.appendChild(oppCard(o)); });
+        '<span class="admin-kanban__count">' + items.length + '</span></span><span class="admin-kanban__meta">' +
+        escapeHtml(Object.keys(totals).length ? moneyLines(totals) : items.length ? "Sin valor" : "—") + "</span></div>";
+      var body = document.createElement("div");
+      body.className = "admin-kanban__body";
+      items.forEach(function (o) { body.appendChild(oppCard(o)); });
+      if (!items.length) body.innerHTML = '<div class="admin-kanban__empty">Sin oportunidades</div>';
+      col.appendChild(body);
       col.addEventListener("dragover", function (e) { e.preventDefault(); col.classList.add("is-drop"); });
-      col.addEventListener("dragleave", function () { col.classList.remove("is-drop"); });
+      col.addEventListener("dragleave", function (e) { if (!col.contains(e.relatedTarget)) col.classList.remove("is-drop"); });
       col.addEventListener("drop", function (e) {
         e.preventDefault();
         col.classList.remove("is-drop");
@@ -877,32 +1020,51 @@
       });
       pipelineBoard.appendChild(col);
     });
-    document.getElementById("pipeline-empty").hidden = visible.length > 0;
+    document.getElementById("pipeline-empty").hidden = visible.length > 0 || !allOpps.length;
+    if (!allOpps.length) document.getElementById("pipeline-empty").hidden = false;
   }
+
+  function pipelineIsOpen(o) { return o.stage !== "ganado" && o.stage !== "perdido"; }
 
   function oppCard(o) {
     var c = o.contact || {};
-    var card = document.createElement("div");
+    var card = document.createElement("article");
     card.className = "admin-kanban__card";
     card.draggable = true;
+    card.tabIndex = 0;
+    card.setAttribute("aria-label", (c.company || o.title) + ", " + STAGE_LABELS[o.stage]);
+    var business = c.company || o.title || c.name || "Oportunidad";
+    var person = c.name && c.name !== business ? c.name : (o.title !== business ? o.title : "");
     card.innerHTML =
-      '<div class="admin-kanban__name">' + escapeHtml(c.name || o.title) + "</div>" +
-      '<div class="admin-kanban__sub">' + escapeHtml(c.company || o.title || "") + "</div>" +
-      '<div class="admin-kanban__row"><span>' + escapeHtml(money(o.value, o.currency) || "Sin valor") + "</span><span>" + escapeHtml(o.owner || "Sin asignar") + "</span></div>" +
-      (o.nextFollowUpAt ? '<div class="admin-kanban__row"><span class="' + dueClass(o.nextFollowUpAt).trim() + '">Seguimiento: ' + escapeHtml(fmtDay(o.nextFollowUpAt)) + "</span></div>" : "");
+      '<div class="admin-kanban__top"><div class="admin-kanban__name">' + escapeHtml(business) + "</div>" +
+      '<div class="admin-kanban__value">' + escapeHtml(money(o.value, o.currency) || "Sin valor") + "</div></div>" +
+      (person ? '<div class="admin-kanban__sub">' + escapeHtml(person) + "</div>" : "") +
+      '<div class="admin-kanban__action' + (o.nextAction ? "" : " is-empty") + '">' + escapeHtml(o.nextAction || "Sin próxima acción") + "</div>" +
+      '<div class="admin-kanban__row"><span class="admin-kanban__owner"><span class="mg-avatar mg-avatar--xs" aria-hidden="true">' + escapeHtml(initials(o.owner || "?")) + "</span>" +
+      escapeHtml(o.owner || "Sin asignar") + "</span>" +
+      '<span class="' + dueClass(o.nextFollowUpAt).trim() + '">' + (o.nextFollowUpAt ? escapeHtml(fmtDay(o.nextFollowUpAt)) : "Sin fecha") + "</span></div>";
+    var label = document.createElement("label");
+    label.className = "admin-kanban__move";
+    label.innerHTML = "<span>Mover a</span>";
     var sel = document.createElement("select");
-    sel.setAttribute("aria-label", "Cambiar etapa");
+    sel.setAttribute("aria-label", "Mover a otra etapa");
     sel.innerHTML = STAGES.map(function (s) { return '<option value="' + s + '">' + STAGE_LABELS[s] + "</option>"; }).join("");
     sel.value = o.stage;
     sel.addEventListener("click", function (e) { e.stopPropagation(); });
+    sel.addEventListener("keydown", function (e) { e.stopPropagation(); });
     sel.addEventListener("change", function () { changeStage(o, sel.value); });
-    card.appendChild(sel);
+    label.appendChild(sel);
+    label.addEventListener("click", function (e) { e.stopPropagation(); });
+    card.appendChild(label);
     card.addEventListener("dragstart", function (e) {
       e.dataTransfer.setData("text/plain", o.id);
+      e.dataTransfer.effectAllowed = "move";
       card.classList.add("is-dragging");
+      pipelineBoard.classList.add("is-dragging");
     });
-    card.addEventListener("dragend", function () { card.classList.remove("is-dragging"); });
+    card.addEventListener("dragend", function () { card.classList.remove("is-dragging"); pipelineBoard.classList.remove("is-dragging"); });
     card.addEventListener("click", function () { openOpp(o.id); });
+    card.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target === card) openOpp(o.id); });
     return card;
   }
 
@@ -926,8 +1088,16 @@
       if (reason === null) { renderPipeline(); return; }
       fields.lostReason = reason;
     }
+    var prev = o.stage;
+    o.stage = stage; // optimistic: the card moves at once
+    renderPipeline();
     api("/api/admin/crm?r=opp", { method: "PATCH", body: JSON.stringify(Object.assign({ id: o.id, version: o.version }, fields)) }).then(function (res) {
-      if (!res.ok) window.alert(oppErrorText(res.data && res.data.error));
+      if (!res.ok) {
+        o.stage = prev;
+        toast(oppErrorText(res.data && res.data.error), "error");
+      } else {
+        toast("Movida a " + STAGE_LABELS[stage] + ".", "success");
+      }
       loadPipeline();
       loadOverview();
     });
@@ -936,6 +1106,7 @@
   pipelineSearch.addEventListener("input", renderPipeline);
   pipelineOwner.addEventListener("change", renderPipeline);
   pipelineStageMobile.addEventListener("change", renderPipeline);
+  pipelineFocus.addEventListener("change", renderPipeline);
 
   /* Opportunity modal */
   var oppModal = document.getElementById("opp-modal-backdrop");
@@ -987,6 +1158,7 @@
       document.getElementById("op-close").value = o.expectedCloseDate || "";
       document.getElementById("op-last").value = o.lastContactAt || "";
       document.getElementById("op-next").value = o.nextFollowUpAt || "";
+      document.getElementById("op-action").value = o.nextAction || "";
       document.getElementById("op-lost").value = o.lostReason || "";
       document.getElementById("op-lost-wrap").hidden = o.stage !== "perdido";
       renderWonSection(o);
@@ -1010,6 +1182,7 @@
       expectedCloseDate: document.getElementById("op-close").value,
       lastContactAt: document.getElementById("op-last").value,
       nextFollowUpAt: document.getElementById("op-next").value,
+      nextAction: document.getElementById("op-action").value,
       lostReason: document.getElementById("op-lost").value,
     };
     if (currentUser.role !== "sales") fields.owner = document.getElementById("op-owner").value || null;
@@ -1445,6 +1618,24 @@
     if (!(list || []).length) wrap.innerHTML = '<p class="admin-empty">Sin reuniones en Calendly con este email.</p>';
   }
 
+  // Internal meetings created in the panel, listed after the Calendly ones.
+  function renderContactAppointments(list) {
+    var wrap = document.getElementById("contact-meetings");
+    if (!(list || []).length) return;
+    if (wrap.querySelector(".admin-empty")) wrap.innerHTML = "";
+    var MAP = { programada: "active", realizada: "completed", cancelada: "canceled" };
+    list.forEach(function (a) {
+      var ev = {
+        uuid: a.id, source: "manual", eventName: a.title, status: MAP[a.status] || "active", startTime: a.startTime, endTime: a.endTime,
+        meetUrl: a.meetUrl, contactId: a.contactId, contactName: currentContact.name, company: currentContact.company,
+        inviteeName: currentContact.name, owner: a.owner, notes: a.notes, version: a.version, history: a.history,
+      };
+      var row = meetingRow(ev);
+      row.addEventListener("click", function () { hide(contactModal); }, true);
+      wrap.appendChild(row);
+    });
+  }
+
   /* -------------------------------- Users (Owner) -------------------------- */
   var usersList = document.getElementById("users-list");
   var createUserForm = document.getElementById("create-user-form");
@@ -1574,6 +1765,17 @@
   var calGridEvents = [];
   var calUpcomingEvents = [];
   var calShowingDayKey = null;
+  var calSelectedDay = null;
+  var calOwnerFilter = "";
+  var MEETING_STATUS = { calendly: "Confirmada (Calendly)", manual: "Interna programada", completed: "Realizada", canceled: "Cancelada" };
+  function meetingKind(ev) {
+    if (ev.status === "canceled") return "canceled";
+    if (ev.status === "completed") return "completed";
+    return ev.source === "manual" ? "manual" : "calendly";
+  }
+  function ownerFiltered(events) {
+    return calOwnerFilter ? events.filter(function (ev) { return ev.owner === calOwnerFilter; }) : events;
+  }
 
   function dateKey(d) {
     return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
@@ -1627,6 +1829,22 @@
       });
     });
 
+    var ownerSel = document.getElementById("cal-owner");
+    ensureOwners().then(function (owners) {
+      owners.forEach(function (u) {
+        var o = document.createElement("option");
+        o.value = u;
+        o.textContent = u;
+        ownerSel.appendChild(o);
+      });
+    });
+    ownerSel.addEventListener("change", function () {
+      calOwnerFilter = ownerSel.value;
+      if (calMode === "month") renderMonthGrid(calendarWindow()); else renderWeekView(calendarWindow());
+      if (calShowingDayKey && calSelectedDay) showDayMeetingsFor(calSelectedDay);
+      else renderUpcomingList(ownerFiltered(calUpcomingEvents), "Próximas reuniones");
+    });
+
     var weekdaysEl = document.getElementById("cal-weekdays");
     WEEKDAY_LABELS.forEach(function (label) {
       var el = document.createElement("div");
@@ -1668,8 +1886,14 @@
     api("/api/admin/calendar?start=" + encodeURIComponent(win.start.toISOString()) + "&end=" + encodeURIComponent(win.end.toISOString()))
       .then(function (res) {
         calGridEvents = res.ok ? (res.data.events || []) : [];
+        var note = document.getElementById("cal-note");
+        if (!res.ok) { note.textContent = "No se pudo cargar el calendario."; note.hidden = false; }
+        else if (res.data.configured === false) { note.textContent = "Calendly no está conectado en este entorno: solo se muestran las reuniones internas."; note.hidden = false; }
+        else if (res.data.calendlyError) { note.textContent = "Calendly no respondió: solo se muestran las reuniones internas."; note.hidden = false; }
+        else note.hidden = true;
         if (calMode === "month") renderMonthGrid(win);
         else renderWeekView(win);
+        if (calShowingDayKey && calSelectedDay) showDayMeetingsFor(calSelectedDay);
       });
   }
 
@@ -1680,10 +1904,10 @@
       .then(function (res) {
         if (!res.ok) return;
         calUpcomingEvents = (res.data.events || [])
-          .filter(function (ev) { return ev.status === "active"; })
+          .filter(function (ev) { return ev.status === "active" && Date.parse(ev.endTime || ev.startTime) >= Date.now(); })
           .sort(function (a, b) { return new Date(a.startTime) - new Date(b.startTime); })
           .slice(0, 25);
-        if (!calShowingDayKey) renderUpcomingList(calUpcomingEvents, "Próximas reuniones");
+        if (!calShowingDayKey) renderUpcomingList(ownerFiltered(calUpcomingEvents), "Próximas reuniones");
       });
   }
 
@@ -1699,13 +1923,13 @@
   function renderMonthGrid(win) {
     var grid = document.getElementById("cal-month-grid");
     grid.innerHTML = "";
-    var byDay = eventsByDay(calGridEvents);
+    var byDay = eventsByDay(ownerFiltered(calGridEvents));
     var today = dateKey(new Date());
     var cursor = new Date(win.start);
     while (cursor < win.end) {
       (function (day) {
         var k = dateKey(day);
-        var dayEvents = byDay[k] || [];
+        var dayEvents = (byDay[k] || []).slice().sort(function (a, b) { return Date.parse(a.startTime) - Date.parse(b.startTime); });
         var cell = document.createElement("div");
         cell.className = "admin-calendar-day";
         if (day.getMonth() !== calAnchor.getMonth()) cell.classList.add("is-outside");
@@ -1716,16 +1940,40 @@
         num.textContent = String(day.getDate());
         cell.appendChild(num);
         if (dayEvents.length) {
+          // Names when the cell is wide enough (CSS), dots otherwise.
+          var chips = document.createElement("div");
+          chips.className = "mg-cal-chips";
+          dayEvents.slice(0, 3).forEach(function (ev) {
+            var chip = document.createElement("span");
+            chip.className = "mg-cal-chip is-" + meetingKind(ev);
+            var nm = ev.company || ev.inviteeName || ev.eventName || "Reunión";
+            var tm = document.createElement("small");
+            tm.textContent = fmtTime(ev.startTime);
+            chip.appendChild(document.createTextNode(nm));
+            chip.appendChild(tm);
+            chip.title = fmtTime(ev.startTime) + " · " + nm;
+            chips.appendChild(chip);
+          });
+          if (dayEvents.length > 3) {
+            var more = document.createElement("span");
+            more.className = "mg-cal-more";
+            more.textContent = "+" + (dayEvents.length - 3) + " más";
+            chips.appendChild(more);
+          }
+          cell.appendChild(chips);
           var dots = document.createElement("div");
           dots.className = "admin-calendar-day__dots";
           dayEvents.slice(0, 5).forEach(function (ev) {
             var dot = document.createElement("span");
-            dot.className = "admin-calendar-dot" + (ev.status === "canceled" ? " is-canceled" : "");
+            dot.className = "admin-calendar-dot is-" + meetingKind(ev) + (ev.status === "canceled" ? " is-canceled" : "");
             dots.appendChild(dot);
           });
           cell.appendChild(dots);
+          cell.setAttribute("aria-label", day.getDate() + ": " + dayEvents.length + " reunión" + (dayEvents.length === 1 ? "" : "es"));
         }
+        cell.tabIndex = 0;
         cell.addEventListener("click", function () { showDayMeetings(k, dayEvents, day); });
+        cell.addEventListener("keydown", function (e) { if (e.key === "Enter") showDayMeetings(k, dayEvents, day); });
         grid.appendChild(cell);
       })(new Date(cursor));
       cursor = addDays(cursor, 1);
@@ -1735,7 +1983,7 @@
   function renderWeekView(win) {
     var wrap = document.getElementById("cal-week-view");
     wrap.innerHTML = "";
-    var byDay = eventsByDay(calGridEvents);
+    var byDay = eventsByDay(ownerFiltered(calGridEvents));
     var today = dateKey(new Date());
     var cursor = new Date(win.start);
     while (cursor < win.end) {
@@ -1762,8 +2010,15 @@
     }
   }
 
+  function showDayMeetingsFor(day) {
+    var k = dateKey(day);
+    var list = ownerFiltered(calGridEvents).filter(function (ev) { return dateKey(new Date(ev.startTime)) === k; });
+    showDayMeetings(k, list, day);
+  }
+
   function showDayMeetings(k, dayEvents, day) {
     calShowingDayKey = k;
+    calSelectedDay = day;
     renderMonthGrid(calendarWindow());
     var sorted = dayEvents.slice().sort(function (a, b) { return new Date(a.startTime) - new Date(b.startTime); });
     renderUpcomingList(sorted, "Reuniones — " + fmtDayLabel(day), true);
@@ -1783,22 +2038,28 @@
       resetBtn.textContent = "Ver próximas reuniones";
       resetBtn.addEventListener("click", function () {
         calShowingDayKey = null;
+        calSelectedDay = null;
         renderMonthGrid(calendarWindow());
-        renderUpcomingList(calUpcomingEvents, "Próximas reuniones");
+        renderUpcomingList(ownerFiltered(calUpcomingEvents), "Próximas reuniones");
       });
       list.appendChild(resetBtn);
     }
     events.forEach(function (ev) { list.appendChild(meetingRow(ev)); });
+    emptyEl.textContent = showReset ? "No hay reuniones este día." : "No hay reuniones próximas.";
     emptyEl.hidden = events.length > 0;
   }
 
   function meetingRow(ev) {
     var row = document.createElement("div");
     row.className = "admin-meeting-row";
-    var time = document.createElement("div");
-    time.className = "admin-meeting-row__time";
-    time.textContent = fmtTime(ev.startTime);
-    row.appendChild(time);
+    row.tabIndex = 0;
+    var kind = meetingKind(ev);
+    var when = document.createElement("div");
+    when.className = "admin-meeting-row__time";
+    var d = new Date(ev.startTime);
+    when.innerHTML = '<span class="mg-when__day">' + escapeHtml(d.toLocaleDateString("es-DO", { weekday: "short", day: "numeric", month: "short" })) + "</span>" +
+      '<span class="mg-when__time">' + escapeHtml(fmtTime(ev.startTime) + (ev.endTime ? " – " + fmtTime(ev.endTime) : "")) + "</span>";
+    row.appendChild(when);
 
     var main = document.createElement("div");
     main.className = "admin-meeting-row__main";
@@ -1808,24 +2069,28 @@
     main.appendChild(name);
     var sub = document.createElement("div");
     sub.className = "admin-meeting-row__sub";
-    sub.textContent = ev.inviteeName || "";
+    sub.textContent = [ev.inviteeName && ev.inviteeName !== name.textContent ? ev.inviteeName : "", ev.eventName && ev.eventName !== name.textContent ? ev.eventName : "", ev.owner ? "· " + ev.owner : ""].filter(Boolean).join(" ");
     main.appendChild(sub);
-    if (ev.meetUrl) {
-      var meet = document.createElement("div");
+    if (ev.meetUrl && ev.status === "active") {
+      var meet = document.createElement("a");
       meet.className = "admin-meeting-row__meet";
-      meet.textContent = "Google Meet ↗";
+      meet.href = ev.meetUrl;
+      meet.target = "_blank";
+      meet.rel = "noopener";
+      meet.textContent = "Unirse a Google Meet ↗";
+      meet.addEventListener("click", function (e) { e.stopPropagation(); });
       main.appendChild(meet);
     }
     row.appendChild(main);
 
     var pill = document.createElement("span");
-    pill.className = "admin-pill admin-pill--" + (ev.status === "canceled" ? "canceled" : "active");
-    pill.textContent = ev.status === "canceled" ? "Cancelada" : "Confirmada";
+    pill.className = "admin-pill mg-pill--" + kind;
+    pill.textContent = { calendly: "Calendly", manual: "Interna", completed: "Realizada", canceled: "Cancelada" }[kind];
     row.appendChild(pill);
 
-    row.addEventListener("click", function () {
-      openMeetingDetail(ev);
-    });
+    function open() { if (ev.source === "manual") openApptModal(ev); else openMeetingDetail(ev); }
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target === row) open(); });
     return row;
   }
 
@@ -1859,12 +2124,18 @@
     } else {
       hint.textContent = "No vinculada a un contacto: no hay solicitud del sitio ni un contacto con el mismo email.";
     }
+    if (ev.meetUrl && ev.status === "active") actions.insertBefore(meetButton(ev.meetUrl), actions.firstChild);
+    var cnote = document.createElement("p");
+    cnote.className = "admin-hint";
+    cnote.style.cssText = "flex-basis:100%;margin:0.4rem 0 0;";
+    cnote.textContent = "Cita de Calendly: para reprogramarla o cancelarla usa Calendly, que avisa al invitado. Aquí guardas notas y el seguimiento.";
     if (ev.leadId) {
       var lb = document.createElement("button");
       lb.type = "button"; lb.className = "admin-btn admin-btn--ghost admin-btn--xs"; lb.textContent = "Abrir prospecto";
       lb.addEventListener("click", function () { hide(meetingModal); openLead(ev.leadId); });
       actions.appendChild(lb);
     }
+    actions.appendChild(cnote);
     document.getElementById("meeting-followup").value = ev.followUpStatus || "pendiente";
     document.getElementById("meeting-notes").value = ev.notes || "";
     hide(document.getElementById("meeting-form-error"));
@@ -2627,6 +2898,346 @@
       document.getElementById("du-title").value = "";
       document.getElementById("du-summary").value = "";
     });
+  });
+
+  /* ------------------------------ Toasts -------------------------------- */
+  // Short confirmation or error, announced to screen readers; replaces
+  // window.alert for routine results.
+  function toast(message, kind) {
+    var wrap = document.getElementById("mg-toasts");
+    var el = document.createElement("div");
+    el.className = "mg-toast mg-toast--" + (kind || "info");
+    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    el.textContent = message;
+    wrap.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add("is-in"); });
+    setTimeout(function () {
+      el.classList.remove("is-in");
+      setTimeout(function () { el.remove(); }, 250);
+    }, kind === "error" ? 6000 : 3200);
+  }
+
+  /* ------------------------- Collapsible sidebar ------------------------ */
+  var collapseBtn = document.getElementById("mg-collapse");
+  function setCollapsed(on) {
+    document.body.classList.toggle("mg-sidebar-collapsed", on);
+    collapseBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    collapseBtn.setAttribute("aria-label", on ? "Expandir menú" : "Contraer menú");
+    collapseBtn.title = on ? "Expandir menú" : "Contraer menú";
+    try { localStorage.setItem("mg-sidebar-collapsed", on ? "1" : "0"); } catch (e) { /* private mode */ }
+  }
+  collapseBtn.addEventListener("click", function () { setCollapsed(!document.body.classList.contains("mg-sidebar-collapsed")); });
+  try { if (localStorage.getItem("mg-sidebar-collapsed") === "1") setCollapsed(true); } catch (e) { /* ignore */ }
+  // Labels become tooltips when collapsed.
+  Array.prototype.slice.call(document.querySelectorAll(".mg-sidebar .mg-nav__item")).forEach(function (b) {
+    b.title = b.textContent.trim();
+  });
+
+  /* -------------------------- Contact picker ---------------------------- */
+  // Shared by "Nueva oportunidad" and "Nueva reunión": a searchable list of
+  // the contacts this user can see (same endpoint as Contactos).
+  var pickerContacts = null;
+  function loadPickerContacts() {
+    if (pickerContacts) return Promise.resolve(pickerContacts);
+    return api("/api/admin/crm?r=contacts").then(function (res) {
+      pickerContacts = res.ok ? res.data.contacts || [] : [];
+      return pickerContacts;
+    });
+  }
+  function contactLabel(c) {
+    return [c.name, c.company, c.email].filter(Boolean).join(" · ");
+  }
+  function fillPicker(datalistId) {
+    return loadPickerContacts().then(function (list) {
+      var dl = document.getElementById(datalistId);
+      dl.innerHTML = "";
+      list.forEach(function (c) {
+        var o = document.createElement("option");
+        o.value = contactLabel(c);
+        dl.appendChild(o);
+      });
+      return list;
+    });
+  }
+  function pickedContact(inputId) {
+    var v = document.getElementById(inputId).value.trim();
+    return (pickerContacts || []).find(function (c) { return contactLabel(c) === v; }) || null;
+  }
+  function ownerOptions(sel, selected, allowNone) {
+    return ensureOwners().then(function (owners) {
+      var names = owners.slice();
+      if (selected && names.indexOf(selected) === -1) names.push(selected);
+      sel.innerHTML = (allowNone ? '<option value="">Sin asignar</option>' : "") + names.map(function (n) {
+        return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + "</option>";
+      }).join("");
+      sel.value = selected || (allowNone ? "" : currentUser.username);
+    });
+  }
+
+  /* --------------------------- New opportunity -------------------------- */
+  var newOppModal = document.getElementById("newopp-modal-backdrop");
+  var newOppForm = document.getElementById("newopp-form");
+  var newOppMode = "existing";
+  document.getElementById("newopp-stage").innerHTML = STAGES.filter(pipelineIsOpenStage).map(function (st) {
+    return '<option value="' + st + '">' + STAGE_LABELS[st] + "</option>";
+  }).join("");
+  function pipelineIsOpenStage(st) { return st !== "ganado" && st !== "perdido"; }
+  function setNewOppMode(mode) {
+    newOppMode = mode;
+    document.querySelectorAll("[data-newopp-mode]").forEach(function (b) { b.classList.toggle("is-active", b.getAttribute("data-newopp-mode") === mode); });
+    document.getElementById("newopp-existing").hidden = mode !== "existing";
+    document.querySelectorAll("[data-newcontact]").forEach(function (el) { el.hidden = mode !== "new"; });
+  }
+  document.querySelectorAll("[data-newopp-mode]").forEach(function (b) {
+    b.addEventListener("click", function () { setNewOppMode(b.getAttribute("data-newopp-mode")); });
+  });
+  document.getElementById("newopp-contact").addEventListener("input", function () {
+    var c = pickedContact("newopp-contact");
+    var hint = document.getElementById("newopp-contact-hint");
+    if (!c) { hint.textContent = ""; return; }
+    var open = allOpps.find(function (o) { return o.contactId === c.id && pipelineIsOpen(o); });
+    hint.textContent = open ? "Este contacto ya tiene una oportunidad abierta («" + open.title + "», " + STAGE_LABELS[open.stage] + "). Ciérrala antes de abrir otra." : "";
+  });
+  document.getElementById("opp-new-btn").addEventListener("click", function () {
+    newOppForm.reset();
+    setNewOppMode("existing");
+    hide(document.getElementById("newopp-error"));
+    document.getElementById("newopp-contact-hint").textContent = "";
+    pickerContacts = null;
+    fillPicker("newopp-contacts");
+    var sel = document.getElementById("newopp-owner");
+    ownerOptions(sel, currentUser.username, true).then(function () { sel.disabled = currentUser.role === "sales"; });
+    show(newOppModal);
+    setTimeout(function () { document.getElementById("newopp-contact").focus(); }, 50);
+  });
+  function closeNewOpp() { hide(newOppModal); }
+  document.getElementById("newopp-close").addEventListener("click", closeNewOpp);
+  newOppModal.addEventListener("click", function (e) { if (e.target === newOppModal) closeNewOpp(); });
+
+  newOppForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = document.getElementById("newopp-error");
+    hide(err);
+    var btn = newOppForm.querySelector("button[type=submit]");
+    function fail(msg) { btn.disabled = false; err.textContent = msg; show(err); }
+    btn.disabled = true;
+    var contactStep;
+    if (newOppMode === "existing") {
+      var c = pickedContact("newopp-contact");
+      if (!c) return fail("Elige un contacto de la lista, o cambia a «Contacto nuevo».");
+      contactStep = Promise.resolve(c.id);
+    } else {
+      contactStep = api("/api/admin/crm?r=contact", { method: "POST", body: JSON.stringify({
+        name: document.getElementById("nc2-name").value,
+        company: document.getElementById("nc2-company").value,
+        email: document.getElementById("nc2-email").value,
+        phone: document.getElementById("nc2-phone").value,
+      }) }).then(function (res) {
+        if (res.ok) { pickerContacts = null; return res.data.contact.id; }
+        var code = res.data && res.data.error;
+        if (code === "email_exists") {
+          if (res.data.contactId) {
+            setNewOppMode("existing");
+            throw new Error("Ya existe un contacto con ese email. Búscalo en «Contacto existente».");
+          }
+          throw new Error("Ya existe un contacto con ese email.");
+        }
+        throw new Error({ name_required: "Escribe al menos el nombre o el negocio.", invalid_email: "Revisa el email." }[code] || "No se pudo crear el contacto.");
+      });
+    }
+    contactStep.then(function (contactId) {
+      var body = {
+        contactId: contactId,
+        title: document.getElementById("newopp-title").value,
+        stage: document.getElementById("newopp-stage").value,
+        value: document.getElementById("newopp-value").value.trim() || null,
+        currency: document.getElementById("newopp-currency").value,
+        nextAction: document.getElementById("newopp-action").value,
+        nextFollowUpAt: document.getElementById("newopp-next").value || null,
+      };
+      if (currentUser.role !== "sales") body.owner = document.getElementById("newopp-owner").value || null;
+      return api("/api/admin/crm?r=opp", { method: "POST", body: JSON.stringify(body) });
+    }).then(function (res) {
+      if (!res.ok) return fail(oppErrorText(res.data && res.data.error));
+      btn.disabled = false;
+      closeNewOpp();
+      toast("Oportunidad creada.", "success");
+      allOpps.push(Object.assign({}, res.data.opp, { contact: null }));
+      loadPipeline();
+      loadOverview();
+    }, function (ex) { fail(ex.message); });
+  });
+
+  /* ------------------------------ Meetings ------------------------------ */
+  var apptModal = document.getElementById("appt-modal-backdrop");
+  var apptForm = document.getElementById("appt-form");
+  var currentAppt = null; // calendar event of a manual meeting being edited
+  ACTIVITY_LABELS.meeting_created = "Reunión interna creada";
+  ACTIVITY_LABELS.meeting_rescheduled = "Reunión reprogramada";
+  ACTIVITY_LABELS.meeting_canceled = "Reunión cancelada";
+  ACTIVITY_LABELS.meeting_completed = "Reunión realizada";
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function localDateValue(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function localTimeValue(d) { return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+
+  function openApptModal(ev, preset) {
+    currentAppt = ev || null;
+    apptForm.reset();
+    hide(document.getElementById("appt-error"));
+    var editing = Boolean(ev);
+    document.getElementById("appt-modal-title").textContent = editing ? (ev.eventName || "Reunión") : "Nueva reunión";
+    document.getElementById("appt-modal-sub").textContent = editing
+      ? (ev.contactName || "") + (ev.company ? " · " + ev.company : "") + " · " + MEETING_STATUS[meetingKind(ev)]
+      : "";
+    document.getElementById("appt-contact-wrap").hidden = editing;
+    document.getElementById("appt-complete").hidden = !editing || ev.status !== "active";
+    document.getElementById("appt-cancel").hidden = !editing || ev.status === "canceled";
+    document.getElementById("appt-save").textContent = editing ? "Guardar cambios" : "Guardar reunión";
+    var disabled = editing && ev.status === "canceled";
+    Array.prototype.forEach.call(apptForm.elements, function (el) { if (el.id !== "appt-close") el.disabled = disabled; });
+    var start = editing ? new Date(ev.startTime) : (preset && preset.date) || roundedNow();
+    document.getElementById("appt-date").value = localDateValue(start);
+    document.getElementById("appt-time").value = localTimeValue(start);
+    if (editing) {
+      var mins = Math.round((Date.parse(ev.endTime) - Date.parse(ev.startTime)) / 60000);
+      var dur = document.getElementById("appt-duration");
+      if (!Array.prototype.some.call(dur.options, function (o) { return Number(o.value) === mins; })) {
+        var o = document.createElement("option"); o.value = String(mins); o.textContent = mins + " min"; dur.appendChild(o);
+      }
+      dur.value = String(mins);
+      document.getElementById("appt-title").value = ev.eventName || "";
+      document.getElementById("appt-meet").value = ev.meetUrl || "";
+      document.getElementById("appt-notes").value = ev.notes || "";
+    } else {
+      pickerContacts = null;
+      fillPicker("appt-contacts");
+      if (preset && preset.contactLabel) document.getElementById("appt-contact").value = preset.contactLabel;
+    }
+    ownerOptions(document.getElementById("appt-owner"), editing ? ev.owner : currentUser.username, false);
+    var quick = document.getElementById("appt-quick");
+    quick.innerHTML = "";
+    quick.hidden = !(editing && (ev.meetUrl || ev.contactId));
+    if (editing && ev.meetUrl) quick.appendChild(meetButton(ev.meetUrl));
+    if (editing && ev.contactId) {
+      var cb = document.createElement("button");
+      cb.type = "button"; cb.className = "admin-btn admin-btn--ghost"; cb.textContent = "Abrir contacto";
+      cb.addEventListener("click", function () { hide(apptModal); openContact(ev.contactId); });
+      quick.appendChild(cb);
+    }
+    var hist = document.getElementById("appt-history");
+    hist.innerHTML = "";
+    hist.hidden = !(editing && ev.history && ev.history.length);
+    if (editing) (ev.history || []).slice().reverse().forEach(function (h) {
+      var li = document.createElement("li");
+      var label = { created: "Creada", rescheduled: "Reprogramada", canceled: "Cancelada", completed: "Realizada", reopened: "Reabierta" }[h.action] || h.action;
+      li.innerHTML = escapeHtml(label + (h.start && h.action !== "canceled" ? ": " + fmtDateTimeShort(h.start) : "") + (h.reason ? " · " + h.reason : "")) +
+        "<small>" + escapeHtml(fmtDateTime(h.at) + " · " + (h.by || "")) + "</small>";
+      hist.appendChild(li);
+    });
+    show(apptModal);
+  }
+  function roundedNow() {
+    var d = new Date();
+    d.setMinutes(Math.ceil((d.getMinutes() + 1) / 15) * 15, 0, 0);
+    return d;
+  }
+  function meetButton(url) {
+    var a = document.createElement("a");
+    a.className = "admin-btn mg-meet-btn";
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "Unirse a Google Meet ↗";
+    return a;
+  }
+  function fmtDateTimeShort(iso) {
+    var d = new Date(iso);
+    return d.toLocaleDateString("es-DO", { weekday: "short", day: "numeric", month: "short" }) + ", " + fmtTime(iso);
+  }
+  function closeAppt() { hide(apptModal); }
+  document.getElementById("appt-close").addEventListener("click", closeAppt);
+  apptModal.addEventListener("click", function (e) { if (e.target === apptModal) closeAppt(); });
+  document.getElementById("cal-new").addEventListener("click", function () {
+    var preset = calShowingDayKey && calSelectedDay ? { date: (function () { var d = roundedNow(); var t = new Date(calSelectedDay); t.setHours(d.getHours() < 9 ? 10 : d.getHours(), d.getMinutes(), 0, 0); return t; })() } : null;
+    openApptModal(null, preset);
+  });
+
+  function apptError(code) {
+    return {
+      contact_not_found: "Elige un contacto de la lista.",
+      invalid_start: "Revisa la fecha y la hora.",
+      invalid_duration: "Duración no válida.",
+      invalid_meet_url: "El enlace debe empezar por https://",
+      invalid_owner: "Ese responsable no tiene una cuenta activa.",
+      duplicate_meeting: "Este contacto ya tiene una reunión a esa hora.",
+      version_conflict: "Otra persona cambió esta reunión. Vuelve a abrirla.",
+      meeting_canceled: "La reunión está cancelada.",
+    }[code] || "No se pudo guardar la reunión.";
+  }
+  function afterAppt(res, okMsg) {
+    var err = document.getElementById("appt-error");
+    if (!res.ok) { err.textContent = apptError(res.data && res.data.error); show(err); return; }
+    closeAppt();
+    toast(okMsg, "success");
+    refreshCalendar();
+  }
+  function refreshCalendar() {
+    if (!calInitialized) return;
+    loadCalendarGrid();
+    loadUpcoming();
+    if (currentPage === "overview") loadOverview();
+  }
+
+  apptForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    hide(document.getElementById("appt-error"));
+    var date = document.getElementById("appt-date").value;
+    var time = document.getElementById("appt-time").value;
+    var start = new Date(date + "T" + time);
+    if (!date || !time || isNaN(start.getTime())) { afterAppt({ ok: false, data: { error: "invalid_start" } }); return; }
+    var btn = document.getElementById("appt-save");
+    btn.disabled = true;
+    var common = {
+      title: document.getElementById("appt-title").value,
+      durationMinutes: Number(document.getElementById("appt-duration").value),
+      owner: document.getElementById("appt-owner").value,
+      meetUrl: document.getElementById("appt-meet").value.trim(),
+      notes: document.getElementById("appt-notes").value,
+    };
+    if (!currentAppt) {
+      var c = pickedContact("appt-contact");
+      if (!c) { btn.disabled = false; afterAppt({ ok: false, data: { error: "contact_not_found" } }); return; }
+      api("/api/admin/crm?r=appointment", { method: "POST", body: JSON.stringify(Object.assign({ contactId: c.id, start: start.toISOString() }, common)) })
+        .then(function (res) { btn.disabled = false; afterAppt(res, "Reunión creada."); });
+      return;
+    }
+    // Edit: details first, then a reschedule if the time changed.
+    var ev = currentAppt;
+    api("/api/admin/crm?r=appointment", { method: "PATCH", body: JSON.stringify(Object.assign({ id: ev.uuid, version: ev.version, action: "update" }, common)) })
+      .then(function (res) {
+        if (!res.ok || Date.parse(ev.startTime) === start.getTime()) return { res: res, moved: false };
+        return api("/api/admin/crm?r=appointment", { method: "PATCH", body: JSON.stringify({ id: ev.uuid, version: res.data.appointment.version, action: "reschedule", start: start.toISOString(), durationMinutes: common.durationMinutes }) })
+          .then(function (r2) { return { res: r2, moved: true }; });
+      })
+      .then(function (out) { btn.disabled = false; afterAppt(out.res, out.moved ? "Reunión reprogramada." : "Reunión actualizada."); });
+  });
+  document.getElementById("appt-cancel").addEventListener("click", function () {
+    var reason = window.prompt("¿Cancelar esta reunión? Motivo (opcional). No se envía ningún aviso al contacto.", "");
+    if (reason === null) return;
+    api("/api/admin/crm?r=appointment", { method: "PATCH", body: JSON.stringify({ id: currentAppt.uuid, version: currentAppt.version, action: "cancel", reason: reason }) })
+      .then(function (res) { afterAppt(res, "Reunión cancelada."); });
+  });
+  document.getElementById("appt-complete").addEventListener("click", function () {
+    api("/api/admin/crm?r=appointment", { method: "PATCH", body: JSON.stringify({ id: currentAppt.uuid, version: currentAppt.version, action: "complete" }) })
+      .then(function (res) { afterAppt(res, "Reunión marcada como realizada."); });
+  });
+
+  // Escape closes the top-most open dialog.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var open = Array.prototype.slice.call(document.querySelectorAll(".admin-modal-backdrop")).filter(function (m) { return !m.hidden; });
+    if (open.length) hide(open[open.length - 1]);
   });
 
   /* ------------------------------ Settings ------------------------------ */

@@ -111,6 +111,8 @@ async function createOpp(contactId, fields, by) {
   if (!value.ok) return { error: "invalid_value" };
   const close = parseDate(fields.expectedCloseDate === undefined ? null : fields.expectedCloseDate);
   if (!close.ok) return { error: "invalid_date" };
+  const follow = parseDate(fields.nextFollowUpAt === undefined ? null : fields.nextFollowUpAt);
+  if (!follow.ok) return { error: "invalid_date" };
 
   const id = genId();
   if (CLOSED.indexOf(stage) === -1) {
@@ -129,7 +131,8 @@ async function createOpp(contactId, fields, by) {
     owner: fields.owner || contact.owner || null,
     expectedCloseDate: close.value,
     lastContactAt: null,
-    nextFollowUpAt: null,
+    nextFollowUpAt: follow.value,
+    nextAction: cleanText(fields.nextAction, 160) || "",
     lostReason: "",
     source: fields.source || "manual",
     projectClientId: null,
@@ -161,7 +164,7 @@ async function ensureOpenOppForApplication(contactId, lead, by) {
 /* -------------------------------- Update ----------------------------- */
 
 // fields: stage, title, value, currency, owner, expectedCloseDate,
-//         lastContactAt, nextFollowUpAt, lostReason
+//         lastContactAt, nextFollowUpAt, nextAction, lostReason
 async function updateOpp(id, fields, expectedVersion, by, validOwners) {
   const opp = await getOpp(id);
   if (!opp) return { error: "not_found" };
@@ -193,6 +196,7 @@ async function updateOpp(id, fields, expectedVersion, by, validOwners) {
     set(k, d.value);
   }
   if (fields.lostReason !== undefined) set("lostReason", cleanText(fields.lostReason, 300) || "");
+  if (fields.nextAction !== undefined) set("nextAction", cleanText(fields.nextAction, 160) || "");
   if (fields.owner !== undefined) {
     const o = fields.owner === null || fields.owner === "" ? null : String(fields.owner).toLowerCase();
     if (o !== null && validOwners.indexOf(o) === -1) return { error: "invalid_owner" };
@@ -288,7 +292,59 @@ function summarize(opps) {
   };
 }
 
+/* -------------------- Meetings keep deals moving --------------------- */
+
+// A booked meeting (Calendly or manual) means the call is scheduled: a
+// deal still in "Nuevo lead" or "Contacto iniciado" moves to "Llamada
+// agendada". Later stages are never moved back. Returns the opp id.
+const EARLY = ["nuevo_lead", "contacto_iniciado"];
+async function advanceForMeeting(contactId, by) {
+  const id = await cmd(["get", "crm:openopp:" + contactId]);
+  if (!id) return null;
+  const opp = await getOpp(id);
+  if (opp && EARLY.indexOf(opp.stage) !== -1) {
+    await updateOpp(opp.id, { stage: "llamada_agendada" }, opp.version, by, []);
+  }
+  return id;
+}
+
+/* ------------------------ Executive overview ------------------------- */
+
+// Definitions (shown in the panel too):
+//   open pipeline value   sum of value of OPEN deals, per currency
+//   closed sales value    sum of value of deals moved to "ganado" whose
+//                         closedAt falls inside the period, per currency
+//   active opportunities  OPEN deals (every stage except ganado/perdido)
+// Deals without a value are counted, never estimated.
+function addTo(totals, o) {
+  totals[o.currency] = Math.round(((totals[o.currency] || 0) + o.value) * 100) / 100;
+}
+function executiveSummary(opps, sinceMs) {
+  const out = {
+    openValue: {}, openCount: 0, openWithoutValue: 0,
+    wonValue: {}, wonCount: 0, wonWithoutValue: 0,
+    proposalsAwaiting: 0,
+  };
+  opps.forEach((o) => {
+    if (isOpen(o)) {
+      out.openCount++;
+      if (typeof o.value === "number") addTo(out.openValue, o);
+      else out.openWithoutValue++;
+      if (o.stage === "propuesta_enviada") out.proposalsAwaiting++;
+    } else if (o.stage === "ganado") {
+      const closed = Date.parse(o.closedAt || o.stageChangedAt || "");
+      if (sinceMs && !(closed >= sinceMs)) return;
+      out.wonCount++;
+      if (typeof o.value === "number") addTo(out.wonValue, o);
+      else out.wonWithoutValue++;
+    }
+  });
+  return out;
+}
+
 module.exports = {
+  advanceForMeeting,
+  executiveSummary,
   STAGES,
   CLOSED,
   CURRENCIES,
