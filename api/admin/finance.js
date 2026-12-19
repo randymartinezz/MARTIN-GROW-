@@ -43,6 +43,20 @@
    PATCH r=rates {commissionPct, processingPct}                   planificar
    GET   r=profitability              per project              ver|proyecciones
 
+   Clients (commercial terms and financial profile)
+   GET   r=client&oppId=              terms, contract, payments, balance,
+                                      % paid, condition     ver|ingresos
+   GET   r=clients                    the same per client project
+                                                            ver|ingresos
+   PATCH r=terms {oppId, version, price, discountType, discount |
+                  discountPct, downPayment, condition, conditionDate?,
+                  conditionNote?, clientNumber?, service?}      ingresos
+   GET   r=undated                    payments with the date to confirm
+   GET   r=register[&client=]         ingresos+planificar: dry run
+   POST  r=register {client, confirm:"REGISTRAR"}   ingresos+planificar:
+                                      idempotent
+                                      registration of an existing client
+
    Access, enforced here on every call:
      owner      everything
      others     only what the owner granted (user.finance):
@@ -55,6 +69,8 @@ const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const fin = require("../_lib/finance");
 const rev = require("../_lib/finance-revenue");
+const commercial = require("../_lib/finance-commercial");
+const register = require("../_lib/finance-register");
 
 const STATUS_FOR = {
   not_found: 404,
@@ -118,6 +134,7 @@ module.exports = async (req, res) => {
         commissionPct: settings.commissionPct,
         processingPct: settings.processingPct,
         currentMonth: fin.currentMonth(),
+        commercialDefaults: commercial.DEFAULTS,
       });
       return;
     }
@@ -219,7 +236,8 @@ module.exports = async (req, res) => {
     if (r === "payments" && req.method === "GET") {
       if (!can.ver && !can.ingresos) return deny();
       if (!needMonth()) return;
-      res.status(200).json({ month, payments: await rev.paymentsInMonth(month) });
+      const undated = await rev.undatedPayments();
+      res.status(200).json({ month, payments: await rev.paymentsInMonth(month), undated: undated.filter((p) => !p.archived).length });
       return;
     }
 
@@ -237,16 +255,80 @@ module.exports = async (req, res) => {
 
     if (r === "payment" && (req.method === "POST" || req.method === "PATCH")) {
       if (!can.ingresos) return deny();
-      const keys = ["oppId", "type", "amount", "currency", "fxRate", "fxDate", "date", "method", "reference", "notes"];
+      const keys = ["oppId", "type", "amount", "currency", "fxRate", "fxDate", "date", "dateUnknown", "method", "reference", "notes"];
       const result = req.method === "POST"
         ? await rev.createPayment(pick(body, keys), by)
         : await rev.updatePayment(body.id, pick(body, keys.filter((k) => k !== "oppId" && k !== "reference").concat(["archived"])), body.version, by);
       if (result.error) {
-        res.status(result.error === "duplicate_reference" ? 409 : STATUS_FOR[result.error] || 400).json({ error: result.error });
+        res.status(result.error === "duplicate_reference" ? 409 : STATUS_FOR[result.error] || 400).json({ error: result.error, balanceUsdCents: result.balanceUsdCents });
         return;
       }
       res.status(200).json(result);
       return;
+    }
+
+    if (r === "undated" && req.method === "GET") {
+      if (!can.ver && !can.ingresos) return deny();
+      const list = (await rev.undatedPayments()).filter((p) => !p.archived);
+      res.status(200).json({ payments: list });
+      return;
+    }
+
+    if (r === "client" && req.method === "GET") {
+      if (!can.ver && !can.ingresos) return deny();
+      const result = await commercial.clientProfile(req.query.oppId);
+      if (result.error) return fail(res, result);
+      res.status(200).json(result);
+      return;
+    }
+
+    if (r === "clients" && req.method === "GET") {
+      if (!can.ver && !can.ingresos) return deny();
+      res.status(200).json({ clients: await commercial.clientsSummary() });
+      return;
+    }
+
+    if (r === "terms" && req.method === "PATCH") {
+      if (!can.ingresos) return deny();
+      const result = await commercial.setTerms(body.oppId, body, body.version, by);
+      if (result.error) {
+        res.status(STATUS_FOR[result.error] || 400).json({ error: result.error, collectedUsdCents: result.collectedUsdCents });
+        return;
+      }
+      res.status(200).json({ opp: result.opp, unchanged: !!result.unchanged });
+      return;
+    }
+
+    if (r === "register") {
+      // Owner, or an account trusted with both income and planning
+      // (seretusol by default).
+      if (!(can.ingresos && can.planificar)) return deny();
+      const key = String((req.query && req.query.client) || body.client || "");
+      if (req.method === "GET") {
+        if (!key) {
+          const plans = [];
+          for (const k of Object.keys(register.CLIENTS)) plans.push(await register.plan(k));
+          res.status(200).json({ plans, store: store.describe().database });
+          return;
+        }
+        const p = await register.plan(key);
+        if (p.error) return fail(res, p);
+        res.status(200).json({ plan: p });
+        return;
+      }
+      if (req.method === "POST") {
+        if (body.confirm !== "REGISTRAR") {
+          res.status(400).json({ error: "confirmation_required" });
+          return;
+        }
+        const result = await register.run(key, by);
+        if (result.error) {
+          res.status(result.error === "registration_in_progress" ? 409 : 400).json({ error: result.error, plan: result.plan });
+          return;
+        }
+        res.status(200).json(result);
+        return;
+      }
     }
 
     if (r === "contract" && req.method === "PATCH") {

@@ -2006,3 +2006,52 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 .fin-calc__field input:focus { outline: none; border-color: var(--adm-sand); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.1); }
 .fin-sim { border-style: dashed; }
 .fin-toolbar > .admin-hint { flex: 1 1 22rem; max-width: 46rem; }
+
+/* ---------- Client financial profile, commercial terms, registration ---------- */
+.admin-modal--wide { max-width: 52rem; }
+.cprof-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.2rem; }
+.cfin-head { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.cfin-fig { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.95rem 1.05rem; border-radius: 1rem; border: 1px solid var(--adm-glass-border); background: rgba(255, 255, 255, 0.035); min-width: 0; }
+.cfin-fig > span { font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--adm-text-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.cfin-fig > span .fin-tag { text-transform: none; letter-spacing: 0.04em; }
+.cfin-fig b { font-size: 1.45rem; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.cfin-fig b.is-pos { color: #9fe0c4; }
+.cfin-progress { margin: 1rem 0 0.4rem; }
+.fin-progress--lg { height: 0.6rem; margin: 0; }
+.fin-progress--lg i, .fin-progress--mini i { background: linear-gradient(90deg, rgba(0, 168, 136, 0.85), rgba(143, 220, 201, 0.9)); }
+.fin-progress--mini { height: 0.25rem; margin-top: 0.3rem; max-width: 7rem; margin-left: auto; }
+.cfin-progress__labels { display: flex; justify-content: space-between; margin-top: 0.4rem; font-size: 0.8rem; color: var(--adm-text-muted); }
+.cfin-progress__labels b { color: var(--adm-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.cfin-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.7rem 0 1rem; }
+.cfin-status .admin-hint { margin: 0; }
+.fin-pill--vencido { color: #f3c3bd; border-color: rgba(240, 167, 160, 0.45); }
+.cfin-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; margin: 0 0 1rem; }
+.cfin-facts > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); min-width: 0; }
+.cfin-facts dt { color: var(--adm-text-muted); font-size: 0.84rem; }
+.cfin-facts dd { margin: 0; text-align: right; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.cfin-facts > div.is-strong dd b { font-weight: 600; }
+.cfin-btns { margin: 0.4rem 0 0.6rem; }
+.cfin-h { margin: 1.2rem 0 0.6rem; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--adm-text-muted); font-weight: 500; }
+.cfin-table tr.is-archived td { opacity: 0.55; text-decoration: line-through; }
+.cfin-table tr.is-archived td:last-child { text-decoration: none; }
+.fin-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fin-clientno { font-size: 0.72rem; color: var(--adm-text-muted); letter-spacing: 0.06em; margin-left: 0.25rem; }
+.fin-check-inline { margin-top: 0.4rem; font-size: 0.8rem; }
+.fin-terms-preview .cfin-facts { grid-template-columns: 1fr; margin: 0; }
+.mg-kpi__split { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin-top: 0.15rem; }
+.mg-kpi__split b { font-weight: 500; color: var(--adm-text-muted); margin-right: 0.15rem; }
+.fin-register { margin: 0 0 1.2rem; }
+.fin-register__card { padding: 1rem 1.15rem; border-radius: 1rem; border: 1px solid rgba(51, 140, 237, 0.35); background: rgba(51, 140, 237, 0.06); }
+.fin-register__head small { display: block; margin-top: 0.25rem; color: var(--adm-text-muted); font-size: 0.8rem; }
+.fin-register__steps { margin: 0.8rem 0; padding-left: 1.1rem; font-size: 0.84rem; color: var(--adm-text-muted); }
+.fin-register__steps li { margin: 0.2rem 0; }
+.fin-register__steps b { color: var(--adm-text); font-weight: 500; }
+#opp-fin { margin-bottom: 1.4rem; }
+@media (max-width: 640px) {
+  .cfin-head { grid-template-columns: 1fr; }
+  .cfin-facts { grid-template-columns: 1fr; }
+}
+#opp-fin .cfin-fig { padding: 0.8rem 0.85rem; }
+#opp-fin .cfin-fig b { font-size: 1.12rem; }
+#opp-fin .cfin-facts { grid-template-columns: 1fr; }
+#opp-fin .cfin-table th:nth-child(3), #opp-fin .cfin-table td:nth-child(3) { display: none; }

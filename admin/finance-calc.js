@@ -87,5 +87,49 @@
     return Math.round((soFarCents / d) * daysInMonth);
   }
 
-  return { breakEven: breakEven, simulate: simulate, targetProgress: targetProgress, monthEndPace: monthEndPace };
+  // Commercial terms of one sale (all USD cents).
+  //   priceCents       service price before discount
+  //   discountType     "monto" (discountCents) or "porcentaje" (discountPct)
+  //   downPaymentCents agreed down payment (0 = none)
+  // The other form of the discount is derived: an amount gives its
+  // percentage (2 decimals) and a percentage gives its amount (rounded to
+  // the cent). Returns { error } for impossible inputs.
+  function commercialTerms(input) {
+    var price = Math.round(Number(input.priceCents));
+    if (!isFinite(price) || price <= 0) return { error: "invalid_price" };
+    var type = input.discountType === "porcentaje" ? "porcentaje" : "monto";
+    var discount, discountPct;
+    if (type === "porcentaje") {
+      discountPct = Number(input.discountPct || 0);
+      if (!isFinite(discountPct) || discountPct < 0 || discountPct > 100) return { error: "invalid_discount" };
+      discountPct = Math.round(discountPct * 100) / 100;
+      discount = Math.round((price * discountPct) / 100);
+    } else {
+      discount = Math.round(Number(input.discountCents || 0));
+      if (!isFinite(discount) || discount < 0 || discount > price) return { error: "invalid_discount" };
+      discountPct = Math.round((discount / price) * 10000) / 100;
+    }
+    var finalCents = price - discount;
+    if (finalCents <= 0) return { error: "invalid_discount" };
+    var down = Math.round(Number(input.downPaymentCents || 0));
+    if (!isFinite(down) || down < 0 || down > finalCents) return { error: "invalid_down_payment" };
+    return { priceCents: price, discountType: type, discountCents: discount, discountPct: discountPct, finalCents: finalCents, downPaymentCents: down };
+  }
+
+  // Payment position of one client against its contract.
+  function paymentProgress(contractCents, collectedCents) {
+    var contract = Math.max(0, Math.round(Number(contractCents) || 0));
+    var collected = Math.round(Number(collectedCents) || 0);
+    var balance = Math.max(0, contract - collected);
+    var paidPct = contract ? Math.round(Math.min(collected, contract) / contract * 10000) / 100 : 0;
+    var status = collected <= 0 ? "pendiente" : collected >= contract ? "pagado" : "parcial";
+    return {
+      contractCents: contract, collectedCents: collected, balanceCents: balance,
+      overpaidCents: Math.max(0, collected - contract),
+      paidPct: paidPct, outstandingPct: contract ? Math.round((100 - paidPct) * 100) / 100 : 0,
+      status: status,
+    };
+  }
+
+  return { breakEven: breakEven, simulate: simulate, targetProgress: targetProgress, monthEndPace: monthEndPace, commercialTerms: commercialTerms, paymentProgress: paymentProgress };
 });

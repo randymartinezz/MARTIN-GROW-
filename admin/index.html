@@ -103,6 +103,7 @@
             <span class="mg-kpi__label">Ventas cerradas</span>
             <span class="mg-kpi__value" id="ov-won-value">—</span>
             <span class="mg-kpi__note" id="ov-won-note"></span>
+            <span class="mg-kpi__note mg-kpi__split" id="ov-won-pos" hidden></span>
           </button>
           <button type="button" class="mg-kpi admin-card" data-go="pipeline" data-focus="" title="Oportunidades abiertas: de Nuevo lead a Negociación.">
             <span class="mg-kpi__label">Oportunidades activas</span>
@@ -407,6 +408,7 @@
           </div>
 
           <div data-fin-panel="ingresos" hidden>
+            <div class="fin-register" id="fin-register" data-fin-owner-only hidden></div>
             <div class="fin-toolbar">
               <p class="admin-hint" style="margin:0;">Cada pago se liga a una oportunidad. Ganado no significa cobrado: el estado de pago de la oportunidad se actualiza con estos registros.</p>
               <span class="fin-toolbar__spacer"></span>
@@ -416,6 +418,11 @@
               <div class="fin-kpi"><span>Cobrado del mes <em class="fin-tag fin-tag--real">Real</em></span><b id="fin-inc-collected">—</b><small id="fin-inc-collected-note">&nbsp;</small></div>
               <div class="fin-kpi"><span>Reembolsos del mes</span><b id="fin-inc-refunds">—</b><small>Ya restados de lo cobrado</small></div>
               <div class="fin-kpi"><span>Por cobrar <em class="fin-tag">A la fecha</em></span><b id="fin-inc-receivable">—</b><small id="fin-inc-receivable-note">&nbsp;</small></div>
+            </div>
+            <div id="fin-undated" hidden>
+              <h3 class="fin-section-title">Pagos con fecha por confirmar</h3>
+              <p class="admin-hint" style="margin:0 0 0.6rem;">Cuentan en el saldo de cada cliente, pero no en ningún mes hasta que se confirme la fecha.</p>
+              <div class="fin-list" id="fin-undated-list"></div>
             </div>
             <h3 class="fin-section-title">Pagos del mes</h3>
             <div class="fin-list" id="fin-pay-list"></div>
@@ -579,10 +586,10 @@
             <h2 class="admin-section__title">Clientes <small class="admin-count" id="clientdir-count"></small></h2>
             <div class="admin-filters"><input type="search" id="clientdir-search" placeholder="Buscar cliente o cuenta…" /></div>
           </div>
-          <p class="admin-hint" style="margin:0 0 1rem;">Cada cliente con su acceso al portal. El proyecto de 14 días, sus hitos y el roadmap se gestionan en Proyectos.</p>
+          <p class="admin-hint" style="margin:0 0 1rem;">Cada cliente con su acceso al portal y su resumen financiero. Abre un cliente para ver su ficha; el proyecto de 14 días, sus hitos y el roadmap se gestionan en Proyectos.</p>
           <div class="admin-table-wrap">
             <table class="admin-table">
-              <thead><tr><th>Cliente</th><th>Cuentas del portal</th><th>Origen</th><th>Proyecto</th><th>Fechas</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Estado</th><th>Cuentas del portal</th><th>Proyecto</th><th data-fin-col hidden>Contratado</th><th data-fin-col hidden>Cobrado</th><th data-fin-col hidden>Saldo</th></tr></thead>
               <tbody id="clientdir-tbody"></tbody>
             </table>
           </div>
@@ -1069,6 +1076,11 @@
           </div>
         </form>
         <section id="opp-won" hidden>
+          <div id="opp-fin" hidden>
+            <h3 class="admin-crm-h">Resumen financiero</h3>
+            <div id="opp-fin-body"></div>
+          </div>
+          <div id="opp-pay-manual">
           <h3 class="admin-crm-h">Pago <span class="admin-hint">· registro manual, aparte de la venta</span></h3>
           <form id="opp-payment-form" class="admin-crm-form">
             <div class="admin-field"><label for="op-pay-status">Estado del pago</label>
@@ -1085,6 +1097,7 @@
               <p class="admin-error-text" id="op-pay-error" hidden></p>
             </div>
           </form>
+          </div>
 
           <h3 class="admin-crm-h">Onboarding del cliente</h3>
           <p class="admin-hint" id="onb-intro" style="margin:0 0 0.9rem;">Confirma el alcance acordado y los requisitos antes de crear o vincular el proyecto del cliente. Ganar la oportunidad no crea nada por sí solo.</p>
@@ -1202,6 +1215,51 @@
       </div>
     </div>
 
+    <div class="admin-modal-backdrop" id="cprof-modal-backdrop" hidden>
+      <div class="admin-modal admin-modal--wide admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="cprof-title">Cliente</div>
+            <p class="admin-hint" id="cprof-sub" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <div class="cprof-actions">
+          <button type="button" class="admin-btn admin-btn--ghost" id="cprof-open-project">Abrir proyecto</button>
+          <button type="button" class="admin-btn admin-btn--ghost" id="cprof-open-opp" hidden>Ver oportunidad</button>
+        </div>
+        <div id="cprof-fin"></div>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="fterm-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="fterm-title">Condiciones comerciales</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;">El valor final pasa a ser el valor de la venta. Los pagos se registran aparte.</p>
+          </div>
+          <button type="button" class="admin-modal__close" data-close-modal aria-label="Cerrar">✕</button>
+        </div>
+        <form id="fterm-form" class="admin-crm-form" novalidate>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="fterm-service">Servicio</label><input id="fterm-service" type="text" maxlength="160" /></div>
+          <div class="admin-field"><label for="fterm-number">N.º de cliente</label><input id="fterm-number" type="text" maxlength="12" placeholder="Ej. 002" /></div>
+          <div class="admin-field"><label for="fterm-price">Precio del servicio (USD)</label><input id="fterm-price" type="text" inputmode="decimal" /></div>
+          <div class="admin-field"><label for="fterm-dtype">Descuento</label><select id="fterm-dtype"><option value="monto">Monto fijo (USD)</option><option value="porcentaje">Porcentaje (%)</option></select></div>
+          <div class="admin-field"><label for="fterm-discount" id="fterm-discount-label">Monto del descuento</label><input id="fterm-discount" type="text" inputmode="decimal" placeholder="0" /></div>
+          <div class="admin-field"><label for="fterm-down">Anticipo acordado (USD)</label><input id="fterm-down" type="text" inputmode="decimal" placeholder="0" /></div>
+          <div class="admin-field"><label for="fterm-condition">Pago restante</label><select id="fterm-condition"><option value="contra_entrega">Contra entrega</option><option value="fecha">En una fecha acordada</option><option value="otra">Otra condición</option></select></div>
+          <div class="admin-field" id="fterm-date-wrap" hidden><label for="fterm-date">Fecha acordada</label><input id="fterm-date" type="date" /></div>
+          <div class="admin-field" id="fterm-note-wrap" style="grid-column:1/-1;" hidden><label for="fterm-note">Condición</label><input id="fterm-note" type="text" maxlength="200" /></div>
+          <div class="fin-terms-preview" id="fterm-preview" style="grid-column:1/-1;"></div>
+          <p class="admin-error-text" id="fterm-error" style="grid-column:1/-1;" hidden></p>
+          <div class="admin-btn-row" style="grid-column:1/-1;">
+            <button type="submit" class="admin-btn" id="fterm-save">Guardar condiciones</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div class="admin-modal-backdrop" id="fpay-modal-backdrop" hidden>
       <div class="admin-modal admin-card">
         <div class="admin-modal__head">
@@ -1213,13 +1271,15 @@
         </div>
         <form id="fpay-form" class="admin-crm-form" novalidate>
           <div class="admin-field" style="grid-column:1/-1;" id="fpay-deal-wrap"><label for="fpay-deal">Oportunidad</label><select id="fpay-deal"></select></div>
+          <p class="fin-note" id="fpay-balance" style="grid-column:1/-1;" hidden></p>
           <div class="admin-field"><label for="fpay-type">Tipo</label><select id="fpay-type"><option value="anticipo">Anticipo</option><option value="parcial">Pago parcial</option><option value="final">Pago final</option><option value="reembolso">Reembolso</option><option value="otro">Otro</option></select></div>
-          <div class="admin-field"><label for="fpay-date">Fecha del pago</label><input id="fpay-date" type="date" required /></div>
+          <div class="admin-field"><label for="fpay-date">Fecha del pago</label><input id="fpay-date" type="date" required />
+            <label class="admin-crm-check fin-check-inline"><input type="checkbox" id="fpay-date-unknown" /> Fecha por confirmar</label></div>
           <div class="admin-field"><label for="fpay-amount">Monto</label><input id="fpay-amount" type="text" inputmode="decimal" placeholder="0.00" required /></div>
           <div class="admin-field"><label for="fpay-currency">Moneda</label><select id="fpay-currency"><option value="USD">USD</option><option value="DOP">DOP</option></select></div>
           <div class="admin-field" data-fx><label for="fpay-rate">Tasa (DOP por 1 USD)</label><input id="fpay-rate" type="text" inputmode="decimal" /></div>
           <div class="admin-field" data-fx><label for="fpay-rate-date">Fecha de la tasa</label><input id="fpay-rate-date" type="date" /></div>
-          <div class="admin-field"><label for="fpay-method">Método</label><select id="fpay-method"><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="stripe">Stripe (registro manual)</option><option value="otro">Otro</option></select></div>
+          <div class="admin-field"><label for="fpay-method">Método</label><select id="fpay-method"><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="stripe">Stripe (registro manual)</option><option value="otro">Otro</option><option value="por_confirmar">Por confirmar</option></select></div>
           <div class="admin-field" id="fpay-ref-wrap"><label for="fpay-ref">Referencia (opcional)</label><input id="fpay-ref" type="text" maxlength="120" placeholder="N.º de transferencia" /></div>
           <div class="admin-field" style="grid-column:1/-1;"><label for="fpay-notes">Notas internas</label><textarea id="fpay-notes" rows="2" maxlength="1000"></textarea></div>
           <p class="admin-hint" style="grid-column:1/-1;">Con referencia, el mismo pago no se puede registrar dos veces.</p>

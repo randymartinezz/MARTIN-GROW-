@@ -384,7 +384,15 @@ module.exports = async (req, res) => {
       let open = await tasks.listOpenTasks();
       if (isSales(session)) open = open.filter((t) => t.owner === session.username);
       const period = PERIODS.indexOf(req.query.period) !== -1 ? req.query.period : "month";
+      const sinceMs = periodStart(period) ? Date.parse(periodStart(period) + "T00:00:00-04:00") : 0;
+      // Collected and still owed on the deals won in the period, only for
+      // accounts with access to Finanzas (same records as Finanzas).
+      const finAccess = require("../_lib/finance").access(await store.getUser(session.username));
+      const wonPosition = finAccess.ver || finAccess.ingresos
+        ? await require("../_lib/finance-commercial").wonDealsPosition(opps, sinceMs)
+        : null;
       res.status(200).json({
+        wonPosition,
         scope: isSales(session) ? "mine" : "all",
         period,
         periodStart: periodStart(period),
