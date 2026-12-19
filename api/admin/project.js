@@ -249,7 +249,7 @@ module.exports = async (req, res) => {
       res.status(404).json({ error: "not_found" });
       return;
     }
-    const full = Object.assign({}, project, { dailyUpdates: model.normalizeUpdates(project.dailyUpdates), days: model.daysOf(project) });
+    const full = Object.assign({}, project, { dailyUpdates: model.normalizeUpdates(project.dailyUpdates), days: model.daysOf(project), deliveryDate: model.deliveryDateOf(project) });
     res.status(200).json({
       project: full,
       metrics: model.computeMetrics(project),
@@ -311,6 +311,14 @@ module.exports = async (req, res) => {
           return;
         }
         patch[field] = body[field];
+      }
+    }
+
+    // 14-day template projects: delivery always follows the start date.
+    if (existing.template && templates.getTemplateFixedDays(existing.template)) {
+      const start = patch.startDate !== undefined ? patch.startDate : existing.startDate;
+      if (model.isDate(start) && (patch.startDate !== undefined || patch.deliveryDate !== undefined || existing.deliveryDate !== model.deliveryDateOf(existing))) {
+        patch.deliveryDate = model.deliveryDateOf({ template: existing.template, startDate: start });
       }
     }
 
