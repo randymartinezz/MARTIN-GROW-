@@ -24,6 +24,12 @@ module.exports = async (req, res) => {
     return;
   }
   const body = parseBody(req);
+  // Some clients send their client_id with HTTP Basic auth instead of the body.
+  const basic = /^Basic\s+(.+)$/i.exec((req.headers && req.headers.authorization) || "");
+  if (basic && !body.client_id) {
+    const id = Buffer.from(basic[1], "base64").toString("utf8").split(":")[0];
+    if (id) body.client_id = decodeURIComponent(id);
+  }
   let r;
   if (body.grant_type === "authorization_code") r = await mcp.exchangeCode(body);
   else if (body.grant_type === "refresh_token") r = await mcp.refresh(body);
