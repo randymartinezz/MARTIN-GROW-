@@ -102,6 +102,21 @@ async function requireRole(req, res, roles) {
     res.status(401).json({ error: "unauthenticated" });
     return null;
   }
+  // Re-check the account on every request (same as requireClientAuth):
+  // disabling a user ends their open sessions immediately, and the role
+  // always comes from the account, not from what the session recorded.
+  let user = null;
+  try {
+    user = await store.getUser(session.username);
+  } catch (err) {
+    res.status(503).json({ error: "store_error" });
+    return null;
+  }
+  if (!user || user.disabled) {
+    res.status(401).json({ error: "unauthenticated" });
+    return null;
+  }
+  session.role = user.role;
   if (roles && roles.indexOf(session.role) === -1) {
     res.status(403).json({ error: "forbidden" });
     return null;

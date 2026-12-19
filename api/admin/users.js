@@ -2,7 +2,8 @@
 
 /* ====================================================================
    GET/POST/PATCH /api/admin/users — Owner-only account management.
-   Owner creates/disables Manager accounts and can reset a Manager's
+   Owner creates/disables Manager and Sales accounts (POST role:
+   "manager" | "sales") and can reset a Manager's
    password (the only recovery path, since there's no email on file);
    the Owner account itself can't be disabled, demoted, or reset
    through this endpoint.
@@ -61,7 +62,9 @@ module.exports = async (req, res) => {
       return;
     }
     const passwordHash = await auth.hashPassword(password);
-    const user = { username, passwordHash, role: "manager", disabled: false, createdAt: new Date().toISOString() };
+    // Owner creates Managers and Sales representatives (Growth CRM).
+    const role = body.role === "sales" ? "sales" : "manager";
+    const user = { username, passwordHash, role, disabled: false, createdAt: new Date().toISOString() };
     await store.saveUser(username, user);
     res.status(200).json({ username: user.username, role: user.role });
     return;

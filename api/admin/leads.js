@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
   try {
     const total = await store.countLeads();
     const count = Math.min(total, LIST_CAP);
-    const ids = count > 0 ? await store.listLeadIds(0, count - 1) : [];
+    const ids = count > 0 ? await store.listLeadIds(0, count) : [];
     const leads = ids.length ? await store.getLeadsByIds(ids) : [];
     const summaries = leads.map((lead) => ({
       id: lead.id,

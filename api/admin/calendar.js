@@ -18,27 +18,13 @@
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
+const crm = require("../_lib/crm");
+const meetings = require("../_lib/crm-meetings");
+const { calendlyFetch, getOrgUri, meetUrlFromLocation } = require("../_lib/calendly");
 
 const MAX_EVENT_PAGES = 3; // 100/page cap from Calendly — generous for a small-agency volume
 const MAX_INVITEE_LOOKUPS = 150; // keeps this well under Calendly's lowest (Free-plan) rate limit
 const ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
-
-async function calendlyFetch(url, apiToken) {
-  const res = await fetch(url, { headers: { Authorization: "Bearer " + apiToken } });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error("calendly_request_failed");
-    err.status = res.status;
-    err.detail = data;
-    throw err;
-  }
-  return data;
-}
-
-async function getOrgUri(apiToken) {
-  const me = await calendlyFetch("https://api.calendly.com/users/me", apiToken);
-  return me.resource && me.resource.current_organization;
-}
 
 async function listEvents(orgUri, apiToken, minStart, maxStart) {
   const events = [];
@@ -56,11 +42,6 @@ async function listEvents(orgUri, apiToken, minStart, maxStart) {
     pageUrl = data.pagination && data.pagination.next_page;
   }
   return events;
-}
-
-function meetUrlFromLocation(location) {
-  if (!location || location.type !== "google_conference") return null;
-  return location.status === "pushed" ? location.join_url || null : null;
 }
 
 async function primaryInvitee(eventUuid, apiToken) {
@@ -125,6 +106,23 @@ module.exports = async (req, res) => {
             company = lead.company || null;
           }
         }
+        // CRM: lead id first, then the invitee's exact email.
+        let contactId = null;
+        let matchedBy = null;
+        let contactName = null;
+        if (store.isConfigured()) {
+          const r = await meetings.resolveContact(utmContent, invitee && invitee.email).catch(() => ({}));
+          if (r.contactId) {
+            const c = await crm.getContact(r.contactId).catch(() => null);
+            if (c) {
+              contactId = c.id;
+              matchedBy = r.matchedBy;
+              contactName = c.name || null;
+              company = company || c.company || null;
+            }
+          }
+        }
+        const meeting = store.isConfigured() ? await meetings.getMeeting(uuid).catch(() => null) : null;
         const canceledReason =
           (ev.cancellation && ev.cancellation.reason) ||
           (invitee && invitee.cancellation && invitee.cancellation.reason) ||
@@ -140,6 +138,11 @@ module.exports = async (req, res) => {
           inviteeEmail: invitee ? invitee.email : null,
           leadId,
           company,
+          contactId,
+          contactName,
+          matchedBy,
+          notes: meeting ? meeting.notes : "",
+          followUpStatus: meeting ? meeting.followUpStatus : null,
           canceledReason,
         };
       })

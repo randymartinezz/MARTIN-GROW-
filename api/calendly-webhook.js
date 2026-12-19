@@ -28,6 +28,7 @@
 
 const crypto = require("crypto");
 const store = require("./_lib/store");
+const crm = require("./_lib/crm");
 
 const SIGNATURE_TOLERANCE_SECONDS = 180;
 const ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
@@ -140,6 +141,10 @@ module.exports = async (req, res) => {
     });
     await store.saveLead(leadId, merged, retentionDays);
     await store.markLeadConfirmed(leadId);
+    if (!existing.serverVerified) {
+      const contactId = await crm.contactIdForLead(leadId).catch(() => null);
+      if (contactId) await crm.logActivity(contactId, "booking_confirmed", "calendly", { leadId, via: "webhook" }).catch(() => null);
+    }
     res.status(200).json({ ok: true, matched: true });
   } catch (err) {
     console.error("calendly webhook lead update failed", err);
