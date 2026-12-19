@@ -719,8 +719,16 @@
 
               <section class="admin-section admin-card" data-settings-panel="integrations" hidden>
                 <div class="admin-section__head"><h2 class="admin-section__title">Integraciones</h2></div>
+                <div class="mg-int-legend" id="int-legend" hidden>
+                  <span><i class="mg-kind mg-kind--api"></i>Conexión por API</span>
+                  <span><i class="mg-kind mg-kind--feed"></i>Suscripción de calendario</span>
+                  <span><i class="mg-kind mg-kind--link"></i>Enlaces directos, sin API</span>
+                </div>
+                <div class="mg-int-grid" id="int-cards"></div>
+                <h3 class="admin-crm-h" style="margin-top:1.4rem;">Plataforma</h3>
                 <div class="mg-integrations" id="integrations-list"></div>
-                <p class="admin-hint" style="margin:0.8rem 0 0;">Solo se muestra si cada integración está configurada. Las claves nunca se muestran aquí; se gestionan en Vercel.</p>
+                <details class="mg-int-history" id="int-history" hidden><summary>Historial de integraciones</summary><ol id="int-history-list"></ol></details>
+                <p class="admin-hint" style="margin:0.8rem 0 0;">Las claves nunca se muestran aquí: solo si están configuradas. Se gestionan en Vercel.</p>
               </section>
 
               <section class="admin-section admin-card" data-settings-panel="notifications" hidden>
@@ -865,6 +873,7 @@
           <div class="admin-modal__title" id="project-modal-title">Proyecto</div>
           <button type="button" class="admin-modal__close" id="project-modal-close" aria-label="Cerrar">✕</button>
         </div>
+        <div class="mg-comms" id="project-comms"></div>
         <div class="admin-metrics-strip" id="pr-metrics"></div>
         <p class="admin-hint" style="margin:0 0 1.2rem;">El progreso se calcula solo a partir de hitos marcados “Completado (aprobado y verificado)”. No se puede escribir un porcentaje a mano.</p>
         <div class="admin-field" id="pr-template-wrap" hidden>
@@ -1009,6 +1018,7 @@
           <p id="contact-duplicate-text"></p>
           <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="contact-duplicate-dismiss">No es la misma persona</button>
         </div>
+        <div class="mg-comms" id="contact-comms"></div>
         <form id="contact-form" class="admin-crm-form">
           <div class="admin-field"><label for="ct-name">Nombre</label><input id="ct-name" type="text" maxlength="120" /></div>
           <div class="admin-field"><label for="ct-email">Email</label><input id="ct-email" type="email" maxlength="160" /></div>
@@ -1240,6 +1250,7 @@
           <button type="button" class="admin-btn admin-btn--ghost" id="cprof-open-project">Abrir proyecto</button>
           <button type="button" class="admin-btn admin-btn--ghost" id="cprof-open-opp" hidden>Ver oportunidad</button>
         </div>
+        <div class="mg-comms" id="cprof-comms"></div>
         <div id="cprof-fin"></div>
       </div>
     </div>
@@ -1489,6 +1500,7 @@
 
     <script src="/admin/finance-calc.js"></script>
     <script src="/admin/night-mode.js"></script>
+    <script src="/admin/integration-logos.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>
