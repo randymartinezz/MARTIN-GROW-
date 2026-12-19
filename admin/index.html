@@ -324,6 +324,11 @@
             <input id="pr-holidays" type="text" placeholder="2026-12-25, 2027-01-01" />
             <p class="admin-hint" style="margin-top:0.35rem;">Cada día se desbloquea para el cliente en su fecha, según la zona horaria del proyecto. Tú siempre ves el plan completo.</p>
           </div>
+          <div class="admin-field admin-dates-save">
+            <button type="button" class="admin-btn" id="pr-save-dates">Guardar fechas</button>
+            <p class="admin-hint" id="pr-dates-saved" hidden role="status"></p>
+            <p class="admin-error-text" id="pr-dates-error" hidden role="alert"></p>
+          </div>
           <div class="admin-field">
             <label for="pr-phase">Fase actual</label>
             <select id="pr-phase">
