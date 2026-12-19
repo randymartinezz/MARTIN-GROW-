@@ -32,27 +32,45 @@
     </div>
 
     <div id="view-dashboard" hidden>
-      <div class="admin-shell">
-        <div class="admin-topbar admin-card">
-          <div class="admin-topbar__brand">MARTIN GROW® <small>Panel</small></div>
-          <div class="admin-topbar__right">
-            <nav class="admin-nav">
-              <button type="button" data-view-tab="leads" class="is-active" id="nav-leads-btn">Prospectos</button>
-              <button type="button" data-view-tab="pipeline">Pipeline</button>
-              <button type="button" data-view-tab="contacts">Contactos</button>
-              <button type="button" data-view-tab="tasks">Seguimientos</button>
-              <button type="button" data-view-tab="clients" id="nav-clients-btn">Clientes</button>
-              <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
-            </nav>
-            <div class="admin-user">
-              <span class="admin-user__email" id="current-user-username"></span>
-              <span class="admin-role-badge" id="current-user-role"></span>
+      <div class="mg-app">
+      <aside class="mg-sidebar admin-card" id="mg-sidebar" aria-label="Navegación">
+        <div class="mg-sidebar__brand">MARTIN GROW® <small>CRM</small></div>
+        <nav class="mg-nav" aria-label="Módulos">
+          <button type="button" class="mg-nav__item" data-view-tab="overview" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Resumen</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="calendar" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Calendario</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="leads" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><span>Prospectos</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="contacts" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg><span>Contactos</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="pipeline" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1.3"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.3"/><rect x="16" y="4" width="4.5" height="7" rx="1.3"/></svg><span>Pipeline</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="tasks" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 12.2l2.6 2.6L16.2 9"/></svg><span>Seguimientos</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="clients" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5V8l8.5-4.5L20.5 8v12.5"/><path d="M9 20.5v-6h6v6"/></svg><span>Clientes</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="projects" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Proyectos</span></button>
+        </nav>
+        <div class="mg-sidebar__foot">
+          <button type="button" class="mg-nav__item" data-view-tab="settings" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14.1 2.5h-4.2l-.4 2.5a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4.2l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg><span>Configuración</span></button>
+          <div class="mg-usermenu">
+            <button type="button" class="mg-user" id="user-menu-btn" aria-haspopup="menu" aria-expanded="false">
+              <span class="mg-avatar" id="current-user-avatar" aria-hidden="true"></span>
+              <span class="mg-user__text"><span class="mg-user__name" id="current-user-username"></span><span class="mg-user__role" id="current-user-role"></span></span>
+              <span class="mg-user__chev" aria-hidden="true">⌃</span>
+            </button>
+            <div class="mg-usermenu__pop" id="user-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-settings-go="profile">Mi perfil</button>
+              <button type="button" role="menuitem" data-settings-go="security">Seguridad</button>
+              <button type="button" role="menuitem" class="mg-usermenu__logout" id="logout-btn">Cerrar sesión</button>
             </div>
-            <button type="button" class="admin-btn admin-btn--ghost" id="change-password-btn">Contraseña</button>
-            <button type="button" class="admin-logout" id="logout-btn">Salir</button>
           </div>
         </div>
+      </aside>
+      <div class="mg-scrim" id="mg-scrim" hidden></div>
 
+      <main class="mg-main">
+        <header class="mg-mobilebar admin-card">
+          <button type="button" class="mg-mobilebar__menu" id="mg-menu-open" aria-label="Abrir menú" aria-controls="mg-sidebar" aria-expanded="false"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <span class="mg-mobilebar__brand">MARTIN GROW®</span>
+          <span class="mg-mobilebar__page" id="mg-page-label"></span>
+        </header>
+
+        <div data-page="overview">
         <div class="admin-metrics" id="lead-metrics">
           <div class="admin-metric admin-card">
             <div class="admin-metric__value" id="metric-total">—</div>
@@ -97,6 +115,7 @@
           </div>
         </section>
 
+        <div id="overview-calendar-slot">
         <!-- Calendar: always visible on the main dashboard, below the KPIs. -->
         <section class="admin-section admin-card" id="view-calendar">
           <div class="admin-section__head">
@@ -128,7 +147,12 @@
           </div>
         </section>
 
-        <section class="admin-section admin-card" id="view-leads">
+        </div>
+        </div>
+
+        <div data-page="calendar" hidden><div id="calendar-page-slot"></div></div>
+
+        <section class="admin-section admin-card" id="view-leads" data-page="leads" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Prospectos</h2>
             <div class="admin-filters">
@@ -167,7 +191,7 @@
           <p class="admin-empty" id="leads-empty" hidden>No hay prospectos que coincidan con la búsqueda.</p>
         </section>
 
-        <section class="admin-section admin-card" id="view-pipeline" hidden>
+        <section class="admin-section admin-card" id="view-pipeline" data-page="pipeline" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Pipeline</h2>
             <div class="admin-filters">
@@ -186,7 +210,7 @@
           <p class="admin-empty" id="pipeline-empty" hidden>No hay oportunidades.</p>
         </section>
 
-        <section class="admin-section admin-card" id="view-tasks" hidden>
+        <section class="admin-section admin-card" id="view-tasks" data-page="tasks" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Seguimientos</h2>
             <div class="admin-filters">
@@ -206,7 +230,7 @@
           <p class="admin-empty" id="tasks-empty" hidden>No hay tareas en esta vista.</p>
         </section>
 
-        <section class="admin-section admin-card" id="view-contacts" hidden>
+        <section class="admin-section admin-card" id="view-contacts" data-page="contacts" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Contactos <small class="admin-count" id="contacts-count"></small></h2>
             <div class="admin-filters">
@@ -248,20 +272,85 @@
           <p class="admin-empty" id="contacts-empty" hidden>No hay contactos que coincidan con la búsqueda.</p>
         </section>
 
-        <section class="admin-section admin-card" id="view-clients" hidden>
+        <section class="admin-section admin-card" id="view-clients" data-page="projects" hidden>
           <div class="admin-section__head">
-            <h2 class="admin-section__title">Clientes</h2>
-            <button type="button" class="admin-btn admin-btn--ghost" id="new-client-btn">+ Nuevo cliente</button>
+            <h2 class="admin-section__title">Proyectos</h2>
+            <button type="button" class="admin-btn admin-btn--ghost" id="new-client-btn">+ Nuevo proyecto</button>
           </div>
           <div class="admin-clients-list" id="clients-list"></div>
-          <p class="admin-empty" id="clients-empty" hidden>Aún no hay clientes.</p>
+          <p class="admin-empty" id="clients-empty" hidden>Aún no hay proyectos.</p>
         </section>
 
-        <section class="admin-section admin-card" id="view-users" hidden>
+        <section class="admin-section admin-card" id="view-client-directory" data-page="clients" hidden>
           <div class="admin-section__head">
-            <h2 class="admin-section__title">Usuarios</h2>
+            <h2 class="admin-section__title">Clientes <small class="admin-count" id="clientdir-count"></small></h2>
+            <div class="admin-filters"><input type="search" id="clientdir-search" placeholder="Buscar cliente o cuenta…" /></div>
           </div>
-          <div class="admin-users-list" id="users-list"></div>
+          <p class="admin-hint" style="margin:0 0 1rem;">Cada cliente con su acceso al portal. El proyecto de 14 días, sus hitos y el roadmap se gestionan en Proyectos.</p>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Cliente</th><th>Cuentas del portal</th><th>Origen</th><th>Proyecto</th><th>Fechas</th></tr></thead>
+              <tbody id="clientdir-tbody"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="clientdir-empty" hidden>Aún no hay clientes.</p>
+        </section>
+
+        <div data-page="settings" hidden>
+          <div class="mg-settings">
+            <nav class="mg-settings__nav admin-card" aria-label="Configuración">
+              <div class="mg-settings__title">Configuración</div>
+              <button type="button" class="mg-settings__tab" data-settings-tab="profile" data-roles="owner manager sales">Mi perfil</button>
+              <button type="button" class="mg-settings__tab" data-settings-tab="team" data-roles="owner manager sales">Equipo</button>
+              <button type="button" class="mg-settings__tab" data-settings-tab="company" data-roles="owner manager sales">Empresa</button>
+              <button type="button" class="mg-settings__tab" data-settings-tab="integrations" data-roles="owner manager">Integraciones</button>
+              <button type="button" class="mg-settings__tab" data-settings-tab="notifications" data-roles="owner manager sales">Notificaciones</button>
+              <button type="button" class="mg-settings__tab" data-settings-tab="security" data-roles="owner manager sales">Seguridad</button>
+            </nav>
+            <div class="mg-settings__body">
+              <section class="admin-section admin-card" data-settings-panel="profile" hidden>
+                <div class="admin-section__head"><h2 class="admin-section__title">Mi perfil</h2></div>
+                <form id="profile-form" class="admin-crm-form">
+                  <div class="mg-profile-photo" style="grid-column:1/-1;">
+                    <span class="mg-avatar mg-avatar--lg" id="profile-avatar" aria-hidden="true"></span>
+                    <div>
+                      <div class="admin-btn-row">
+                        <label class="admin-btn admin-btn--ghost mg-file-btn">Cambiar foto<input type="file" id="profile-avatar-input" accept="image/jpeg,image/png,image/webp" /></label>
+                        <button type="button" class="admin-btn admin-btn--ghost" id="profile-avatar-remove">Quitar</button>
+                      </div>
+                      <p class="admin-hint" style="margin:0.5rem 0 0;">JPG, PNG o WebP. Se reduce a 160 px antes de guardarse.</p>
+                    </div>
+                  </div>
+                  <div class="admin-field"><label for="profile-name">Nombre</label><input id="profile-name" type="text" maxlength="80" autocomplete="name" /></div>
+                  <div class="admin-field"><label for="profile-email">Email</label><input id="profile-email" type="email" maxlength="254" autocomplete="email" /></div>
+                  <div class="admin-field"><label for="profile-username">Usuario</label><input id="profile-username" type="text" disabled /></div>
+                  <div class="admin-field"><label for="profile-role">Rol</label><input id="profile-role" type="text" disabled /></div>
+                  <div class="admin-crm-form__actions">
+                    <button type="submit" class="admin-btn">Guardar perfil</button>
+                    <p class="admin-error-text" id="profile-error" hidden></p>
+                    <p class="admin-hint" id="profile-success" hidden>Perfil actualizado.</p>
+                  </div>
+                </form>
+                <h3 class="admin-crm-h">Contraseña</h3>
+                <form id="change-password-form">
+          <div class="admin-field">
+            <label for="current-password">Contraseña actual</label>
+            <input id="current-password" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="admin-field">
+            <label for="new-password">Contraseña nueva</label>
+            <input id="new-password" type="password" minlength="10" autocomplete="new-password" required />
+          </div>
+          <button type="submit" class="admin-btn">Guardar contraseña</button>
+          <p class="admin-error-text" id="change-password-error" hidden></p>
+          <p class="admin-hint" id="change-password-success" hidden>Contraseña actualizada.</p>
+        </form>
+              </section>
+
+              <section class="admin-section admin-card" data-settings-panel="team" hidden>
+                <div class="admin-section__head"><h2 class="admin-section__title">Equipo</h2></div>
+                <div id="team-owner-only" hidden>
+                  <div class="admin-users-list" id="users-list"></div>
           <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Crear cuenta del equipo</h3>
           <form id="create-user-form">
             <div class="admin-field">
@@ -282,7 +371,68 @@
             <button type="submit" class="admin-btn">Crear cuenta</button>
             <p class="admin-error-text" id="create-user-error" hidden></p>
           </form>
-        </section>
+                  <p class="admin-hint" style="margin:0.9rem 0 0;">Invitaciones por email: aún no disponibles. Crea la cuenta con una contraseña temporal y compártela por un canal privado; la persona la cambia en Mi perfil.</p>
+                </div>
+                <p class="admin-hint" id="team-not-owner" hidden>Solo el Owner puede crear, deshabilitar o restablecer cuentas del equipo.</p>
+                <h3 class="admin-crm-h">Roles y permisos</h3>
+                <div class="admin-table-wrap">
+                  <table class="admin-table mg-perm-table">
+                    <thead><tr><th>Módulo</th><th>Owner</th><th>Manager</th><th>Ventas</th></tr></thead>
+                    <tbody>
+                      <tr><td>Resumen</td><td>Completo</td><td>Completo</td><td>Sus oportunidades</td></tr>
+                      <tr><td>Calendario y Prospectos</td><td>Sí</td><td>Sí</td><td>No</td></tr>
+                      <tr><td>Contactos, Pipeline y Seguimientos</td><td>Todo</td><td>Todo</td><td>Solo lo asignado</td></tr>
+                      <tr><td>Reasignar responsables</td><td>Sí</td><td>Sí</td><td>No</td></tr>
+                      <tr><td>Pago y onboarding de oportunidades ganadas</td><td>Sí</td><td>Sí</td><td>No</td></tr>
+                      <tr><td>Clientes y Proyectos</td><td>Sí</td><td>Sí</td><td>No</td></tr>
+                      <tr><td>Vincular prospectos antiguos (backfill)</td><td>Sí</td><td>No</td><td>No</td></tr>
+                      <tr><td>Equipo (cuentas)</td><td>Sí</td><td>No</td><td>No</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="admin-hint" style="margin:0.8rem 0 0;">Los permisos se aplican en el servidor. Las cuentas de clientes solo ven su propio portal.</p>
+              </section>
+
+              <section class="admin-section admin-card" data-settings-panel="company" hidden>
+                <div class="admin-section__head"><h2 class="admin-section__title">Empresa</h2></div>
+                <dl class="admin-detail-grid">
+                  <div class="admin-detail-item"><dt>Marca</dt><dd>MARTIN GROW®</dd></div>
+                  <div class="admin-detail-item"><dt>Zona horaria</dt><dd>América/Santo Domingo</dd></div>
+                  <div class="admin-detail-item"><dt>Monedas</dt><dd>USD · DOP</dd></div>
+                  <div class="admin-detail-item"><dt>Idioma del panel</dt><dd>Español</dd></div>
+                </dl>
+                <p class="admin-hint" style="margin:0.8rem 0 0;">Valores actuales de la plataforma. Su edición desde aquí aún no está disponible.</p>
+              </section>
+
+              <section class="admin-section admin-card" data-settings-panel="integrations" hidden>
+                <div class="admin-section__head"><h2 class="admin-section__title">Integraciones</h2></div>
+                <div class="mg-integrations" id="integrations-list"></div>
+                <p class="admin-hint" style="margin:0.8rem 0 0;">Solo se muestra si cada integración está configurada. Las claves nunca se muestran aquí; se gestionan en Vercel.</p>
+              </section>
+
+              <section class="admin-section admin-card" data-settings-panel="notifications" hidden>
+                <div class="admin-section__head"><h2 class="admin-section__title">Notificaciones</h2></div>
+                <div class="mg-integrations" id="notifications-list"></div>
+                <p class="admin-hint" style="margin:0.8rem 0 0;">Preferencias por persona: aún no disponibles.</p>
+              </section>
+
+              <section class="admin-section admin-card" data-settings-panel="security" hidden>
+                <div class="admin-section__head"><h2 class="admin-section__title">Seguridad</h2></div>
+                <dl class="admin-detail-grid">
+                  <div class="admin-detail-item"><dt>Sesión</dt><dd>Cookie segura (HttpOnly, SameSite Strict), válida 7 días</dd></div>
+                  <div class="admin-detail-item"><dt>Contraseñas</dt><dd>Mínimo 10 caracteres, guardadas con bcrypt</dd></div>
+                  <div class="admin-detail-item"><dt>Accesos</dt><dd>Por rol, verificados en el servidor en cada petición</dd></div>
+                  <div class="admin-detail-item"><dt>Cuentas deshabilitadas</dt><dd>Pierden el acceso de inmediato</dd></div>
+                </dl>
+                <div class="admin-btn-row" style="margin-top:1.2rem;">
+                  <button type="button" class="admin-btn admin-btn--ghost" data-settings-go="profile">Cambiar contraseña</button>
+                  <button type="button" class="admin-btn admin-btn--ghost" id="security-logout">Cerrar sesión en este dispositivo</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
       </div>
     </div>
 
@@ -340,28 +490,6 @@
           </div>
           <button type="submit" class="admin-btn">Guardar notas</button>
           <p class="admin-error-text" id="meeting-form-error" hidden></p>
-        </form>
-      </div>
-    </div>
-
-    <div class="admin-modal-backdrop" id="password-modal-backdrop" hidden>
-      <div class="admin-modal admin-card">
-        <div class="admin-modal__head">
-          <div class="admin-modal__title">Cambiar contraseña</div>
-          <button type="button" class="admin-modal__close" id="password-modal-close" aria-label="Cerrar">✕</button>
-        </div>
-        <form id="change-password-form">
-          <div class="admin-field">
-            <label for="current-password">Contraseña actual</label>
-            <input id="current-password" type="password" autocomplete="current-password" required />
-          </div>
-          <div class="admin-field">
-            <label for="new-password">Contraseña nueva</label>
-            <input id="new-password" type="password" minlength="10" autocomplete="new-password" required />
-          </div>
-          <button type="submit" class="admin-btn">Guardar contraseña</button>
-          <p class="admin-error-text" id="change-password-error" hidden></p>
-          <p class="admin-hint" id="change-password-success" hidden>Contraseña actualizada.</p>
         </form>
       </div>
     </div>

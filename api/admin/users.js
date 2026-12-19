@@ -30,7 +30,7 @@ module.exports = async (req, res) => {
   if (req.method === "GET") {
     const users = await store.listUsers();
     res.status(200).json({
-      users: users.map((u) => ({ username: u.username, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt })),
+      users: users.map((u) => ({ username: u.username, displayName: u.displayName || "", role: u.role, disabled: !!u.disabled, createdAt: u.createdAt })),
     });
     return;
   }

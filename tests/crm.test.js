@@ -586,3 +586,29 @@ test("sales reps can't record payments or onboard; clients can't reach the CRM",
   r = await call(crmApi, { method: "GET", query: { r: "onboarding" }, cookie: "mg_client_session=client-tok" });
   assert.equal(r.status, 401);
 });
+
+/* --------------------- Settings: own profile (/api/admin/me) --------------------- */
+test("staff edit only their own profile; integrations are booleans and hidden from sales", async () => {
+  const owner = await staff("randy", "owner");
+  const rep = await staff("vendedor", "sales");
+  let r = await call(meApi, { method: "PATCH", body: { displayName: "Randy <b>M</b>", email: "randy@ejemplo.test", avatar: "data:image/jpeg;base64,AAAA" }, cookie: owner });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.profile.displayName, "Randy bM/b");
+  r = await call(meApi, { method: "GET", cookie: owner });
+  assert.equal(r.data.profile.email, "randy@ejemplo.test");
+  assert.deepEqual(Object.keys(r.data.integrations).sort(), ["calendlyApi", "calendlyWebhook", "leadEmail"]);
+  assert.ok(Object.values(r.data.integrations).every((v) => typeof v === "boolean"));
+  assert.equal((await store.getUser("randy")).role, "owner", "role untouched");
+  for (const bad of [{ email: "no-es-email" }, { avatar: "javascript:alert(1)" }, { avatar: "data:image/svg+xml;base64,AAAA" }, { avatar: "data:image/png;base64," + "A".repeat(100000) }]) {
+    r = await call(meApi, { method: "PATCH", body: bad, cookie: owner });
+    assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 60));
+  }
+  r = await call(meApi, { method: "PATCH", body: { role: "owner", username: "randy", displayName: "Vendedor" }, cookie: rep });
+  assert.equal(r.status, 200);
+  assert.equal((await store.getUser("vendedor")).role, "sales", "role can't be changed here");
+  assert.equal((await store.getUser("randy")).displayName, "Randy bM/b", "other accounts untouched");
+  r = await call(meApi, { method: "GET", cookie: rep });
+  assert.equal(r.data.integrations, undefined);
+  r = await call(meApi, { method: "PATCH", body: { avatar: null }, cookie: owner });
+  assert.equal(r.data.profile.avatar, null);
+});
