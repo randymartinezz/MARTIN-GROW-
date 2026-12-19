@@ -1007,3 +1007,42 @@ table.admin-table {
   margin-left: 0.3rem;
   vertical-align: middle;
 }
+.admin-day {
+  border: 1px solid var(--adm-glass-border);
+  border-radius: 0.8rem;
+  margin-bottom: 0.5rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+.admin-day summary {
+  cursor: pointer;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.85rem;
+}
+.admin-day__st {
+  float: right;
+  font-size: 0.72rem;
+  color: var(--adm-text-faint);
+}
+.admin-day__body {
+  padding: 0 0.85rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.admin-day__body > input,
+.admin-day__body > textarea,
+.admin-day__body > select {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  color: var(--adm-text);
+}
+.admin-day__body > textarea {
+  min-height: 3.5rem;
+}
+#pr-save-days {
+  margin-top: 0.4rem;
+}

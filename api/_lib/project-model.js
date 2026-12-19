@@ -26,6 +26,54 @@ const MILESTONE_STATUSES = ["upcoming", "in_progress", "awaiting_approval", "don
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 const UPDATE_STATUSES = ["draft", "published"];
 const PROJECT_STATUSES = ["in_progress", "paused", "delivered"];
+const DAY_STATUSES = ["scheduled", "in_progress", "awaiting_approval", "blocked", "done"];
+const ACTIVITY_CATEGORIES = ["web", "email", "gbp", "seo", "sponsors", "brand", "infra", "analytics", "merch", "content", "internal", "delivery"];
+
+function addDaysIso(iso, n) {
+  const t = Date.parse(iso + "T00:00:00Z") + n * 86400000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+// Stored day records, or the template's plan when the project predates
+// day records. Never derived from anything but those two sources.
+function daysOf(project) {
+  if (Array.isArray(project.days) && project.days.length) return project.days;
+  return project.template ? templates.getTemplateDays(project.template) : [];
+}
+
+// Client-facing day list. A future day is always shown as scheduled,
+// whatever was stored, so planned work can never read as done. A
+// scheduled day that has started (today or earlier) shows as in progress
+// until the agency sets its real status.
+function publicDays(project, metrics) {
+  const today = metrics.calendarDay;
+  const state = metrics.calendarState;
+  return daysOf(project)
+    .filter((d) => d && Number.isInteger(d.day))
+    .map((d) => {
+      const isFuture = state === "not_started" || (state === "active" && d.day > today);
+      let status = DAY_STATUSES.indexOf(d.status) !== -1 ? d.status : "scheduled";
+      if (isFuture) status = "scheduled";
+      else if (status === "scheduled") status = "in_progress";
+      return {
+        day: d.day,
+        date: model_isDate(project.startDate) ? addDaysIso(project.startDate, d.day) : null,
+        title: d.title || "",
+        summary: d.summary || "",
+        status,
+        activities: (Array.isArray(d.activities) ? d.activities : []).map((a) => ({
+          category: ACTIVITY_CATEGORIES.indexOf(a.category) !== -1 ? a.category : "internal",
+          text: a.text || "",
+          status: isFuture ? "scheduled" : DAY_STATUSES.indexOf(a.status) !== -1 ? a.status : "scheduled",
+        })),
+      };
+    })
+    .sort((x, y) => x.day - y.day);
+}
+
+function model_isDate(s) {
+  return isDate(s);
+}
 const DEFAULT_TIMEZONE = "America/Santo_Domingo";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -117,6 +165,7 @@ function computeMetrics(project, now) {
 // author usernames or admin metadata. Anything not listed here never
 // reaches /api/client/project.
 function publicView(project, now) {
+  const metrics = computeMetrics(project, now);
   const updates = normalizeUpdates(project.dailyUpdates)
     .filter((u) => u.status === "published")
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
@@ -125,7 +174,6 @@ function publicView(project, now) {
   return {
     businessName: project.businessName,
     logoUrl: project.template ? templates.getTemplateLogo(project.template) : null,
-    dailyPlan: project.template ? templates.getTemplateDailyPlan(project.template) : [],
     projectName: project.projectName || "",
     status: PROJECT_STATUSES.indexOf(project.status) !== -1 ? project.status : "in_progress",
     startDate: project.startDate,
@@ -151,7 +199,8 @@ function publicView(project, now) {
       status: a.status,
     })),
     dailyUpdates: updates,
-    metrics: computeMetrics(project, now),
+    days: publicDays(project, metrics),
+    metrics,
   };
 }
 
@@ -162,6 +211,9 @@ module.exports = {
   APPROVAL_STATUSES,
   UPDATE_STATUSES,
   PROJECT_STATUSES,
+  DAY_STATUSES,
+  ACTIVITY_CATEGORIES,
+  daysOf,
   DEFAULT_TIMEZONE,
   isDate,
   todayIn,

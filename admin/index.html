@@ -341,6 +341,12 @@
           <button type="submit" class="admin-btn">Guardar cambios</button>
           <p class="admin-error-text" id="project-update-error" hidden></p>
         </form>
+        <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Días (lo que ve el cliente)</h3>
+        <p class="admin-hint" style="margin:0 0 0.9rem;">Cada día tiene título, resumen, estado y actividades por área. Los días futuros siempre se muestran al cliente como “Programado”. Un día pasado sin estado definido aparece como “En curso”.</p>
+        <div id="pr-days"></div>
+        <button type="button" class="admin-btn" id="pr-save-days">Guardar días</button>
+        <p class="admin-error-text" id="pr-days-error" hidden></p>
+        <p class="admin-hint" id="pr-days-saved" hidden>Días guardados.</p>
         <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Actualizaciones para el cliente</h3>
         <p class="admin-hint" style="margin:0 0 0.9rem;">Escribe solo lo aprobado para el cliente. Los borradores nunca salen del panel; el cliente ve únicamente lo publicado. Cada fecha con una actualización publicada cuenta como jornada documentada.</p>
         <form id="daily-update-form">

@@ -79,12 +79,6 @@
 
   /* ----------------------------- Dashboard ------------------------- */
   var STATUS_LABELS = { in_progress: "En curso", paused: "En pausa", delivered: "Entregado" };
-  var MILESTONE_LABELS = {
-    upcoming: "Próximo",
-    in_progress: "En progreso",
-    awaiting_approval: "Pendiente de aprobación",
-    done: "Completado",
-  };
   var MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
   function enterDashboard() {
@@ -183,7 +177,6 @@
     renderTimeline(p, m);
     setText("current-activity", p.currentActivity || "Sin actividad registrada.");
     setText("next-steps", p.nextSteps || "Sin próximos pasos registrados.");
-    renderPhases(p, m);
     renderCompleted(p.milestones || []);
     renderUpdates(p, p.dailyUpdates || []);
   }
@@ -217,6 +210,34 @@
     return "future";
   }
 
+  var DAY_STATUS_LABELS = {
+    scheduled: "Programado",
+    in_progress: "En curso",
+    awaiting_approval: "Pendiente de aprobación",
+    blocked: "Bloqueado",
+    done: "Completado",
+  };
+  var CATEGORY_LABELS = {
+    web: "Sitio web",
+    email: "Correo corporativo",
+    gbp: "Google Business Profile",
+    seo: "SEO",
+    sponsors: "Patrocinios",
+    brand: "Marca",
+    infra: "Boletos e infraestructura",
+    analytics: "Analítica",
+    merch: "Merch",
+    content: "Contenido",
+    internal: "Operación interna",
+    delivery: "Entrega",
+  };
+
+  function dayRecord(p, d) {
+    var found = null;
+    (p.days || []).forEach(function (x) { if (x.day === d) found = x; });
+    return found;
+  }
+
   function renderTimeline(p, m) {
     var el = document.getElementById("timeline");
     var phasesEl = document.getElementById("timeline-phases");
@@ -234,27 +255,31 @@
     var documented = {};
     (m.documentedDates || []).forEach(function (d) { documented[d] = true; });
 
+    var prep = dayRecord(p, 0);
     kickoff.hidden = false;
-    kickoff.textContent = "Inicio · " + fmtDate(p.startDate, false);
-    kickoff.classList.toggle("is-documented", !!documented[0]);
+    kickoff.textContent = "Preparación · " + fmtDate(p.startDate, false);
+    kickoff.className = "client-kickoff st-" + (prep ? prep.status : "scheduled") + (documented[0] ? " is-documented" : "");
 
     var cells = [];
     for (var d = 1; d <= total; d++) {
       var iso = addDays(p.startDate, d);
-      var state = dayState(m, d);
-      var cls = "client-day is-" + state;
+      var rec = dayRecord(p, d);
+      var status = rec ? rec.status : "scheduled";
+      var when = dayState(m, d);
+      var cls = "client-day is-" + when + " st-" + status;
       if (documented[d]) cls += " is-documented";
       if (d === total) cls += " is-delivery";
       var label =
-        "Día " + d + ", " + weekday(iso) + " " + fmtDate(iso, false) +
-        (state === "today" ? ", hoy" : state === "future" ? ", programado" : ", transcurrido") +
-        (documented[d] ? ", jornada documentada" : "") +
+        "Día " + d + ", " + weekday(iso) + " " + fmtDate(iso, false) + (when === "today" ? ", hoy" : "") +
+        ", " + DAY_STATUS_LABELS[status] +
+        (rec && rec.title ? ", " + rec.title : "") +
         (d === total ? ", entrega" : "");
       cells.push(
         '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false" aria-label="' + escapeHtml(label) + '">' +
         '<span class="client-day__label">Día</span>' +
         '<span class="client-day__num">' + pad2(d) + "</span>" +
         '<span class="client-day__date">' + (d === total ? "Entrega" : weekday(iso) + " " + Number(iso.slice(8, 10))) + "</span>" +
+        '<span class="client-day__bar" aria-hidden="true"></span>' +
         '<span class="client-day__dot" aria-hidden="true"></span>' +
         "</button>"
       );
@@ -264,7 +289,7 @@
     phasesEl.innerHTML = (p.phases || [])
       .map(function (ph, i) {
         var range = ph.startDay != null && ph.endDay != null
-          ? (ph.startDay === 0 ? "Inicio–" + pad2(ph.endDay) : pad2(ph.startDay) + "–" + pad2(ph.endDay))
+          ? (ph.startDay === 0 ? "01–" + pad2(ph.endDay) : pad2(ph.startDay) + "–" + pad2(ph.endDay))
           : "";
         return (
           '<div class="client-cphase' + (ph.key === p.phase ? " is-current" : "") + '" data-phase="' + escapeHtml(ph.key) + '">' +
@@ -278,12 +303,12 @@
 
     var initial = timelineState.selected;
     if (initial == null || initial > total) {
-      initial = m.calendarState === "active" ? m.calendarDay : m.calendarState === "past_deadline" ? total : 0;
+      initial = m.calendarState === "active" ? m.calendarDay : m.calendarState === "past_deadline" ? total : 1;
     }
     selectDay(initial, false);
   }
 
-  function selectDay(d, focus) {
+  function selectDay(d) {
     timelineState.selected = d;
     var buttons = document.querySelectorAll("#timeline .client-day");
     Array.prototype.forEach.call(buttons, function (b) {
@@ -299,15 +324,14 @@
       c.classList.toggle("is-selected", !!ph && c.getAttribute("data-phase") === ph.key);
     });
     renderDayPanel(d);
-    if (focus) document.getElementById("day-panel").focus({ preventScroll: true });
   }
 
   document.getElementById("timeline").addEventListener("click", function (e) {
     var btn = e.target.closest(".client-day");
-    if (btn) selectDay(Number(btn.getAttribute("data-day")), false);
+    if (btn) selectDay(Number(btn.getAttribute("data-day")));
   });
   document.getElementById("kickoff-btn").addEventListener("click", function () {
-    selectDay(0, false);
+    selectDay(0);
   });
 
   function panelList(title, items, cls) {
@@ -320,124 +344,80 @@
     );
   }
 
+  function statusPill(status, extra) {
+    return '<span class="client-pill client-pill--st client-pill--st-' + status + (extra ? " " + extra : "") + '">' + DAY_STATUS_LABELS[status] + "</span>";
+  }
+
   function renderDayPanel(d) {
     var p = timelineState.p;
     var m = timelineState.m;
     var el = document.getElementById("day-panel");
     if (!p || !m) return;
     var iso = addDays(p.startDate, d);
-    var state = d === 0 && m.calendarState !== "not_started" ? (m.calendarDay === 0 ? "today" : "past") : dayState(m, d);
+    var when = d === 0 ? (m.calendarState === "not_started" ? "future" : m.calendarDay === 0 ? "today" : "past") : dayState(m, d);
+    var rec = dayRecord(p, d) || { title: "", summary: "", status: "scheduled", activities: [] };
     var ph = phaseForDay(p, d);
 
-    var stateLabel = state === "today" ? "Hoy" : state === "future" ? "Programado" : "Transcurrido";
-    var title = d === 0 ? "Inicio del proyecto" : "Día " + pad2(d) + (d === m.totalDays ? " · Entrega" : "");
+    var activities = (rec.activities || []).map(function (a) {
+      return (
+        '<li class="client-activity">' +
+        '<div class="client-activity__top"><span class="client-activity__cat">' + escapeHtml(CATEGORY_LABELS[a.category] || a.category) + "</span>" +
+        (when === "future" ? "" : statusPill(a.status, "client-pill--sm")) + "</div>" +
+        '<div class="client-activity__text">' + escapeHtml(a.text) + "</div>" +
+        "</li>"
+      );
+    });
 
+    var approvals = (p.pendingApprovals || []).filter(function (a) {
+      return (when === "today" && a.status === "pending") || a.requestedAt === iso || a.decidedAt === iso;
+    }).map(function (a) {
+      var what = a.status === "pending"
+        ? (a.requestedAt === iso ? "Solicitada este día · pendiente" : "Pendiente de tu aprobación")
+        : a.decidedAt === iso ? (a.status === "approved" ? "Aprobada este día" : "Rechazada este día") : "Solicitada este día";
+      return "<li><strong>" + escapeHtml(a.title) + "</strong><span>" + what + "</span></li>";
+    });
     var updates = (p.dailyUpdates || []).filter(function (u) { return u.date === iso; }).map(function (u) {
       return "<li><strong>" + escapeHtml(u.title || u.summary) + "</strong>" + (u.title && u.summary ? "<span>" + escapeHtml(u.summary) + "</span>" : "") + "</li>";
     });
     var completed = (p.milestones || []).filter(function (ms) { return ms.status === "done" && ms.completedAt === iso; }).map(function (ms) {
       return "<li><strong>" + escapeHtml(ms.title) + "</strong><span>Hito aprobado y verificado</span></li>";
     });
-    var approvals = (p.pendingApprovals || []).filter(function (a) {
-      return (state === "today" && a.status === "pending") || a.requestedAt === iso || a.decidedAt === iso;
-    }).map(function (a) {
-      var what = a.status === "pending"
-        ? (a.requestedAt === iso ? "Aprobación solicitada" : "Pendiente de tu aprobación")
-        : a.decidedAt === iso ? (a.status === "approved" ? "Aprobada" : "Rechazada") : "Aprobación solicitada";
-      return "<li><strong>" + escapeHtml(a.title) + "</strong><span>" + what + "</span></li>";
-    });
 
     var body = "";
-    if (state === "future") {
-      var plan = (p.dailyPlan || [])[d];
-      body =
-        '<div class="client-daypanel__group is-scheduled">' +
-        '<div class="client-daypanel__label">Trabajo programado</div>' +
-        (plan ? '<p class="client-daypanel__plan">' + escapeHtml(plan) + "</p>" : '<p class="client-empty">Sin plan detallado para este día.</p>') +
-        '<p class="client-daypanel__note">Planificado, no completado. Solo se marca como hecho cuando está aprobado y verificado.</p>' +
+    if (rec.title || rec.summary) {
+      body += '<div class="client-daypanel__intro">' +
+        (rec.title ? '<div class="client-daypanel__daytitle">' + escapeHtml(rec.title) + "</div>" : "") +
+        (rec.summary ? '<p class="client-daypanel__plan">' + escapeHtml(rec.summary) + "</p>" : "") +
         "</div>";
-    } else {
-      body += panelList("Actividad verificada", updates);
+    }
+    if (activities.length) {
+      body += '<div class="client-daypanel__group' + (when === "future" ? " is-scheduled" : "") + '">' +
+        '<div class="client-daypanel__label">' + (when === "future" ? "Actividades programadas" : "Actividades del día") + "</div>" +
+        '<ul class="client-activities">' + activities.join("") + "</ul>" +
+        (when === "future" ? '<p class="client-daypanel__note">Planificado, no completado. Se marca como hecho solo cuando está aprobado y verificado.</p>' : "") +
+        "</div>";
+    }
+    body += panelList("Aprobaciones", approvals, "is-approval");
+    if (when !== "future") {
+      body += panelList("Avance publicado", updates);
       body += panelList("Hitos completados", completed, "is-done");
-      if (state === "today" && p.currentActivity) {
-        body += '<div class="client-daypanel__group"><div class="client-daypanel__label">Trabajo en curso</div><p class="client-daypanel__plan">' + escapeHtml(p.currentActivity) + "</p></div>";
-      }
-      body += panelList("Aprobaciones", approvals, "is-approval");
-      if (!updates.length && !completed.length && !approvals.length && !(state === "today" && p.currentActivity)) {
-        body = '<p class="client-empty client-daypanel__empty">' +
-          (state === "today" ? "Aún no hay actividad publicada hoy." : "No hay actividad documentada para este día.") +
-          "</p>";
-      }
-      if (state === "today" && (p.dailyPlan || [])[d]) {
-        body += '<div class="client-daypanel__group is-scheduled"><div class="client-daypanel__label">Programado para hoy</div><p class="client-daypanel__plan">' + escapeHtml(p.dailyPlan[d]) + "</p></div>";
-      }
+    }
+    if (!body) {
+      body = '<p class="client-empty client-daypanel__empty">No hay actividad registrada para este día.</p>';
     }
 
+    var title = d === 0 ? "Preparación" : "Día " + pad2(d) + (d === m.totalDays ? " · Entrega" : "");
     el.innerHTML =
-      '<div class="client-daypanel__inner">' +
+      '<div class="client-daypanel__inner st-' + rec.status + '">' +
       '<div class="client-daypanel__head">' +
       "<div>" +
-      '<div class="client-daypanel__title">' + title + "</div>" +
+      '<div class="client-daypanel__title">' + title + (when === "today" ? ' <span class="client-daypanel__today">Hoy</span>' : "") + "</div>" +
       '<div class="client-daypanel__sub">' + weekday(iso) + " " + fmtDate(iso, true) + (ph ? " · " + escapeHtml(ph.label) : "") + "</div>" +
       "</div>" +
-      '<span class="client-pill client-pill--day-' + state + '">' + stateLabel + "</span>" +
+      statusPill(rec.status) +
       "</div>" +
       body +
       "</div>";
-  }
-
-  function milestoneHtml(ms) {
-    var cls = "client-list-item is-" + ms.status;
-    var mark = ms.status === "done" ? "✓" : ms.status === "awaiting_approval" ? "!" : ms.status === "in_progress" ? "•" : "";
-    return (
-      '<div class="' + cls + '">' +
-      '<div class="client-list-item__check" aria-hidden="true">' + mark + "</div>" +
-      '<div class="client-list-item__body"><div class="client-list-item__title">' + escapeHtml(ms.title) + "</div>" +
-      (ms.note ? '<div class="client-list-item__sub">' + escapeHtml(ms.note) + "</div>" : "") +
-      (ms.status !== "upcoming"
-        ? '<span class="client-pill client-pill--inline client-pill--' + escapeHtml(ms.status) + '">' + (MILESTONE_LABELS[ms.status] || escapeHtml(ms.status)) + "</span>"
-        : "") +
-      "</div>" +
-      "</div>"
-    );
-  }
-
-  function renderPhases(p, m) {
-    var el = document.getElementById("phase-list");
-    var phases = p.phases || [];
-    var currentIndex = -1;
-    phases.forEach(function (ph, i) { if (ph.key === p.phase) currentIndex = i; });
-    el.innerHTML = phases
-      .map(function (ph, i) {
-        var items = (p.milestones || []).filter(function (ms) { return ms.phase === ph.key; });
-        var done = items.filter(function (ms) { return ms.status === "done"; }).length;
-        var cls = "client-phase";
-        var state = "Próxima";
-        if (i === currentIndex) {
-          cls += " is-current";
-          state = "Fase actual";
-        } else if (i < currentIndex) {
-          cls += " is-past";
-          state = "Anterior";
-        }
-        var range = "";
-        if (ph.startDay != null && ph.endDay != null && p.startDate) {
-          range = "Días " + ph.startDay + "–" + ph.endDay + " · " + fmtDate(addDays(p.startDate, ph.startDay), false) + " – " + fmtDate(addDays(p.startDate, ph.endDay), false);
-        }
-        return (
-          '<div class="' + cls + '">' +
-          '<div class="client-phase__head">' +
-          '<div><div class="client-phase__num">Fase ' + (i + 1) + " · " + state + "</div>" +
-          '<div class="client-phase__name">' + escapeHtml(ph.label) + "</div>" +
-          (range ? '<div class="client-phase__range">' + range + "</div>" : "") +
-          "</div>" +
-          '<div class="client-phase__count">' + done + "/" + items.length + "</div>" +
-          "</div>" +
-          (items.length ? '<div class="client-list">' + items.map(milestoneHtml).join("") + "</div>" : "") +
-          "</div>"
-        );
-      })
-      .join("");
   }
 
   function renderCompleted(milestones) {

@@ -9,6 +9,13 @@
    as a typed percentage — the portal derives it from milestones.
    ==================================================================== */
 
+function a(category, text, status) {
+  return { category, text, status: status || "scheduled" };
+}
+function d(day, title, summary, status, activities) {
+  return { day, title, summary, status, activities };
+}
+
 const TEMPLATES = {
   "verano-desert-14d": {
     label: "VERANO DESERT® — Transformación digital 14 días",
@@ -16,25 +23,81 @@ const TEMPLATES = {
     // Looked up by the project's `template` key, so it isn't stored in
     // the project record itself.
     logo: "/assets/clients/verano-desert/logo-white.png",
-    // Planned focus per calendar day (index = day number, 0 = kickoff),
-    // from the agency's schedule. Shown to the client only as
-    // "Programado" — never as completed work.
-    dailyPlan: [
-      "Inicio del proyecto: revisión de la propuesta, auditoría inicial y alcance.",
-      "Auditoría técnica de solo lectura (código, hosting y pagos) · línea base de rendimiento y SEO · elegibilidad de Google Business Profile.",
-      "Análisis de brechas por entregable · arquitectura de las nuevas secciones · brief de la gorra.",
-      "Aprobaciones: experiencia móvil, plan técnico, correos de socios y diseño de gorra · solicitud de métricas.",
-      "Optimización de las páginas existentes y de la experiencia móvil · estructura de eventos.",
-      "Sección de patrocinadores y formulario APLICAR · archivo de marca.",
-      "Diseño final de la gorra e imágenes de lanzamiento · correos corporativos de socios.",
-      "Día de reserva (festivo).",
-      "Tienda y página de producto (pagos en modo prueba) · analítica y formularios.",
-      "SEO técnico · estructura de métricas · QA completo.",
-      "Revisión del cliente y publicación en producción · migración del correo corporativo.",
-      "Verificación posterior al lanzamiento · venta de la gorra en vivo · Google Business Profile y Search Console.",
-      "Monitoreo · preparación de los documentos de entrega.",
-      "Recorrido de entrega con los socios.",
-      "Entrega final y aprobación.",
+    // Day-by-day plan (index = day number; 0 = preparation on Dec 18,
+    // 1-14 = Dec 19 - Jan 1), from the agency's schedule. Copied into a
+    // new project as `days`; statuses reflect the tracker when written.
+    // Future work is only ever shown to the client as "scheduled".
+    days: [
+      d(0, "Preparación y alcance", "Revisión de la propuesta, auditoría inicial de lo que ya existe y dirección creativa.", "awaiting_approval", [
+        a("infra", "Auditoría de la infraestructura existente (sitio, hosting y boletos)", "awaiting_approval"),
+        a("brand", "Arquitectura creativa de seis capítulos definida", "done"),
+        a("web", "Hero cinemático móvil preparado en vista previa", "awaiting_approval"),
+      ]),
+      d(1, "Auditoría técnica y líneas base", "Revisión de solo lectura de todo lo que ya funciona antes de tocar nada.", "scheduled", [
+        a("infra", "Auditoría técnica de código, hosting y pagos (solo lectura)", "in_progress"),
+        a("seo", "Línea base de rendimiento y SEO", "in_progress"),
+        a("gbp", "Verificar elegibilidad de Google Business Profile", "blocked"),
+        a("email", "Revisión de DNS y del correo actual", "blocked"),
+      ]),
+      d(2, "Análisis y arquitectura", "Qué existe, qué falta y cómo se organiza cada entregable.", "scheduled", [
+        a("web", "Análisis de brechas por entregable"),
+        a("web", "Arquitectura de nuevas secciones: eventos, archivo, patrocinios y tienda"),
+        a("merch", "Brief de diseño de la gorra"),
+        a("content", "Inventario de fotos y ediciones para el archivo"),
+      ]),
+      d(3, "Aprobaciones clave", "Día de decisiones para poder construir sin pausas.", "scheduled", [
+        a("web", "Aprobación de la experiencia móvil completa"),
+        a("internal", "Plan técnico: rama de trabajo, vista previa y respaldo"),
+        a("email", "Proveedor y cuentas de correo de los socios"),
+        a("merch", "Aprobación del diseño de la gorra"),
+        a("sponsors", "Solicitud de métricas a los socios"),
+      ]),
+      d(4, "Optimización del sitio actual", "Mejoras sobre lo que ya existe, primero en móvil.", "scheduled", [
+        a("web", "Navegación, diseño y experiencia móvil"),
+        a("infra", "Estructura de próximos eventos y solicitud VIP"),
+      ]),
+      d(5, "Patrocinios y archivo", "Infraestructura comercial para patrocinadores y memoria de la marca.", "scheduled", [
+        a("sponsors", "Sección de patrocinadores y formulario APLICAR"),
+        a("brand", "Archivo de ediciones verificadas"),
+      ]),
+      d(6, "Gorra y correo corporativo", "Producto de marca y cuentas de correo de los socios.", "scheduled", [
+        a("merch", "Diseño final de la gorra"),
+        a("brand", "Imágenes de lanzamiento"),
+        a("email", "Creación de las cuentas de correo de los socios"),
+      ]),
+      d(7, "Día de reserva", "Festivo: margen para absorber cualquier retraso.", "scheduled", [
+        a("internal", "Reserva del calendario"),
+      ]),
+      d(8, "Tienda y analítica", "Venta de la gorra en modo prueba y medición del sitio.", "scheduled", [
+        a("merch", "Página de producto con pagos en modo prueba"),
+        a("analytics", "Eventos clave y formularios conectados"),
+        a("infra", "Configuración reutilizable de boletos para futuras ediciones"),
+      ]),
+      d(9, "SEO y control de calidad", "Todo revisado antes de mostrarlo al cliente.", "scheduled", [
+        a("seo", "SEO técnico: robots, sitemap y metadatos"),
+        a("sponsors", "Estructura de métricas para patrocinadores"),
+        a("internal", "QA completo, incluida la venta de boletos en modo prueba"),
+      ]),
+      d(10, "Revisión y lanzamiento", "Revisión con los socios y publicación.", "scheduled", [
+        a("web", "Revisión del cliente y publicación en producción"),
+        a("email", "Migración del correo corporativo (DNS/MX)"),
+      ]),
+      d(11, "Después del lanzamiento", "Verificación en vivo y activación de canales.", "scheduled", [
+        a("web", "Verificación del sitio en producción"),
+        a("merch", "Venta de la gorra en vivo"),
+        a("gbp", "Optimización de Google Business Profile (si es elegible)"),
+        a("seo", "Search Console y envío del sitemap"),
+      ]),
+      d(12, "Monitoreo", "Estabilidad y preparación de la entrega.", "scheduled", [
+        a("internal", "Monitoreo del sitio y de los formularios"),
+        a("delivery", "Documentos de entrega"),
+      ]),
+      d(13, "Recorrido de entrega", "Repaso de todo lo construido con los socios.", "scheduled", [
+        a("delivery", "Recorrido guiado con los socios"),
+      ]),
+      d(14, "Entrega final", "Paquete final y aprobación.", "scheduled", [
+        a("delivery", "Entrega del paquete final y aprobación"),
+      ]),
     ],
     project: {
       businessName: "VERANO DESERT®",
@@ -91,9 +154,9 @@ function getTemplateLogo(key) {
   return t && t.logo ? t.logo : null;
 }
 
-function getTemplateDailyPlan(key) {
+function getTemplateDays(key) {
   const t = TEMPLATES[key];
-  return t && Array.isArray(t.dailyPlan) ? t.dailyPlan.slice() : [];
+  return t && Array.isArray(t.days) ? JSON.parse(JSON.stringify(t.days)) : [];
 }
 
 function listTemplates() {
@@ -103,7 +166,10 @@ function listTemplates() {
 // Deep copy so callers can mutate freely without touching the template.
 function getTemplate(key) {
   const t = TEMPLATES[key];
-  return t ? JSON.parse(JSON.stringify(t.project)) : null;
+  if (!t) return null;
+  const project = JSON.parse(JSON.stringify(t.project));
+  if (Array.isArray(t.days)) project.days = JSON.parse(JSON.stringify(t.days));
+  return project;
 }
 
-module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDailyPlan };
+module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDays };

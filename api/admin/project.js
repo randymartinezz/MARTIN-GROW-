@@ -7,7 +7,7 @@
          update, same shape as api/admin/lead.js's PATCH. Supported:
            businessName, projectName, startDate, deliveryDate, timezone,
            status, phase, currentActivity, nextSteps,
-           milestones[], pendingApprovals[]       (full replace)
+           milestones[], pendingApprovals[], days[] (full replace)
            addDailyUpdate { date, title, summary, status }
            updateAction { id, action: publish|unpublish|delete }
            applyTemplate "<key>"  (only fills empty lists — never
@@ -111,6 +111,32 @@ function validApprovals(list, previous, today) {
   return out;
 }
 
+function validDays(list) {
+  if (!Array.isArray(list) || list.length > 40) return null;
+  const out = [];
+  const seen = {};
+  for (const d of list) {
+    if (!d || typeof d !== "object") return null;
+    const day = Number(d.day);
+    if (!Number.isInteger(day) || day < 0 || day > 60 || seen[day]) return null;
+    seen[day] = true;
+    if (model.DAY_STATUSES.indexOf(d.status) === -1) return null;
+    const acts = Array.isArray(d.activities) ? d.activities : [];
+    if (acts.length > 20) return null;
+    const activities = [];
+    for (const a of acts) {
+      if (!a || typeof a !== "object") return null;
+      const text = sanitize(a.text, 240);
+      if (!text) continue;
+      if (model.ACTIVITY_CATEGORIES.indexOf(a.category) === -1) return null;
+      if (model.DAY_STATUSES.indexOf(a.status) === -1) return null;
+      activities.push({ category: a.category, text, status: a.status });
+    }
+    out.push({ day, title: sanitize(d.title, 120), summary: sanitize(d.summary, 500), status: d.status, activities });
+  }
+  return out.sort((x, y) => x.day - y.day);
+}
+
 function parseBody(req) {
   let body = req.body;
   if (typeof body === "string") {
@@ -178,7 +204,7 @@ module.exports = async (req, res) => {
       res.status(404).json({ error: "not_found" });
       return;
     }
-    const full = Object.assign({}, project, { dailyUpdates: model.normalizeUpdates(project.dailyUpdates) });
+    const full = Object.assign({}, project, { dailyUpdates: model.normalizeUpdates(project.dailyUpdates), days: model.daysOf(project) });
     res.status(200).json({
       project: full,
       metrics: model.computeMetrics(project),
@@ -275,6 +301,15 @@ module.exports = async (req, res) => {
       patch.milestones = milestones;
     }
 
+    if (body.days !== undefined) {
+      const days = validDays(body.days);
+      if (!days) {
+        res.status(400).json({ error: "invalid_days" });
+        return;
+      }
+      patch.days = days;
+    }
+
     if (body.pendingApprovals !== undefined) {
       const approvals = validApprovals(body.pendingApprovals, existing.pendingApprovals, today);
       if (!approvals) {
@@ -345,6 +380,7 @@ module.exports = async (req, res) => {
         patch.dailyUpdates = t.dailyUpdates.map((u) => Object.assign({}, u, { publishedAt: u.status === "published" ? stamp : null, postedBy: session.username }));
       }
       if (isEmpty(existing.phases)) patch.phases = t.phases;
+      if (isEmpty(existing.days) && Array.isArray(t.days)) patch.days = t.days;
       ["projectName", "timezone", "status", "currentActivity", "nextSteps", "startDate", "deliveryDate"].forEach((k) => {
         if (!existing[k]) patch[k] = t[k];
       });
