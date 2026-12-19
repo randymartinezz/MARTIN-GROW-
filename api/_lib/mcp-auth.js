@@ -64,6 +64,19 @@ function allowedRedirect(uri) {
   }
 }
 
+// ChatGPT's own callbacks. It may switch between the stable one and a
+// per-connection one after registering, so both are accepted for any
+// registered client (they can only ever deliver the code to ChatGPT).
+function chatgptCallback(uri) {
+  try {
+    const u = new URL(uri);
+    return u.protocol === "https:" && u.hostname === "chatgpt.com" && !u.search && !u.username &&
+      (u.pathname === "/connector_platform_oauth_redirect" || /^\/connector\/oauth\/[A-Za-z0-9_-]{1,100}$/.test(u.pathname));
+  } catch (e) {
+    return false;
+  }
+}
+
 /* ---------- dynamic client registration ---------- */
 
 async function registerClient(input) {
@@ -93,7 +106,7 @@ async function getClient(clientId) {
 async function checkAuthorizeRequest(q) {
   const client = await getClient(q.client_id);
   if (!client) return { error: "invalid_client" };
-  if (!q.redirect_uri || client.redirect_uris.indexOf(q.redirect_uri) === -1) return { error: "invalid_redirect_uri" };
+  if (!q.redirect_uri || !(client.redirect_uris.indexOf(q.redirect_uri) !== -1 || chatgptCallback(q.redirect_uri))) return { error: "invalid_redirect_uri" };
   if (typeof q.state === "string" && q.state.length > 8192) return { error: "invalid_request" };
   if (q.response_type !== "code") return { error: "unsupported_response_type", redirect: true };
   if (!q.code_challenge || q.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(q.code_challenge)) {

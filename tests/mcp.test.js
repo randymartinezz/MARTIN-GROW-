@@ -60,6 +60,7 @@ async function connect(username) {
   const loc = new URL(post.headers.location);
   assert.equal(loc.origin + loc.pathname, REDIRECT);
   assert.equal(loc.searchParams.get("state"), "xyz");
+  assert.equal(loc.searchParams.get("iss"), "https://www.mvrtin.com", "RFC 9207 issuer in the answer");
   const tok = await raw(token, { method: "POST", body: "grant_type=authorization_code&code=" + loc.searchParams.get("code") + "&redirect_uri=" + encodeURIComponent(REDIRECT) + "&client_id=" + reg.data.client_id + "&code_verifier=" + verifier });
   assert.equal(tok.status, 200, JSON.stringify(tok.data));
   return { tok: tok.data, clientId: reg.data.client_id, code: loc.searchParams.get("code"), verifier };
@@ -190,5 +191,18 @@ test("the token request may leave redirect_uri out or send client_id by Basic au
   assert.equal(bad.status, 400);
   const log = await integrations.listAudit(10);
   assert.ok(log.some((e) => e.action === "connection_failed" && e.detail.reason === "verifier_mismatch"));
+});
+
+test("a registered client may come back through either ChatGPT callback, never another address", async () => {
+  const reg = await raw(register, { method: "POST", body: { client_name: "ChatGPT", redirect_uris: ["https://chatgpt.com/connector/oauth/abc_1"] } });
+  const base = { response_type: "code", client_id: reg.data.client_id, state: "s", code_challenge: "c".repeat(43), code_challenge_method: "S256" };
+  assert.equal((await raw(authorize, { query: Object.assign({ redirect_uri: REDIRECT }, base) })).status, 200);
+  assert.equal((await raw(authorize, { query: Object.assign({ redirect_uri: "https://chatgpt.com/connector/oauth/other_2" }, base) })).status, 200);
+  const evil = await raw(authorize, { query: Object.assign({ redirect_uri: "https://chatgpt.com/somewhere-else" }, base) });
+  assert.equal(evil.status, 400);
+  assert.equal(evil.headers.location, undefined);
+  const meta = await raw(metadata, { query: { type: "server" } });
+  assert.equal(meta.data.authorization_response_iss_parameter_supported, true);
+  assert.equal(meta.data.issuer, "https://www.mvrtin.com");
 });
 
