@@ -14,6 +14,7 @@
    ==================================================================== */
 
 const templates = require("./project-templates");
+const roadmaps = require("./roadmap-templates");
 
 const DEFAULT_PHASES = [
   { key: "discover", label: "Discover" },
@@ -150,7 +151,7 @@ function publicDays(project, metrics) {
       const isFuture = state === "not_started" || state === "unknown" || (state === "active" && d.day > today);
       const date = dates[d.day] || (model_isDate(project.startDate) ? addDaysIso(project.startDate, d.day - 1) : null);
       if (isFuture) {
-        return { day: d.day, date, title: d.title || "", locked: true, status: "scheduled", summary: "", activities: [] };
+        return { day: d.day, date, title: d.title || "", locked: true, status: "scheduled", summary: "", plan: [] };
       }
       let status = DAY_STATUSES.indexOf(d.status) !== -1 ? d.status : "scheduled";
       if (status === "scheduled") status = "in_progress";
@@ -161,16 +162,24 @@ function publicDays(project, metrics) {
         locked: false,
         summary: d.summary || "",
         status,
-        // "internal" activities belong to the agency's own layer and never
-        // reach the client.
-        activities: (Array.isArray(d.activities) ? d.activities : []).filter((a) => a && a.category !== "internal").map((a) => ({
-          category: ACTIVITY_CATEGORIES.indexOf(a.category) !== -1 ? a.category : "internal",
-          text: a.text || "",
-          status: DAY_STATUSES.indexOf(a.status) !== -1 ? a.status : "scheduled",
-        })),
+        // Only the approved plan (max 3 items) reaches the client. The
+        // day's tracker tasks and internal notes stay on the server.
+        plan: planOf(project, d),
       };
     })
     .sort((x, y) => x.day - y.day);
+}
+
+// Approved planned activities of a day: the ones published with the
+// roadmap, or for a roadmap published before plans existed, the plan of
+// the roadmap it came from. Never derived from tracker tasks.
+function planOf(project, d) {
+  let plan = Array.isArray(d.plan) ? d.plan : null;
+  if (!plan) {
+    const source = project.roadmapSource && project.roadmapSource !== "manual" ? project.roadmapSource : project.template ? templates.getTemplateRoadmap(project.template) : null;
+    plan = source ? roadmaps.roadmapPlan(source, d.day) : [];
+  }
+  return plan.filter((x) => typeof x === "string" && x).slice(0, roadmaps.MAX_PLAN_ITEMS);
 }
 
 function model_isDate(s) {
