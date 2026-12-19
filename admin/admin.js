@@ -89,11 +89,13 @@
       var tab = btn.getAttribute("data-view-tab");
       tabButtons.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
       hide(document.getElementById("view-leads"));
+      hide(document.getElementById("view-contacts"));
       hide(document.getElementById("view-clients"));
       hide(document.getElementById("view-users"));
       show(document.getElementById("view-" + tab));
       if (tab === "users") loadUsers();
       if (tab === "clients") loadClients();
+      if (tab === "contacts") loadContacts();
     });
   });
 
@@ -259,6 +261,323 @@
       loadLeads();
     });
   });
+
+  /* ------------------------------ Contacts (CRM) --------------------------- */
+  var allContacts = [];
+  var crmOwners = [];
+  var contactsTbody = document.getElementById("contacts-tbody");
+  var contactsEmpty = document.getElementById("contacts-empty");
+  var contactSearch = document.getElementById("contact-search");
+  var filterOwner = document.getElementById("filter-owner");
+  var filterReview = document.getElementById("filter-review");
+  var contactModal = document.getElementById("contact-modal-backdrop");
+  var contactForm = document.getElementById("contact-form");
+  var contactFormError = document.getElementById("contact-form-error");
+  var currentContact = null;
+
+  var ACTIVITY_LABELS = {
+    contact_created: "Contacto creado desde una solicitud",
+    application: "Nueva solicitud del mismo contacto",
+    note: "Nota",
+    owner_changed: "Responsable cambiado",
+    contact_updated: "Datos del contacto actualizados",
+    sales_status: "Estado de venta cambiado",
+    lead_notes_edited: "Notas internas del prospecto editadas",
+    booking_confirmed: "Cita confirmada en Calendly",
+    duplicate_dismissed: "Marcado como persona distinta",
+  };
+  var FIELD_LABELS = { name: "nombre", email: "email", phone: "WhatsApp", company: "negocio", industry: "industria", instagram: "Instagram", website: "sitio web" };
+
+  function fmtDateTime(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleString("es-DO", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function safeUrl(u) {
+    if (!u) return "";
+    var s = String(u).trim();
+    if (!/^https?:\/\//i.test(s)) s = "https://" + s.replace(/^@/, "instagram.com/");
+    return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : "";
+  }
+
+  function linkOrText(u) {
+    var href = safeUrl(u);
+    return href ? '<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener">' + escapeHtml(u) + "</a>" : escapeHtml(u || "—");
+  }
+
+  function loadContacts() {
+    api("/api/admin/crm?r=contacts").then(function (res) {
+      if (!res.ok) return;
+      allContacts = res.data.contacts || [];
+      document.getElementById("contacts-count").textContent = res.data.total ? "(" + res.data.total + ")" : "";
+      var reviewOpt = filterReview.querySelector('option[value="review"]');
+      reviewOpt.textContent = "Posibles duplicados (" + (res.data.reviewCount || 0) + ")";
+      renderContacts();
+    });
+    if (currentUser.role === "owner") checkBackfill();
+    if (!crmOwners.length) {
+      api("/api/admin/crm?r=owners").then(function (res) { if (res.ok) crmOwners = res.data.owners || []; });
+    }
+  }
+
+  function renderContacts() {
+    var q = contactSearch.value.trim().toLowerCase();
+    var owner = filterOwner.value;
+    var review = filterReview.value;
+    var filtered = allContacts.filter(function (c) {
+      if (owner === "__me" && c.owner !== currentUser.username) return false;
+      if (owner === "__none" && c.owner) return false;
+      if (review === "review" && !c.possibleDuplicate) return false;
+      if (q) {
+        var hay = [c.name, c.company, c.email, c.phone, c.industry].join(" ").toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    contactsTbody.innerHTML = "";
+    filtered.forEach(function (c) {
+      var tr = document.createElement("tr");
+      if (c.possibleDuplicate) tr.className = "is-flagged";
+      tr.innerHTML =
+        "<td>" + escapeHtml(c.name || "—") + "</td>" +
+        "<td>" + escapeHtml(c.company || "—") + "</td>" +
+        "<td>" + escapeHtml(c.email || "—") + "</td>" +
+        "<td>" + escapeHtml(c.phone || "—") + "</td>" +
+        "<td>" + escapeHtml(c.owner || "Sin asignar") + "</td>" +
+        "<td>" + c.applications + "</td>";
+      tr.addEventListener("click", function () { openContact(c.id); });
+      contactsTbody.appendChild(tr);
+    });
+    contactsEmpty.hidden = filtered.length > 0;
+  }
+
+  contactSearch.addEventListener("input", renderContacts);
+  filterOwner.addEventListener("change", renderContacts);
+  filterReview.addEventListener("change", renderContacts);
+
+  /* Backfill of leads received before the CRM existed (Owner only). */
+  var backfillBox = document.getElementById("crm-backfill");
+  var backfillReport = document.getElementById("crm-backfill-report");
+  var backfillRunBtn = document.getElementById("crm-backfill-run");
+
+  function checkBackfill() {
+    api("/api/admin/crm?r=backfill").then(function (res) {
+      if (!res.ok) return;
+      var p = res.data.plan;
+      var pending = p.contactsToCreate + p.applicationsLinkedToExistingContact;
+      backfillBox.hidden = pending === 0;
+      backfillBox.dataset.pending = pending;
+    });
+  }
+
+  document.getElementById("crm-backfill-plan").addEventListener("click", function () {
+    api("/api/admin/crm?r=backfill").then(function (res) {
+      if (!res.ok) return;
+      var p = res.data.plan;
+      backfillReport.innerHTML = "";
+      [
+        ["Prospectos en el índice", p.leadsInIndex],
+        ["Ya vinculados", p.alreadyLinked],
+        ["Contactos nuevos a crear", p.contactsToCreate],
+        ["Solicitudes repetidas (mismo email)", p.applicationsLinkedToExistingContact],
+        ["Negocios detectados", p.companiesReferenced],
+        ["Vencidos (más de 400 días)", p.leadsExpiredOrMissing],
+        ["Para revisar (mismo WhatsApp, otro email)", p.flaggedForReview.length +
+          (p.flaggedForReview.length ? " — " + p.flaggedForReview.map(function (f) { return f.name || f.leadId; }).join(", ") : "")],
+      ].forEach(function (r) { backfillReport.appendChild(detailItem(r[0], escapeHtml(String(r[1])))); });
+      backfillReport.hidden = false;
+      backfillRunBtn.hidden = p.contactsToCreate + p.applicationsLinkedToExistingContact === 0;
+    });
+  });
+
+  backfillRunBtn.addEventListener("click", function () {
+    if (!window.confirm("¿Vincular los prospectos existentes a contactos? Los registros originales no se modifican.")) return;
+    backfillRunBtn.disabled = true;
+    function step() {
+      api("/api/admin/crm?r=backfill", { method: "POST", body: JSON.stringify({ confirm: "VINCULAR" }) }).then(function (res) {
+        if (!res.ok) {
+          backfillRunBtn.disabled = false;
+          document.getElementById("crm-backfill-text").textContent = "No se pudo completar. Intenta de nuevo; lo ya vinculado se conserva.";
+          return;
+        }
+        if (res.data.result.remaining > 0 && res.data.result.processed > 0) return step();
+        backfillRunBtn.disabled = false;
+        backfillReport.hidden = true;
+        backfillRunBtn.hidden = true;
+        loadContacts();
+      });
+    }
+    step();
+  });
+
+  /* Contact profile */
+  function fillContactForm(c) {
+    document.getElementById("ct-name").value = c.name || "";
+    document.getElementById("ct-email").value = c.email || "";
+    document.getElementById("ct-phone").value = c.phone || "";
+    document.getElementById("ct-company").value = c.company || "";
+    document.getElementById("ct-industry").value = c.industry || "";
+    document.getElementById("ct-instagram").value = c.instagram || "";
+    document.getElementById("ct-website").value = c.website || "";
+    var sel = document.getElementById("ct-owner");
+    var names = crmOwners.slice();
+    if (c.owner && names.indexOf(c.owner) === -1) names.push(c.owner);
+    sel.innerHTML = '<option value="">Sin asignar</option>' + names.map(function (n) {
+      return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + "</option>";
+    }).join("");
+    sel.value = c.owner || "";
+  }
+
+  function renderActivity(list) {
+    var ol = document.getElementById("contact-activity");
+    ol.innerHTML = "";
+    list.forEach(function (a) {
+      var li = document.createElement("li");
+      var text = ACTIVITY_LABELS[a.type] || a.type;
+      var d = a.data || {};
+      if (a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
+      if (a.type === "sales_status") text += ": " + (SALES_LABELS[d.from] || d.from) + " → " + (SALES_LABELS[d.to] || d.to);
+      if (a.type === "contact_updated" && d.fields) text += " (" + d.fields.map(function (f) { return FIELD_LABELS[f] || f; }).join(", ") + ")";
+      li.innerHTML = escapeHtml(text) +
+        (a.type === "note" ? '<div class="admin-crm-note">' + escapeHtml(d.text || "") + "</div>" : "") +
+        "<small>" + escapeHtml(fmtDateTime(a.at)) + " · " + escapeHtml(a.by || "sistema") + "</small>";
+      ol.appendChild(li);
+    });
+    if (!list.length) ol.innerHTML = '<li>Sin actividad registrada.</li>';
+  }
+
+  function renderQualification(c) {
+    var wrap = document.getElementById("contact-qualification");
+    wrap.innerHTML = "";
+    (c.qualification || []).slice().reverse().forEach(function (q) {
+      var div = document.createElement("div");
+      div.className = "admin-meeting-row admin-meeting-row--static";
+      div.innerHTML =
+        '<div class="admin-meeting-row__main">' +
+          '<div class="admin-meeting-row__name">Solicitud del ' + escapeHtml(fmtDate(q.receivedAt)) + "</div>" +
+          '<div class="admin-meeting-row__sub admin-meeting-row__wrap">' +
+            "Etapa: " + escapeHtml(q.stage || "—") + " · Objetivos: " + escapeHtml((q.objectives || []).join(", ") || "—") +
+            " · Inicio deseado: " + escapeHtml(q.timeline || "—") + " · WhatsApp: " + (q.whatsappConsent ? "acepta" : "no acepta") +
+          "</div></div>";
+      wrap.appendChild(div);
+    });
+  }
+
+  function renderContactLeads(leads) {
+    var wrap = document.getElementById("contact-leads");
+    wrap.innerHTML = "";
+    leads.forEach(function (l) {
+      var row = document.createElement("div");
+      row.className = "admin-meeting-row";
+      var booking = l.bookingStatus === "confirmed"
+        ? "Cita confirmada" + (l.serverVerified ? " (verificada por servidor)" : "")
+        : "Sin cita";
+      row.innerHTML =
+        '<div class="admin-meeting-row__main">' +
+          '<div class="admin-meeting-row__name">' + escapeHtml(fmtDate(l.receivedAt)) + " · " + escapeHtml(SALES_LABELS[l.salesStatus] || "Nuevo") + "</div>" +
+          '<div class="admin-meeting-row__sub">' + escapeHtml(booking) + (l.notes ? " · Tiene notas internas" : "") + "</div>" +
+        '</div><span class="admin-meeting-row__meet">Abrir prospecto</span>';
+      row.addEventListener("click", function () { hide(contactModal); openLead(l.id); });
+      wrap.appendChild(row);
+    });
+    if (!leads.length) wrap.innerHTML = '<p class="admin-empty">Las solicitudes vencieron (más de 400 días); las respuestas se conservan arriba.</p>';
+  }
+
+  function openContact(id) {
+    hide(contactFormError);
+    hide(document.getElementById("contact-note-error"));
+    api("/api/admin/crm?r=contact&id=" + encodeURIComponent(id)).then(function (res) {
+      if (!res.ok) return;
+      var c = res.data.contact;
+      currentContact = c;
+      document.getElementById("contact-modal-title").textContent = c.name || c.email || "Contacto";
+      document.getElementById("contact-modal-sub").textContent =
+        (res.data.company ? res.data.company.name + " · " : "") + "Contacto desde " + fmtDate(c.createdAt);
+      var dup = document.getElementById("contact-duplicate");
+      if ((res.data.duplicates || []).length) {
+        document.getElementById("contact-duplicate-text").textContent =
+          "Mismo WhatsApp que: " + res.data.duplicates.map(function (d) { return (d.name || "—") + " (" + (d.email || "sin email") + ")"; }).join(", ") + ".";
+        show(dup);
+      } else hide(dup);
+      fillContactForm(c);
+      renderQualification(c);
+      renderContactLeads(res.data.leads || []);
+      renderActivity(res.data.activity || []);
+      document.getElementById("contact-note").value = "";
+      show(contactModal);
+    });
+  }
+
+  function patchContact(fields) {
+    return api("/api/admin/crm?r=contact", {
+      method: "PATCH",
+      body: JSON.stringify(Object.assign({ id: currentContact.id, version: currentContact.version }, fields)),
+    });
+  }
+
+  var CONTACT_ERRORS = {
+    version_conflict: "Otra persona actualizó este contacto. Se recargaron los datos; revisa y guarda de nuevo.",
+    email_in_use: "Ese email ya pertenece a otro contacto.",
+    invalid_email: "El email no es válido.",
+    invalid_owner: "Ese responsable no tiene una cuenta activa.",
+  };
+
+  contactForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    hide(contactFormError);
+    var btn = contactForm.querySelector("button[type=submit]");
+    btn.disabled = true;
+    patchContact({
+      name: document.getElementById("ct-name").value,
+      email: document.getElementById("ct-email").value.trim(),
+      phone: document.getElementById("ct-phone").value,
+      company: document.getElementById("ct-company").value,
+      industry: document.getElementById("ct-industry").value,
+      instagram: document.getElementById("ct-instagram").value,
+      website: document.getElementById("ct-website").value,
+      owner: document.getElementById("ct-owner").value || null,
+    }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        contactFormError.textContent = CONTACT_ERRORS[res.data && res.data.error] || "No se pudo guardar. Intenta de nuevo.";
+        show(contactFormError);
+        if (res.data && res.data.error === "version_conflict") {
+          var id = currentContact.id;
+          openContact(id);
+          setTimeout(function () { show(contactFormError); }, 400);
+        }
+        return;
+      }
+      openContact(currentContact.id);
+      loadContacts();
+    });
+  });
+
+  document.getElementById("contact-duplicate-dismiss").addEventListener("click", function () {
+    patchContact({ dismissDuplicate: true }).then(function (res) {
+      if (res.ok) { openContact(currentContact.id); loadContacts(); }
+    });
+  });
+
+  document.getElementById("contact-note-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = document.getElementById("contact-note-error");
+    hide(err);
+    var text = document.getElementById("contact-note").value.trim();
+    if (!text) return;
+    var btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    api("/api/admin/crm?r=note", { method: "POST", body: JSON.stringify({ contactId: currentContact.id, text: text }) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) { err.textContent = "No se pudo guardar la nota."; show(err); return; }
+      openContact(currentContact.id);
+    });
+  });
+
+  document.getElementById("contact-modal-close").addEventListener("click", function () { hide(contactModal); });
+  contactModal.addEventListener("click", function (e) { if (e.target === contactModal) hide(contactModal); });
 
   /* -------------------------------- Users (Owner) -------------------------- */
   var usersList = document.getElementById("users-list");

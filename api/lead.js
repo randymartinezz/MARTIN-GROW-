@@ -31,6 +31,7 @@
 
 const email = require("./_lib/email");
 const store = require("./_lib/store");
+const crm = require("./_lib/crm");
 
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_SECONDS = 600;
@@ -105,6 +106,10 @@ module.exports = async (req, res) => {
         await store.saveLead(incomingId, merged, retentionDays);
         await store.markLeadConfirmed(incomingId);
         result = { stored: true, updated: true };
+        if (existing && !existing.calendlyConfirmed) {
+          const contactId = await crm.contactIdForLead(incomingId).catch(() => null);
+          if (contactId) await crm.logActivity(contactId, "booking_confirmed", "calendly", { leadId: incomingId, via: "browser" }).catch(() => null);
+        }
       } catch (err) {
         console.error("lead confirmation update failed", err);
       }
@@ -156,6 +161,15 @@ module.exports = async (req, res) => {
       result.secureStored = true;
     } catch (err) {
       console.error("lead secure storage failed", err);
+    }
+    // CRM: link this application to its contact (same email = same
+    // person). Best-effort — never affects the visitor's flow.
+    if (result.secureStored) {
+      try {
+        await crm.linkLead(id, lead, "formulario");
+      } catch (err) {
+        console.error("crm link failed", err && err.message);
+      }
     }
   }
 

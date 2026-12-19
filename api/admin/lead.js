@@ -7,6 +7,7 @@
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
+const crm = require("../_lib/crm");
 
 const SALES_STATUSES = ["nuevo", "agendado", "contactado", "en_negociacion", "ganado", "perdido"];
 const ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
@@ -83,6 +84,20 @@ module.exports = async (req, res) => {
     const merged = Object.assign({}, existing, patch);
     const retentionDays = Number(process.env.LEAD_RETENTION_DAYS) || 400;
     await store.saveLead(targetId, merged, retentionDays);
+    // Activity history on the CRM contact, when this lead is linked.
+    try {
+      const contactId = await crm.contactIdForLead(targetId);
+      if (contactId) {
+        if (patch.salesStatus && patch.salesStatus !== (existing.salesStatus || "nuevo")) {
+          await crm.logActivity(contactId, "sales_status", session.username, { leadId: targetId, from: existing.salesStatus || "nuevo", to: patch.salesStatus });
+        }
+        if (typeof patch.notes === "string" && patch.notes !== (existing.notes || "")) {
+          await crm.logActivity(contactId, "lead_notes_edited", session.username, { leadId: targetId });
+        }
+      }
+    } catch (err) {
+      console.error("crm activity failed", err && err.message);
+    }
     res.status(200).json({ id: targetId, lead: Object.assign({ id: targetId }, merged) });
     return;
   }

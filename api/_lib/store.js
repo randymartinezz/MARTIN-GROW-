@@ -290,6 +290,7 @@ async function deleteClientSession(token) {
 }
 
 module.exports = {
+  cmd,
   isConfigured,
   isProduction,
   describe,

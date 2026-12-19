@@ -38,6 +38,7 @@
           <div class="admin-topbar__right">
             <nav class="admin-nav">
               <button type="button" data-view-tab="leads" class="is-active">Prospectos</button>
+              <button type="button" data-view-tab="contacts">Contactos</button>
               <button type="button" data-view-tab="clients">Clientes</button>
               <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
             </nav>
@@ -137,6 +138,48 @@
             </table>
           </div>
           <p class="admin-empty" id="leads-empty" hidden>No hay prospectos que coincidan con la búsqueda.</p>
+        </section>
+
+        <section class="admin-section admin-card" id="view-contacts" hidden>
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Contactos <small class="admin-count" id="contacts-count"></small></h2>
+            <div class="admin-filters">
+              <input type="search" id="contact-search" placeholder="Buscar por nombre, negocio, email o WhatsApp…" />
+              <select id="filter-owner">
+                <option value="">Responsable — todos</option>
+                <option value="__me">Asignados a mí</option>
+                <option value="__none">Sin asignar</option>
+              </select>
+              <select id="filter-review">
+                <option value="">Todos</option>
+                <option value="review">Posibles duplicados</option>
+              </select>
+            </div>
+          </div>
+          <div class="admin-crm-backfill" id="crm-backfill" hidden>
+            <p class="admin-hint" id="crm-backfill-text">Los prospectos recibidos antes del CRM aún no tienen contacto. Revisa el informe antes de vincularlos; los registros originales no se modifican.</p>
+            <div class="admin-btn-row">
+              <button type="button" class="admin-btn admin-btn--ghost" id="crm-backfill-plan">Ver informe</button>
+              <button type="button" class="admin-btn" id="crm-backfill-run" hidden>Vincular prospectos</button>
+            </div>
+            <dl class="admin-detail-grid" id="crm-backfill-report" hidden></dl>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Negocio</th>
+                  <th>Email</th>
+                  <th>WhatsApp</th>
+                  <th>Responsable</th>
+                  <th>Solicitudes</th>
+                </tr>
+              </thead>
+              <tbody id="contacts-tbody"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="contacts-empty" hidden>No hay contactos que coincidan con la búsqueda.</p>
         </section>
 
         <section class="admin-section admin-card" id="view-clients" hidden>
@@ -418,6 +461,55 @@
         <div id="pr-delete-wrap" style="margin-top:1.6rem;" hidden>
           <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="pr-delete-project">Eliminar proyecto (sin cuentas)</button>
         </div>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="contact-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="contact-modal-title">Contacto</div>
+            <p class="admin-hint" id="contact-modal-sub" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <button type="button" class="admin-modal__close" id="contact-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="admin-crm-alert" id="contact-duplicate" hidden>
+          <p id="contact-duplicate-text"></p>
+          <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="contact-duplicate-dismiss">No es la misma persona</button>
+        </div>
+        <form id="contact-form" class="admin-crm-form">
+          <div class="admin-field"><label for="ct-name">Nombre</label><input id="ct-name" type="text" maxlength="120" /></div>
+          <div class="admin-field"><label for="ct-email">Email</label><input id="ct-email" type="email" maxlength="160" /></div>
+          <div class="admin-field"><label for="ct-phone">WhatsApp</label><input id="ct-phone" type="text" maxlength="40" /></div>
+          <div class="admin-field"><label for="ct-company">Negocio</label><input id="ct-company" type="text" maxlength="160" /></div>
+          <div class="admin-field"><label for="ct-industry">Industria</label><input id="ct-industry" type="text" maxlength="80" /></div>
+          <div class="admin-field"><label for="ct-instagram">Instagram</label><input id="ct-instagram" type="text" maxlength="200" /></div>
+          <div class="admin-field"><label for="ct-website">Sitio web</label><input id="ct-website" type="text" maxlength="200" /></div>
+          <div class="admin-field"><label for="ct-owner">Responsable</label><select id="ct-owner"></select></div>
+          <div class="admin-crm-form__actions">
+            <button type="submit" class="admin-btn">Guardar contacto</button>
+            <p class="admin-error-text" id="contact-form-error" hidden></p>
+          </div>
+        </form>
+
+        <h3 class="admin-crm-h">Respuestas de calificación</h3>
+        <div id="contact-qualification" class="admin-meeting-list"></div>
+
+        <h3 class="admin-crm-h">Solicitudes y citas</h3>
+        <div id="contact-leads" class="admin-meeting-list"></div>
+
+        <h3 class="admin-crm-h">Notas de venta</h3>
+        <form id="contact-note-form">
+          <div class="admin-field">
+            <label for="contact-note" class="admin-sr">Nueva nota</label>
+            <textarea id="contact-note" maxlength="4000" placeholder="Agregar una nota…"></textarea>
+          </div>
+          <button type="submit" class="admin-btn admin-btn--ghost">Agregar nota</button>
+          <p class="admin-error-text" id="contact-note-error" hidden></p>
+        </form>
+
+        <h3 class="admin-crm-h">Historial</h3>
+        <ol class="admin-crm-timeline" id="contact-activity"></ol>
       </div>
     </div>
 
