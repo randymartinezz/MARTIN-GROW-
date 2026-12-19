@@ -1,6 +1,7 @@
 "use strict";
 
 const auth = require("../_lib/auth");
+const store = require("../_lib/store");
 
 module.exports = async (req, res) => {
   if (req.method !== "GET") {
@@ -9,5 +10,5 @@ module.exports = async (req, res) => {
   }
   const session = await auth.requireRole(req, res, ["owner", "manager"]);
   if (!session) return;
-  res.status(200).json({ username: session.username, role: session.role });
+  res.status(200).json({ username: session.username, role: session.role, store: store.describe() });
 };

@@ -8,6 +8,8 @@
    rather than a fabricated/placeholder value.
    ==================================================================== */
 
+const store = require("./_lib/store");
+
 module.exports = async (req, res) => {
   if (req.method !== "GET") {
     res.status(405).send("method_not_allowed");
@@ -16,5 +18,9 @@ module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "public, max-age=60");
   res.status(200).json({
     calendlyUrl: process.env.CALENDLY_EVENT_URL || null,
+    // Which database this deployment talks to ("production" only on the
+    // Production deployment). No host or credential, just the label, so
+    // Preview isolation can be checked from outside without signing in.
+    store: (({ environment, database, configured }) => ({ environment, database, configured }))(store.describe()),
   });
 };

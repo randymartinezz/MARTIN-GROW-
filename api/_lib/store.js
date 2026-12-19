@@ -17,10 +17,45 @@
    required step, not optional hardening, for production use.
    ==================================================================== */
 
+/* Preview isolation. Preview and Production used to share one Redis
+   database, because the integration's KV_* variables are set for both.
+   Every deployment that is not Production (VERCEL_ENV "preview" or
+   "development") now reads ONLY the PREVIEW_-prefixed variables that a
+   separate, Preview-only Upstash database sets, and never falls back to
+   the unprefixed (Production) ones. With no Preview database connected,
+   the store is simply "not configured" there and every feature degrades
+   the same way it does with no store at all — a preview can never read
+   or write real leads, clients or accounts. Local runs with no
+   VERCEL_ENV (tests, scripts) are treated as non-production too. */
+function isProduction() {
+  return process.env.VERCEL_ENV === "production";
+}
+
 function base() {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  const env = process.env;
+  const url = isProduction()
+    ? env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL
+    : env.PREVIEW_KV_REST_API_URL || env.PREVIEW_REST_API_URL || env.PREVIEW_UPSTASH_REDIS_REST_URL;
+  const token = isProduction()
+    ? env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN
+    : env.PREVIEW_KV_REST_API_TOKEN || env.PREVIEW_REST_API_TOKEN || env.PREVIEW_UPSTASH_REDIS_REST_TOKEN;
   return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
+}
+
+// Non-secret description of which database this deployment uses, for
+// the isolation check (api/admin/me.js). The host is not a credential;
+// the token is never returned.
+function describe() {
+  const b = base();
+  let host = null;
+  if (b) {
+    try {
+      host = new URL(b.url).host;
+    } catch (err) {
+      host = "invalid_url";
+    }
+  }
+  return { environment: process.env.VERCEL_ENV || "local", database: isProduction() ? "production" : "preview", configured: Boolean(b), host };
 }
 
 function isConfigured() {
@@ -256,6 +291,8 @@ async function deleteClientSession(token) {
 
 module.exports = {
   isConfigured,
+  isProduction,
+  describe,
   reserveOnce,
   getIdempotentResult,
   setIdempotentResult,
