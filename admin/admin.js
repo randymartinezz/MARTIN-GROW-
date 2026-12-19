@@ -712,7 +712,7 @@
     analytics: "Analítica",
     merch: "Merch",
     content: "Contenido",
-    internal: "Operación interna",
+    internal: "Interna (no visible al cliente)",
     delivery: "Entrega",
   };
 
@@ -740,15 +740,24 @@
       t.setUTCDate(t.getUTCDate() + d.day);
       date = t.toISOString().slice(0, 10);
     }
+    var internal = d.internal || {};
     wrap.innerHTML =
-      '<summary><b>' + (d.day === 0 ? "Preparación" : "Día " + d.day) + "</b> · " + escapeHtml(date) + " · " + escapeHtml(d.title || "") +
+      '<summary><b>' + (d.day === 0 ? "Preparación" : "Día " + d.day) + "</b> · " + escapeHtml(date) + " · " + escapeHtml(d.title || "(sin título publicado)") +
       ' <span class="admin-day__st">' + DAY_STATUS_LABELS[d.status] + "</span></summary>" +
       '<div class="admin-day__body">' +
-      '<input type="text" class="pr-day-title" placeholder="Título del día" value="' + escapeHtml(d.title || "") + '" />' +
-      '<textarea class="pr-day-summary" placeholder="Resumen breve">' + escapeHtml(d.summary || "") + "</textarea>" +
+      (d.summary ? '<p class="admin-hint" style="margin:0 0 0.5rem;">' + escapeHtml(d.summary) + "</p>" : "") +
+      '<label class="admin-hint">Estado</label>' +
       '<select class="pr-day-status">' + optionsHtml(DAY_STATUS_LABELS, d.status) + "</select>" +
+      '<label class="admin-hint">Actividades visibles para el cliente</label>' +
       '<div class="pr-day-acts"></div>' +
       '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs pr-add-act">+ Actividad</button>' +
+      '<details class="admin-day__internal"><summary>Interno (nunca visible al cliente)</summary>' +
+      '<textarea class="pr-int-tasks" placeholder="Tareas técnicas detalladas">' + escapeHtml(internal.tasks || "") + "</textarea>" +
+      '<input type="text" class="pr-int-owner" placeholder="Responsable / agente" value="' + escapeHtml(internal.owner || "") + '" />' +
+      '<input type="text" class="pr-int-deps" placeholder="Dependencias" value="' + escapeHtml(internal.dependencies || "") + '" />' +
+      '<textarea class="pr-int-notes" placeholder="Notas internas">' + escapeHtml(internal.notes || "") + "</textarea>" +
+      '<textarea class="pr-int-evidence" placeholder="Evidencia de ejecución (enlaces, commits, capturas)">' + escapeHtml(internal.evidence || "") + "</textarea>" +
+      "</details>" +
       "</div>";
     var acts = wrap.querySelector(".pr-day-acts");
     (d.activities || []).forEach(function (a) { acts.appendChild(activityRow(a)); });
@@ -774,9 +783,14 @@
       if (status === "done" && w.dataset.initialStatus !== "done") newlyDone.push(w.querySelector("summary b").textContent);
       return {
         day: Number(w.dataset.day),
-        title: w.querySelector(".pr-day-title").value.trim(),
-        summary: w.querySelector(".pr-day-summary").value.trim(),
         status: status,
+        internal: {
+          tasks: w.querySelector(".pr-int-tasks").value.trim(),
+          owner: w.querySelector(".pr-int-owner").value.trim(),
+          dependencies: w.querySelector(".pr-int-deps").value.trim(),
+          notes: w.querySelector(".pr-int-notes").value.trim(),
+          evidence: w.querySelector(".pr-int-evidence").value.trim(),
+        },
         activities: Array.prototype.slice.call(w.querySelectorAll(".pr-activity")).map(function (r) {
           return { text: r.querySelector(".pr-act-text").value.trim(), category: r.querySelector(".pr-act-cat").value, status: r.querySelector(".pr-act-status").value };
         }),
@@ -793,8 +807,120 @@
         return;
       }
       renderDaysEditor(res.data.project.days, res.data.project.startDate);
+      okEl.textContent = "Días guardados.";
       show(okEl);
     });
+  });
+
+  // ---- Roadmap: draft → approve → publish -------------------------------
+  function fmtStamp(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function roadmapRow(d, startDate) {
+    var row = document.createElement("div");
+    row.className = "admin-day admin-roadmap-row";
+    row.dataset.day = String(d.day);
+    var date = "";
+    if (startDate) {
+      var t = new Date(startDate + "T00:00:00Z");
+      t.setUTCDate(t.getUTCDate() + d.day);
+      date = t.toISOString().slice(0, 10);
+    }
+    row.innerHTML =
+      '<div class="admin-hint" style="margin:0 0 0.25rem;"><b>' + (d.day === 0 ? "Preparación" : "Día " + d.day) + "</b> · " + escapeHtml(date) + (d.day === 14 ? " · Entrega / lanzamiento" : "") + "</div>" +
+      '<input type="text" class="pr-rm-title" maxlength="120" placeholder="Título para el cliente" value="' + escapeHtml(d.title || "") + '" />' +
+      '<textarea class="pr-rm-summary" maxlength="500" placeholder="Descripción breve y general">' + escapeHtml(d.summary || "") + "</textarea>";
+    return row;
+  }
+
+  function renderRoadmap(p, roadmapList) {
+    var sel = document.getElementById("pr-roadmap-template");
+    sel.innerHTML = (roadmapList || []).map(function (r) {
+      return '<option value="' + escapeHtml(r.key) + '">' + escapeHtml(r.label) + "</option>";
+    }).join("");
+    var stateEl = document.getElementById("pr-roadmap-state");
+    var draft = p.roadmapDraft;
+    var published = (p.days || []).some(function (d) { return d.title; });
+    var state = published
+      ? "Publicada para el cliente" + (p.roadmapPublishedAt ? " el " + fmtStamp(p.roadmapPublishedAt) + (p.roadmapPublishedBy ? " por " + p.roadmapPublishedBy : "") : "") + "."
+      : "Aún no hay hoja de ruta publicada: el cliente ve el calendario sin títulos.";
+    if (draft) state += " Hay un borrador sin publicar" + (draft.updatedAt ? " (" + fmtStamp(draft.updatedAt) + ")" : "") + ".";
+    stateEl.textContent = state;
+    var list = document.getElementById("pr-roadmap");
+    list.innerHTML = "";
+    var actions = document.getElementById("pr-roadmap-actions");
+    if (draft && draft.days && draft.days.length) {
+      draft.days.forEach(function (d) { list.appendChild(roadmapRow(d, p.startDate)); });
+      list.hidden = false;
+      actions.hidden = false;
+    } else {
+      list.hidden = true;
+      actions.hidden = true;
+    }
+    hide(document.getElementById("pr-roadmap-error"));
+    hide(document.getElementById("pr-roadmap-saved"));
+  }
+
+  function collectRoadmap() {
+    return Array.prototype.slice.call(document.querySelectorAll("#pr-roadmap .admin-roadmap-row")).map(function (r) {
+      return { day: Number(r.dataset.day), title: r.querySelector(".pr-rm-title").value.trim(), summary: r.querySelector(".pr-rm-summary").value.trim() };
+    });
+  }
+
+  function roadmapPatch(body, okText, btn) {
+    var errEl = document.getElementById("pr-roadmap-error");
+    var okEl = document.getElementById("pr-roadmap-saved");
+    hide(errEl);
+    hide(okEl);
+    if (btn) btn.disabled = true;
+    body.clientId = currentProjectClientId;
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify(body) }).then(function (res) {
+      if (btn) btn.disabled = false;
+      if (!res.ok) {
+        var messages = {
+          roadmap_missing_titles: "Cada día necesita un título antes de publicar.",
+          no_roadmap_draft: "No hay borrador para publicar.",
+          invalid_roadmap: "Revisa los títulos y descripciones.",
+        };
+        errEl.textContent = messages[res.data && res.data.error] || "No se pudo guardar la hoja de ruta.";
+        show(errEl);
+        return;
+      }
+      var p = res.data.project;
+      renderRoadmap(p, currentRoadmapList);
+      renderDaysEditor(p.days, p.startDate);
+      okEl.textContent = okText;
+      show(okEl);
+    });
+  }
+
+  var currentRoadmapList = [];
+  document.getElementById("pr-roadmap-load").addEventListener("click", function () {
+    var key = document.getElementById("pr-roadmap-template").value;
+    if (!key) return;
+    if (document.querySelector("#pr-roadmap .admin-roadmap-row") && !window.confirm("Esto reemplaza el borrador actual. ¿Continuar?")) return;
+    roadmapPatch({ loadRoadmap: key }, "Plantilla cargada como borrador. Adáptala al alcance del cliente antes de publicar.", this);
+  });
+  document.getElementById("pr-roadmap-save").addEventListener("click", function () {
+    roadmapPatch({ roadmapDraft: collectRoadmap() }, "Borrador guardado. El cliente aún no lo ve.", this);
+  });
+  document.getElementById("pr-roadmap-publish").addEventListener("click", function () {
+    var draft = collectRoadmap();
+    if (draft.some(function (d) { return !d.title; })) {
+      var errEl = document.getElementById("pr-roadmap-error");
+      errEl.textContent = "Cada día necesita un título antes de publicar.";
+      show(errEl);
+      return;
+    }
+    if (!window.confirm("¿Aprobar esta hoja de ruta y publicarla en el portal del cliente?\n\nSolo cambian títulos y descripciones; los estados y el progreso no se tocan.")) return;
+    roadmapPatch({ roadmapDraft: draft, publishRoadmap: true }, "Hoja de ruta aprobada y publicada al cliente.", this);
+  });
+  document.getElementById("pr-roadmap-discard").addEventListener("click", function () {
+    if (!window.confirm("¿Descartar el borrador? Lo publicado no cambia.")) return;
+    roadmapPatch({ discardRoadmap: true }, "Borrador descartado.", this);
   });
 
   function loadTemplates() {
@@ -886,6 +1012,7 @@
           weak_password: "La contraseña debe tener al menos 10 caracteres.",
           user_exists: "Ese usuario ya existe.",
           invalid_template: "Plantilla inválida.",
+          start_date_required: "La plantilla de 14 días necesita la fecha de inicio.",
         };
         errEl.textContent = messages[res.data && res.data.error] || "No se pudo crear.";
         show(errEl);
@@ -1047,7 +1174,6 @@
     });
   });
 
-  var currentTemplateKey = null;
 
   function openProject(clientId) {
     api("/api/admin/project?clientId=" + encodeURIComponent(clientId)).then(function (res) {
@@ -1073,10 +1199,13 @@
       (p.pendingApprovals || []).forEach(function (a) { aEl.appendChild(approvalRow(a)); });
 
       var isEmpty = !(p.milestones || []).length && !(p.dailyUpdates || []).length;
-      var tpl = (res.data.templates || [])[0];
-      currentTemplateKey = tpl ? tpl.key : null;
-      document.getElementById("pr-template-wrap").hidden = !(isEmpty && tpl);
-      if (tpl) document.getElementById("pr-apply-template").textContent = "Aplicar plantilla: " + tpl.label;
+      var tpls = res.data.templates || [];
+      document.getElementById("pr-template-select").innerHTML = tpls.map(function (t) {
+        return '<option value="' + escapeHtml(t.key) + '">' + escapeHtml(t.label) + "</option>";
+      }).join("");
+      document.getElementById("pr-template-wrap").hidden = !(isEmpty && tpls.length);
+      currentRoadmapList = res.data.roadmaps || [];
+      renderRoadmap(p, currentRoadmapList);
 
       renderProjectMetrics(res.data.metrics);
       renderDaysEditor(p.days, p.startDate);
@@ -1096,10 +1225,11 @@
   }
 
   document.getElementById("pr-apply-template").addEventListener("click", function () {
-    if (!currentTemplateKey) return;
+    var key = document.getElementById("pr-template-select").value;
+    if (!key) return;
     var btn = this;
     btn.disabled = true;
-    api("/api/admin/project", { method: "PATCH", body: JSON.stringify({ clientId: currentProjectClientId, applyTemplate: currentTemplateKey }) }).then(function (res) {
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify({ clientId: currentProjectClientId, applyTemplate: key }) }).then(function (res) {
       btn.disabled = false;
       if (res.ok) openProject(currentProjectClientId);
     });

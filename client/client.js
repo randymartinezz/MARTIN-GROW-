@@ -385,7 +385,9 @@
       body += panelList("Hitos completados", completed, "is-done");
     }
     if (!body) {
-      body = '<p class="client-empty client-daypanel__empty">No hay actividad registrada para este día.</p>';
+      body = p.roadmapReady === false
+        ? '<p class="client-empty client-daypanel__empty">Tu hoja de ruta de 14 días está en preparación. Aparecerá aquí en cuanto la aprobemos.</p>'
+        : '<p class="client-empty client-daypanel__empty">No hay actividad registrada para este día.</p>';
     }
 
     var title = d === 0 ? "Preparación" : "Día " + pad2(d) + (d === m.totalDays ? " · Entrega" : "");

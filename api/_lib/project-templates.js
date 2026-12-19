@@ -9,11 +9,19 @@
    as a typed percentage — the portal derives it from milestones.
    ==================================================================== */
 
+const roadmaps = require("./roadmap-templates");
+
 function a(category, text, status) {
   return { category, text, status: status || "scheduled" };
 }
-function d(day, title, summary, status, activities) {
-  return { day, title, summary, status, activities };
+
+// Day records from a roadmap template, with real status/activities laid
+// over the days that have them.
+function withRoadmap(key, overlay) {
+  return (roadmaps.getRoadmap(key) || []).map((rd) => {
+    const o = overlay[rd.day] || {};
+    return { day: rd.day, title: rd.title, summary: rd.summary, status: o.status || "scheduled", activities: o.activities || [] };
+  });
 }
 
 const TEMPLATES = {
@@ -23,82 +31,29 @@ const TEMPLATES = {
     // Looked up by the project's `template` key, so it isn't stored in
     // the project record itself.
     logo: "/assets/clients/verano-desert/logo-white.png",
-    // Day-by-day plan (index = day number; 0 = preparation on Dec 18,
-    // 1-14 = Dec 19 - Jan 1), from the agency's schedule. Copied into a
-    // new project as `days`; statuses reflect the tracker when written.
-    // Future work is only ever shown to the client as "scheduled".
-    days: [
-      d(0, "Preparación y alcance", "Revisión de la propuesta, auditoría inicial de lo que ya existe y dirección creativa.", "awaiting_approval", [
-        a("infra", "Auditoría de la infraestructura existente (sitio, hosting y boletos)", "awaiting_approval"),
-        a("brand", "Arquitectura creativa de seis capítulos definida", "done"),
-        a("web", "Hero cinemático móvil preparado en vista previa", "awaiting_approval"),
-      ]),
-      d(1, "Auditoría técnica y líneas base", "Revisión de solo lectura de todo lo que ya funciona antes de tocar nada.", "scheduled", [
-        a("infra", "Auditoría técnica de código, hosting y pagos (solo lectura)", "in_progress"),
-        a("seo", "Línea base de rendimiento y SEO", "in_progress"),
-        a("gbp", "Verificar elegibilidad de Google Business Profile", "blocked"),
-        a("email", "Revisión de DNS y del correo actual", "blocked"),
-      ]),
-      d(2, "Análisis y arquitectura", "Qué existe, qué falta y cómo se organiza cada entregable.", "scheduled", [
-        a("web", "Análisis de brechas por entregable"),
-        a("web", "Arquitectura de nuevas secciones: eventos, archivo, patrocinios y tienda"),
-        a("merch", "Brief de diseño de la gorra"),
-        a("content", "Inventario de fotos y ediciones para el archivo"),
-      ]),
-      d(3, "Aprobaciones clave", "Día de decisiones para poder construir sin pausas.", "scheduled", [
-        a("web", "Aprobación de la experiencia móvil completa"),
-        a("internal", "Plan técnico: rama de trabajo, vista previa y respaldo"),
-        a("email", "Proveedor y cuentas de correo de los socios"),
-        a("merch", "Aprobación del diseño de la gorra"),
-        a("sponsors", "Solicitud de métricas a los socios"),
-      ]),
-      d(4, "Optimización del sitio actual", "Mejoras sobre lo que ya existe, primero en móvil.", "scheduled", [
-        a("web", "Navegación, diseño y experiencia móvil"),
-        a("infra", "Estructura de próximos eventos y solicitud VIP"),
-      ]),
-      d(5, "Patrocinios y archivo", "Infraestructura comercial para patrocinadores y memoria de la marca.", "scheduled", [
-        a("sponsors", "Sección de patrocinadores y formulario APLICAR"),
-        a("brand", "Archivo de ediciones verificadas"),
-      ]),
-      d(6, "Gorra y correo corporativo", "Producto de marca y cuentas de correo de los socios.", "scheduled", [
-        a("merch", "Diseño final de la gorra"),
-        a("brand", "Imágenes de lanzamiento"),
-        a("email", "Creación de las cuentas de correo de los socios"),
-      ]),
-      d(7, "Día de reserva", "Festivo: margen para absorber cualquier retraso.", "scheduled", [
-        a("internal", "Reserva del calendario"),
-      ]),
-      d(8, "Tienda y analítica", "Venta de la gorra en modo prueba y medición del sitio.", "scheduled", [
-        a("merch", "Página de producto con pagos en modo prueba"),
-        a("analytics", "Eventos clave y formularios conectados"),
-        a("infra", "Configuración reutilizable de boletos para futuras ediciones"),
-      ]),
-      d(9, "SEO y control de calidad", "Todo revisado antes de mostrarlo al cliente.", "scheduled", [
-        a("seo", "SEO técnico: robots, sitemap y metadatos"),
-        a("sponsors", "Estructura de métricas para patrocinadores"),
-        a("internal", "QA completo, incluida la venta de boletos en modo prueba"),
-      ]),
-      d(10, "Revisión y lanzamiento", "Revisión con los socios y publicación.", "scheduled", [
-        a("web", "Revisión del cliente y publicación en producción"),
-        a("email", "Migración del correo corporativo (DNS/MX)"),
-      ]),
-      d(11, "Después del lanzamiento", "Verificación en vivo y activación de canales.", "scheduled", [
-        a("web", "Verificación del sitio en producción"),
-        a("merch", "Venta de la gorra en vivo"),
-        a("gbp", "Optimización de Google Business Profile (si es elegible)"),
-        a("seo", "Search Console y envío del sitemap"),
-      ]),
-      d(12, "Monitoreo", "Estabilidad y preparación de la entrega.", "scheduled", [
-        a("internal", "Monitoreo del sitio y de los formularios"),
-        a("delivery", "Documentos de entrega"),
-      ]),
-      d(13, "Recorrido de entrega", "Repaso de todo lo construido con los socios.", "scheduled", [
-        a("delivery", "Recorrido guiado con los socios"),
-      ]),
-      d(14, "Entrega final", "Paquete final y aprobación.", "scheduled", [
-        a("delivery", "Entrega del paquete final y aprobación"),
-      ]),
-    ],
+    // Client-facing day titles come from the approved roadmap
+    // (roadmap-templates.js); only the days already worked on carry a
+    // real status and activities. Every other day starts as scheduled
+    // with no activities, so nothing planned is shown as done.
+    days: withRoadmap("verano-desert-14d", {
+      0: {
+        status: "awaiting_approval",
+        activities: [
+          a("infra", "Auditoría de la infraestructura existente (sitio, hosting y boletos)", "awaiting_approval"),
+          a("brand", "Arquitectura creativa de seis capítulos definida", "done"),
+          a("web", "Hero cinemático móvil preparado en vista previa", "awaiting_approval"),
+        ],
+      },
+      1: {
+        status: "scheduled",
+        activities: [
+          a("infra", "Auditoría técnica de código, hosting y pagos (solo lectura)", "in_progress"),
+          a("seo", "Línea base de rendimiento y SEO", "in_progress"),
+          a("gbp", "Verificar elegibilidad de Google Business Profile", "blocked"),
+          a("email", "Revisión de DNS y del correo actual", "blocked"),
+        ],
+      },
+    }),
     project: {
       businessName: "VERANO DESERT®",
       projectName: "Transformación digital — 14 días",
@@ -147,7 +102,33 @@ const TEMPLATES = {
       ],
     },
   },
+
+  // Standard onboarding for any new MARTIN GROW® client. Seeds only the
+  // structure: the 14-day roadmap goes in as a DRAFT the admin adapts
+  // and approves before the client sees it. No milestones, approvals or
+  // updates are invented.
+  "mg-standard-14d": {
+    label: "MARTIN GROW® · Transformación 14 días (estándar)",
+    roadmap: "mg-standard-14d",
+    project: {
+      projectName: "Transformación digital — 14 días",
+      timezone: "America/Santo_Domingo",
+      status: "in_progress",
+      phase: "discover",
+      phases: roadmaps.standardPhases(),
+      currentActivity: "",
+      nextSteps: "",
+      milestones: [],
+      pendingApprovals: [],
+      dailyUpdates: [],
+    },
+  },
 };
+
+function getTemplateRoadmap(key) {
+  const t = TEMPLATES[key];
+  return t && t.roadmap ? t.roadmap : null;
+}
 
 function getTemplateLogo(key) {
   const t = TEMPLATES[key];
@@ -172,4 +153,4 @@ function getTemplate(key) {
   return project;
 }
 
-module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDays };
+module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDays, getTemplateRoadmap };
