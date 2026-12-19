@@ -146,14 +146,28 @@ function computeMetrics(project, now) {
   const done = milestones.filter((m) => m.status === "done").length;
   const total = milestones.length;
 
+  const documentedDays = workdayDates.map((d) => daysBetween(project.startDate, d)).filter((n) => n != null);
+  // A day counts as completed only once the agency marked it "done" and the
+  // day has actually arrived; a future day can never show as completed.
+  const lastStarted = calendarState === "past_deadline" ? totalDays : calendarState === "active" ? calendarDay : -1;
+  const completedDays = daysOf(project)
+    .filter((d) => d && d.status === "done" && Number.isInteger(d.day) && d.day <= lastStarted)
+    .map((d) => d.day)
+    .sort((a, b) => a - b);
+
   return {
     today,
     totalDays,
     calendarDay,
     calendarState,
+    // Timeline board bindings.
+    currentDay: calendarState === "active" ? calendarDay : null,
+    completedDays,
+    documentedDays,
+    launchDay: totalDays,
     daysRemaining: totalDays != null && elapsed != null ? Math.max(0, totalDays - Math.max(elapsed, 0)) : null,
     documentedWorkdays: workdayDates.length,
-    documentedDates: workdayDates.map((d) => daysBetween(project.startDate, d)).filter((n) => n != null),
+    documentedDates: documentedDays,
     milestonesDone: done,
     milestonesTotal: total,
     milestonesAwaitingApproval: milestones.filter((m) => m.status === "awaiting_approval").length,

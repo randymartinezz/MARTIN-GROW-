@@ -756,7 +756,13 @@ p.client-error-text.client-card {
   border-color: #fff;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 0 18px rgba(255, 255, 255, 0.35);
 }
-.client-day.is-documented .client-day__bar::after {
+/* Completed / documented day: soft green fill. */
+.client-day.is-complete .client-day__bar {
+  background: rgba(159, 230, 180, 0.24);
+  border-color: rgba(159, 230, 180, 0.55);
+}
+/* Today, already documented: keep the white state, add the small green dot. */
+.client-day.is-today.is-documented .client-day__bar::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -766,11 +772,32 @@ p.client-error-text.client-card {
   margin-left: -0.19rem;
   border-radius: 50%;
   background: var(--cl-accent);
-  box-shadow: 0 0 6px rgba(159, 230, 180, 0.8);
 }
-.client-day.is-delivery .client-day__bar {
+/* Current day: a soft white light that breathes. */
+.client-day.is-today .client-day__bar {
+  animation: client-day-breathe 3.2s ease-in-out infinite;
+}
+@keyframes client-day-breathe {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 0 18px rgba(255, 255, 255, 0.35); }
+  50% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 6px rgba(255, 255, 255, 0.08); }
+}
+/* Launch day: gold edge and a small star. */
+.client-day.is-launch .client-day__bar {
   border-color: rgba(243, 207, 138, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+.client-day__star {
+  font-size: 0.7rem;
+  line-height: 1;
+  color: rgba(243, 207, 138, 0.85);
+}
+.client-day.is-launch.is-complete .client-day__bar,
+.client-day.is-launch.is-today .client-day__bar {
+  border-color: rgba(243, 207, 138, 0.9);
+}
+.client-day.is-today .client-day__star { color: #b8873a; }
 .client-day__num {
   font-size: 0.6rem;
   color: var(--cl-text-faint);
@@ -780,7 +807,7 @@ p.client-error-text.client-card {
   color: var(--cl-text);
   font-weight: 700;
 }
-.client-day.is-delivery .client-day__num {
+.client-day.is-launch .client-day__num {
   color: #f3cf8a;
 }
 /* Tapped day: the same white edge the boxes already use, nothing new. */
@@ -791,7 +818,7 @@ p.client-error-text.client-card {
   color: var(--cl-text);
   font-weight: 700;
 }
-.client-day.is-delivery.is-selected .client-day__num {
+.client-day.is-launch.is-selected .client-day__num {
   color: #f3cf8a;
 }
 .client-day:focus-visible {
@@ -845,9 +872,18 @@ p.client-error-text.client-card {
   border-radius: 0.2rem;
   border: 1px solid var(--cl-glass-border);
 }
-.client-legend__dot.is-elapsed { background: rgba(255, 255, 255, 0.2); }
+.client-legend__dot.is-complete { background: rgba(159, 230, 180, 0.24); border-color: rgba(159, 230, 180, 0.55); }
 .client-legend__dot.is-today { background: rgba(255, 255, 255, 0.85); }
-.client-legend__dot.is-documented { background: var(--cl-accent); border-radius: 50%; border-color: transparent; }
+.client-legend__dot.is-elapsed { background: rgba(255, 255, 255, 0.2); }
+.client-legend__dot.is-upcoming { background: rgba(255, 255, 255, 0.03); }
+.client-legend__dot.is-launch {
+  border-color: rgba(243, 207, 138, 0.7);
+  color: rgba(243, 207, 138, 0.9);
+  font-style: normal;
+  font-size: 0.42rem;
+  line-height: 0.6rem;
+  text-align: center;
+}
 
 .client-daypanel {
   margin-top: 1rem;
@@ -950,6 +986,7 @@ p.client-error-text.client-card {
   .client-progress__fill,
   .client-day__bar { transition: none; }
   .client-status.is-working .client-status__dot { animation: none; }
+  .client-day.is-today .client-day__bar { animation: none; }
   .client-daypanel__inner { animation: none; }
 }
 
