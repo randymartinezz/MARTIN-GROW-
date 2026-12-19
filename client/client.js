@@ -241,12 +241,10 @@
   function renderTimeline(p, m) {
     var el = document.getElementById("timeline");
     var phasesEl = document.getElementById("timeline-phases");
-    var kickoff = document.getElementById("kickoff-btn");
     var total = m.totalDays;
     if (!total || total < 1 || !p.startDate) {
       el.innerHTML = '<p class="client-empty">Fechas del proyecto por definir.</p>';
       phasesEl.innerHTML = "";
-      kickoff.hidden = true;
       return;
     }
     timelineState.p = p;
@@ -255,57 +253,58 @@
     var documented = {};
     (m.documentedDates || []).forEach(function (d) { documented[d] = true; });
 
-    var prep = dayRecord(p, 0);
-    kickoff.hidden = false;
-    kickoff.textContent = "Preparación · " + fmtDate(p.startDate, false);
-    kickoff.className = "client-kickoff st-" + (prep ? prep.status : "scheduled") + (documented[0] ? " is-documented" : "");
-
     var cells = [];
     for (var d = 1; d <= total; d++) {
       var iso = addDays(p.startDate, d);
       var rec = dayRecord(p, d);
       var status = rec ? rec.status : "scheduled";
       var when = dayState(m, d);
-      var cls = "client-day is-" + when + " st-" + status;
+      var cls = "client-day";
+      if (when === "past") cls += " is-elapsed";
+      if (when === "today") cls += " is-today";
       if (documented[d]) cls += " is-documented";
       if (d === total) cls += " is-delivery";
       var label =
         "Día " + d + ", " + weekday(iso) + " " + fmtDate(iso, false) + (when === "today" ? ", hoy" : "") +
         ", " + DAY_STATUS_LABELS[status] +
-        (rec && rec.title ? ", " + rec.title : "") +
+        (documented[d] ? ", jornada documentada" : "") +
         (d === total ? ", entrega" : "");
       cells.push(
-        '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false" aria-label="' + escapeHtml(label) + '">' +
-        '<span class="client-day__label">Día</span>' +
-        '<span class="client-day__num">' + pad2(d) + "</span>" +
-        '<span class="client-day__date">' + (d === total ? "Entrega" : weekday(iso) + " " + Number(iso.slice(8, 10))) + "</span>" +
+        '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false" aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '">' +
         '<span class="client-day__bar" aria-hidden="true"></span>' +
-        '<span class="client-day__dot" aria-hidden="true"></span>' +
+        '<span class="client-day__num" aria-hidden="true">' + d + "</span>" +
         "</button>"
       );
     }
+    el.style.setProperty("--cols", String(Math.min(7, total)));
     el.innerHTML = cells.join("");
 
-    phasesEl.innerHTML = (p.phases || [])
-      .map(function (ph, i) {
-        var range = ph.startDay != null && ph.endDay != null
-          ? (ph.startDay === 0 ? "01–" + pad2(ph.endDay) : pad2(ph.startDay) + "–" + pad2(ph.endDay))
-          : "";
-        return (
-          '<div class="client-cphase' + (ph.key === p.phase ? " is-current" : "") + '" data-phase="' + escapeHtml(ph.key) + '">' +
-          '<span class="client-cphase__num">' + (i + 1) + "</span>" +
-          '<span class="client-cphase__name">' + escapeHtml(ph.label) + "</span>" +
-          (range ? '<span class="client-cphase__range">' + range + "</span>" : "") +
-          "</div>"
-        );
-      })
-      .join('<span class="client-cphase__arrow" aria-hidden="true">→</span>');
+    // Phase labels sit in one row under both rows of days, sized by how many days each covers.
+    var phases = p.phases || [];
+    var hasRanges = phases.length && phases.every(function (ph) { return ph.startDay != null && ph.endDay != null; });
+    if (!hasRanges) {
+      phasesEl.innerHTML = "";
+    } else {
+      phasesEl.style.setProperty("--days", String(total));
+      phasesEl.innerHTML = phases
+        .map(function (ph) {
+          var from = Math.max(1, ph.startDay);
+          var to = Math.min(total, ph.endDay);
+          if (to < from) return "";
+          return (
+            '<div class="client-tphase' + (ph.key === p.phase ? " is-current" : "") + '" data-phase="' + escapeHtml(ph.key) + '" style="grid-column:' + from + " / " + (to + 1) + '">' +
+            escapeHtml(ph.label) +
+            "</div>"
+          );
+        })
+        .join("");
+    }
 
     var initial = timelineState.selected;
-    if (initial == null || initial > total) {
-      initial = m.calendarState === "active" ? m.calendarDay : m.calendarState === "past_deadline" ? total : 1;
+    if (initial == null || initial < 1 || initial > total) {
+      initial = m.calendarState === "past_deadline" ? total : m.calendarState === "active" ? Math.max(1, m.calendarDay) : 1;
     }
-    selectDay(initial, false);
+    selectDay(initial);
   }
 
   function selectDay(d) {
@@ -316,22 +315,12 @@
       b.classList.toggle("is-selected", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
-    var kickoff = document.getElementById("kickoff-btn");
-    kickoff.classList.toggle("is-selected", d === 0);
-    kickoff.setAttribute("aria-pressed", d === 0 ? "true" : "false");
-    var ph = phaseForDay(timelineState.p, d);
-    Array.prototype.forEach.call(document.querySelectorAll("#timeline-phases .client-cphase"), function (c) {
-      c.classList.toggle("is-selected", !!ph && c.getAttribute("data-phase") === ph.key);
-    });
     renderDayPanel(d);
   }
 
   document.getElementById("timeline").addEventListener("click", function (e) {
     var btn = e.target.closest(".client-day");
     if (btn) selectDay(Number(btn.getAttribute("data-day")));
-  });
-  document.getElementById("kickoff-btn").addEventListener("click", function () {
-    selectDay(0);
   });
 
   function panelList(title, items, cls) {

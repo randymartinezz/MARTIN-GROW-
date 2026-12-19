@@ -79,20 +79,15 @@
         </section>
 
         <section class="client-card client-calendar" aria-labelledby="calendar-title">
-          <div class="client-calendar__head">
-            <h2 id="calendar-title">Día a día · <span id="timeline-total">14</span> días</h2>
-            <button type="button" class="client-kickoff" id="kickoff-btn" aria-pressed="false">Preparación · 18 dic</button>
+          <h2 id="calendar-title">Línea de tiempo · <span id="timeline-total">14</span> días</h2>
+          <div class="client-timeline-wrap">
+            <div class="client-timeline" id="timeline" role="group" aria-label="Días del proyecto"></div>
+            <div class="client-timeline__phases" id="timeline-phases"></div>
           </div>
-          <div class="client-calendar__grid" id="timeline" role="group" aria-label="Días del proyecto"></div>
-          <div class="client-calendar__phases" id="timeline-phases"></div>
           <div class="client-legend" aria-hidden="true">
+            <span><i class="client-legend__dot is-elapsed"></i>Transcurrido</span>
             <span><i class="client-legend__dot is-today"></i>Hoy</span>
-            <span><i class="client-legend__bar st-scheduled"></i>Programado</span>
-            <span><i class="client-legend__bar st-in_progress"></i>En curso</span>
-            <span><i class="client-legend__bar st-awaiting_approval"></i>Pendiente de aprobación</span>
-            <span><i class="client-legend__bar st-blocked"></i>Bloqueado</span>
-            <span><i class="client-legend__bar st-done"></i>Completado</span>
-            <span><i class="client-legend__dot is-documented"></i>Avance publicado</span>
+            <span><i class="client-legend__dot is-documented"></i>Jornada documentada</span>
           </div>
           <div class="client-daypanel" id="day-panel" aria-live="polite"></div>
         </section>
