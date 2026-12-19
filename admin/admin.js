@@ -1698,7 +1698,7 @@
   }
 
   // Finanzas is closed by default; the owner opens it per account.
-  var FIN_PERM_LABELS = [["ver", "Ver gastos"], ["gastos", "Gestionar gastos"], ["ingresos", "Gestionar ingresos"], ["proyecciones", "Ver proyecciones"]];
+  var FIN_PERM_LABELS = [["ver", "Ver gastos"], ["gastos", "Gestionar gastos"], ["ingresos", "Gestionar ingresos"], ["proyecciones", "Ver proyecciones"], ["planificar", "Editar presupuesto, metas y tasas"]];
   function financePerms(u) {
     var box = document.createElement("div");
     box.className = "fin-perms";
@@ -1706,7 +1706,7 @@
     title.className = "fin-perms__title";
     title.textContent = "Finanzas";
     box.appendChild(title);
-    var state = Object.assign({ ver: false, gastos: false, ingresos: false, proyecciones: false }, u.finance || {});
+    var state = Object.assign({ ver: false, gastos: false, ingresos: false, proyecciones: false, planificar: false }, u.finance || {});
     FIN_PERM_LABELS.forEach(function (p) {
       var lab = document.createElement("label");
       lab.className = "fin-check";
@@ -3356,7 +3356,7 @@
       finMeta = res.data;
       if (!finMonth) finMonth = finMeta.currentMonth;
       Array.prototype.forEach.call(document.querySelectorAll("[data-fin-write]"), function (el) { el.hidden = !canWrite(); });
-      Array.prototype.forEach.call(document.querySelectorAll("[data-fin-owner]"), function (el) { el.hidden = !finMeta.permissions.owner; });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-fin-owner]"), function (el) { el.hidden = !finMeta.permissions.planificar; });
       Array.prototype.forEach.call(document.querySelectorAll("[data-fin-income]"), function (el) { el.hidden = !finMeta.permissions.ingresos; });
       fillCategorySelects();
     });
@@ -3407,8 +3407,8 @@
     if (p.ver) tabs.push("resumen");
     if (p.ver || p.ingresos) tabs.push("ingresos");
     if (p.ver || p.gastos) tabs.push("gastos", "recurrentes");
-    if (p.ver || p.proyecciones) tabs.push("presupuesto");
-    if (p.proyecciones) tabs.push("proyecciones");
+    if (p.ver || p.proyecciones || p.planificar) tabs.push("presupuesto");
+    if (p.proyecciones || p.planificar) tabs.push("proyecciones");
     if (p.owner) tabs.push("historial");
     return tabs;
   }
@@ -4090,7 +4090,7 @@
       box.appendChild(kpiCard("Flujo de caja", ["real", "Real"], usd(c.cashFlowUsdCents), "Cobrado − gastos pagados", signClass(c.cashFlowUsdCents)));
       box.appendChild(kpiCard("Margen operativo", ["proj", "Proyectado"], c.marginRatio === null ? "Sin ventas" : pctText(c.marginRatio), "Utilidad ÷ ventas contratadas", c.marginRatio === null ? "" : signClass(c.marginRatio)));
       var goal = kpiCard("Meta del mes", null, d.target && d.target.revenue.target ? pctText(d.target.revenue.ratio) : "Sin meta",
-        d.target && d.target.revenue.target ? usd(d.target.revenue.actual) + " de " + usd(d.target.revenue.target) + " cobrados" : (finMeta.permissions.owner ? "Defínela en Proyecciones" : "El dueño aún no la define"));
+        d.target && d.target.revenue.target ? usd(d.target.revenue.actual) + " de " + usd(d.target.revenue.target) + " cobrados" : (finMeta.permissions.planificar ? "Defínela en Proyecciones" : "Aún no está definida"));
       if (d.target && d.target.revenue.target) goal.appendChild(progressBar(d.target.revenue.ratio));
       box.appendChild(goal);
       renderFinChart(d.history);
@@ -4554,7 +4554,7 @@
     var p = finProj.progress;
     if (!p) {
       box.innerHTML = '<p class="admin-empty" style="margin:0;"></p>';
-      box.firstChild.textContent = finMeta.permissions.owner ? "Aún no hay metas para " + monthLabel(finMonth).toLowerCase() + ". Usa «Editar metas»." : "El dueño aún no definió metas para este mes.";
+      box.firstChild.textContent = finMeta.permissions.planificar ? "Aún no hay metas para " + monthLabel(finMonth).toLowerCase() + ". Usa «Editar metas»." : "Aún no hay metas para este mes.";
       return;
     }
     [["Ingresos cobrados", p.revenue, true], ["Utilidad operativa (cobrado − gastos)", p.profit, false]].forEach(function (t) {

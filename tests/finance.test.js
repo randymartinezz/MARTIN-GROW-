@@ -47,7 +47,7 @@ test("only the owner and explicitly granted accounts reach Finanzas", async () =
   // Owner grants read-only to the manager.
   const g = await call(usersApi, { method: "PATCH", body: { username: "ventas1", finance: { ver: true, gastos: false, extra: true } }, cookie: owner });
   assert.equal(g.status, 200);
-  assert.deepEqual(g.data.finance, { ver: true, gastos: false, ingresos: false, proyecciones: false });
+  assert.deepEqual(g.data.finance, { ver: true, gastos: false, ingresos: false, proyecciones: false, planificar: false });
   assert.equal((await store.getUser("ventas1")).disabled, false, "granting must not touch the account state");
   assert.equal((await call(finApi, { query: { r: "expenses" }, cookie: mgr })).status, 200);
   const write = await call(finApi, { method: "POST", query: { r: "expense" }, body: { name: "x", amount: "10", category: "ia", date: "2026-12-01" }, cookie: mgr });
@@ -197,9 +197,9 @@ test("seretusol has full finance access from the start until the owner changes i
   const shared = await staff("seretusol", "manager");
   const me = await call(finApi, { query: { r: "me" }, cookie: shared });
   assert.equal(me.status, 200);
-  assert.deepEqual(me.data.permissions, { owner: false, ver: true, gastos: true, ingresos: true, proyecciones: true });
+  assert.deepEqual(me.data.permissions, { owner: false, ver: true, gastos: true, ingresos: true, proyecciones: true, planificar: true });
   const list = await call(usersApi, { cookie: owner });
-  assert.deepEqual(list.data.users.find((u) => u.username === "seretusol").finance, { ver: true, gastos: true, ingresos: true, proyecciones: true });
+  assert.deepEqual(list.data.users.find((u) => u.username === "seretusol").finance, { ver: true, gastos: true, ingresos: true, proyecciones: true, planificar: true });
   // Explicit permissions set by the owner win.
   await call(usersApi, { method: "PATCH", body: { username: "seretusol", finance: { ver: true } }, cookie: owner });
   const after = await call(finApi, { query: { r: "me" }, cookie: shared });
@@ -334,7 +334,7 @@ test("break-even: whole sales, additional sales and non-positive margins", () =>
   assert.equal(tp.salesNeeded, 3);
 });
 
-test("budgets, targets and rates: owner only; projections read real records without writing", async () => {
+test("budgets, targets and rates need the planificar grant; projections read real records without writing", async () => {
   const owner = await staff("randy", "owner");
   const mgr = await staff("ventas1", "manager", { ver: true, gastos: true, ingresos: true, proyecciones: true });
   const month = fin.currentMonth();
@@ -359,6 +359,10 @@ test("budgets, targets and rates: owner only; projections read real records with
   assert.equal(nextView.estimatedMonthEndUsdCents, 5000);
 
   assert.equal((await call(finApi, { method: "PATCH", query: { r: "target" }, cookie: mgr, body: { month, revenue: "5000" } })).status, 403);
+  assert.equal((await call(finApi, { method: "PATCH", query: { r: "rates" }, cookie: mgr, body: { commissionPct: "1", processingPct: "1" } })).status, 403);
+  const planner = await staff("seretusol", "manager");
+  const pt = await call(finApi, { method: "PATCH", query: { r: "target" }, cookie: planner, body: { month: fin.monthFromIndex(fin.monthIndex(month) + 2), revenue: "100" } });
+  assert.equal(pt.status, 200);
   await call(finApi, { method: "PATCH", query: { r: "target" }, cookie: owner, body: { month, revenue: "5000", profit: "1000" } });
   assert.equal((await call(finApi, { method: "PATCH", query: { r: "rates" }, cookie: owner, body: { commissionPct: "10", processingPct: "120" } })).data.error, "invalid_percent");
   await call(finApi, { method: "PATCH", query: { r: "rates" }, cookie: owner, body: { commissionPct: "10", processingPct: "3.5" } });

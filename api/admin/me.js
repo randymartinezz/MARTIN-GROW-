@@ -63,7 +63,7 @@ module.exports = async (req, res) => {
     if (session.role !== "sales") out.integrations = integrations();
     // Which parts of Finanzas this account may open (booleans only).
     const f = fin.access(user);
-    out.finance = { any: !!f.any, owner: !!f.owner, ver: !!f.ver, gastos: !!f.gastos, ingresos: !!f.ingresos, proyecciones: !!f.proyecciones };
+    out.finance = { any: !!f.any, owner: !!f.owner, ver: !!f.ver, gastos: !!f.gastos, ingresos: !!f.ingresos, proyecciones: !!f.proyecciones, planificar: !!f.planificar };
     res.status(200).json(out);
     return;
   }

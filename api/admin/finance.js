@@ -36,11 +36,11 @@
    Phase 3 — budget and projections
    GET   r=budget&month=              planned vs actual per category
                                                          ver|proyecciones
-   PATCH r=budget {month, version, amounts:{category: amount}}       owner
+   PATCH r=budget {month, version, amounts:{category: amount}}  planificar
    GET   r=projections&month=         break-even inputs, targets,
                                       month-end estimate         proyecciones
-   PATCH r=target {month, revenue, profit}                             owner
-   PATCH r=rates {commissionPct, processingPct}                        owner
+   PATCH r=target {month, revenue, profit}                        planificar
+   PATCH r=rates {commissionPct, processingPct}                   planificar
    GET   r=profitability              per project              ver|proyecciones
 
    Access, enforced here on every call:
@@ -112,7 +112,7 @@ module.exports = async (req, res) => {
     if (r === "me" && req.method === "GET") {
       const settings = await fin.getSettings();
       res.status(200).json({
-        permissions: { owner: !!can.owner, ver: !!can.ver, gastos: !!can.gastos, ingresos: !!can.ingresos, proyecciones: !!can.proyecciones },
+        permissions: { owner: !!can.owner, ver: !!can.ver, gastos: !!can.gastos, ingresos: !!can.ingresos, proyecciones: !!can.proyecciones, planificar: !!can.planificar },
         categories: settings.categories,
         settingsVersion: settings.version,
         commissionPct: settings.commissionPct,
@@ -259,13 +259,13 @@ module.exports = async (req, res) => {
 
     if (r === "budget") {
       if (req.method === "GET") {
-        if (!can.ver && !can.proyecciones) return deny();
+        if (!can.ver && !can.proyecciones && !can.planificar) return deny();
         if (!needMonth()) return;
         res.status(200).json(await rev.budgetView(month, by));
         return;
       }
       if (req.method === "PATCH") {
-        if (!can.owner) return deny();
+        if (!can.planificar) return deny();
         const result = await rev.setBudget(body.month, body.amounts, body.version, by);
         if (result.error) return fail(res, result);
         res.status(200).json(result);
@@ -274,14 +274,14 @@ module.exports = async (req, res) => {
     }
 
     if (r === "projections" && req.method === "GET") {
-      if (!can.proyecciones) return deny();
+      if (!can.proyecciones && !can.planificar) return deny();
       if (!needMonth()) return;
       res.status(200).json(await rev.projections(month, by));
       return;
     }
 
     if (r === "target" && req.method === "PATCH") {
-      if (!can.owner) return deny();
+      if (!can.planificar) return deny();
       const result = await rev.setTarget(body.month, body, by);
       if (result.error) return fail(res, result);
       res.status(200).json(result);
@@ -289,7 +289,7 @@ module.exports = async (req, res) => {
     }
 
     if (r === "rates" && req.method === "PATCH") {
-      if (!can.owner) return deny();
+      if (!can.planificar) return deny();
       const result = await rev.setRates(body, by);
       if (result.error) return fail(res, result);
       res.status(200).json({ commissionPct: result.settings.commissionPct, processingPct: result.settings.processingPct });

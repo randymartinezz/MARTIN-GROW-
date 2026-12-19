@@ -40,7 +40,7 @@ const store = require("./store");
 
 const { cmd } = store;
 
-const PERMISSIONS = ["ver", "gastos", "ingresos", "proyecciones"];
+const PERMISSIONS = ["ver", "gastos", "ingresos", "proyecciones", "planificar"];
 const DEFAULT_CATEGORIES = [
   ["ia", "Inteligencia artificial"],
   ["infraestructura", "Infraestructura tecnológica"],
@@ -198,12 +198,12 @@ async function updateCategories(list, version, by) {
 function access(user) {
   if (!user || user.disabled) return { any: false };
   if (user.role === "owner") {
-    return { any: true, owner: true, ver: true, gastos: true, ingresos: true, proyecciones: true };
+    return { any: true, owner: true, ver: true, gastos: true, ingresos: true, proyecciones: true, planificar: true };
   }
   // Accounts the owner authorized from the start (Randy, 19 Dec 2026):
   // full finance access until the owner sets their permissions by hand.
   const f = user.finance || (DEFAULT_GRANTS.indexOf(String(user.username || "").toLowerCase()) !== -1
-    ? { ver: true, gastos: true, ingresos: true, proyecciones: true }
+    ? { ver: true, gastos: true, ingresos: true, proyecciones: true, planificar: true }
     : {});
   const a = { owner: false };
   PERMISSIONS.forEach((p) => { a[p] = f[p] === true; });
