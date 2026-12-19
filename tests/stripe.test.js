@@ -140,6 +140,9 @@ test("an unmatched payment is assigned by hand; its refund follows it; the balan
   assert.equal(await rev.collectedForOpp(a.id), 20000);
   ov = (await call(finApi, { query: { r: "stripe" }, cookie: randy })).data;
   assert.equal(ov.pending.length, 0);
+  // Assigned items stay listed as history, with the deal they went to.
+  assert.equal(ov.recorded.length, 2);
+  assert.ok(ov.recorded.every((i) => i.oppId === a.id && i.dealLabel));
   const again = await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "assign", txnId: "txn_g1", oppId: a.id }, cookie: sere });
   assert.equal(again.status, 409);
 });

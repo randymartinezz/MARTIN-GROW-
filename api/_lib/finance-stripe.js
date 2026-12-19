@@ -466,6 +466,30 @@ async function ignore(txnId, ignored, by) {
   return { item };
 }
 
+// Recorded items stay visible as a history of who paid, with the deal
+// they went to.
+async function withDeal(items) {
+  const opps = {};
+  const contacts = {};
+  for (const it of items) {
+    if (!it.oppId) continue;
+    if (opps[it.oppId] === undefined) {
+      const o = await pipeline.getOpp(it.oppId);
+      let client = "";
+      if (o && o.contactId) {
+        if (contacts[o.contactId] === undefined) {
+          const c = await crm.getContact(o.contactId);
+          contacts[o.contactId] = c ? (c.company || c.name || "") : "";
+        }
+        client = contacts[o.contactId];
+      }
+      opps[it.oppId] = o ? (client || o.title || "") : "";
+    }
+    it.dealLabel = opps[it.oppId];
+  }
+  return items;
+}
+
 async function overview() {
   const items = await listItems(200);
   return {
@@ -473,6 +497,7 @@ async function overview() {
     state: await getState(),
     pending: items.filter((i) => i.status === "por_asignar"),
     ignored: items.filter((i) => i.status === "ignorado"),
+    recorded: await withDeal(items.filter((i) => i.status === "registrado").slice(0, 50)),
     recent: items.slice(0, 50),
   };
 }
