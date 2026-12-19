@@ -35,9 +35,11 @@ function addDaysIso(iso, n) {
 }
 
 // Stored day records, or the template's plan when the project predates
-// day records. Never derived from anything but those two sources.
+// day records. Never derived from anything but those two sources. A
+// project that has its own roadmap (draft or published) never falls back
+// to a template, so an unapproved plan can't leak through it.
 function daysOf(project) {
-  if (Array.isArray(project.days) && project.days.length) return project.days;
+  if (Array.isArray(project.days) && (project.days.length || project.roadmapDraft || project.roadmapPublishedAt)) return project.days;
   return project.template ? templates.getTemplateDays(project.template) : [];
 }
 
@@ -61,7 +63,9 @@ function publicDays(project, metrics) {
         title: d.title || "",
         summary: d.summary || "",
         status,
-        activities: (Array.isArray(d.activities) ? d.activities : []).map((a) => ({
+        // "internal" activities belong to the agency's own layer and never
+        // reach the client.
+        activities: (Array.isArray(d.activities) ? d.activities : []).filter((a) => a && a.category !== "internal").map((a) => ({
           category: ACTIVITY_CATEGORIES.indexOf(a.category) !== -1 ? a.category : "internal",
           text: a.text || "",
           status: isFuture ? "scheduled" : DAY_STATUSES.indexOf(a.status) !== -1 ? a.status : "scheduled",
@@ -214,6 +218,8 @@ function publicView(project, now) {
     })),
     dailyUpdates: updates,
     days: publicDays(project, metrics),
+    // False while the roadmap is still a draft the agency hasn't approved.
+    roadmapReady: daysOf(project).some((d) => d && d.title),
     metrics,
   };
 }

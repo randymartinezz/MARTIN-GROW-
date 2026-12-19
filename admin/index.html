@@ -254,8 +254,9 @@
             <input id="nc-business-name" type="text" placeholder="VERANO DESERT®" />
           </div>
           <div class="admin-field">
-            <label for="nc-start-date">Fecha de inicio</label>
+            <label for="nc-start-date">Fecha de inicio (preparación)</label>
             <input id="nc-start-date" type="date" />
+            <p class="admin-hint" style="margin-top:0.35rem;">Con la plantilla estándar, el Día 1 es el día siguiente y el Día 14 (entrega) se calcula solo. La hoja de ruta queda en borrador hasta que la apruebes.</p>
           </div>
           <div class="admin-field">
             <label for="nc-delivery-date">Fecha de entrega</label>
@@ -284,6 +285,7 @@
         <div class="admin-metrics-strip" id="pr-metrics"></div>
         <p class="admin-hint" style="margin:0 0 1.2rem;">El progreso se calcula solo a partir de hitos marcados “Completado (aprobado y verificado)”. No se puede escribir un porcentaje a mano.</p>
         <div class="admin-field" id="pr-template-wrap" hidden>
+          <select id="pr-template-select" style="margin-bottom:0.5rem;"></select>
           <button type="button" class="admin-btn admin-btn--ghost" id="pr-apply-template">Aplicar plantilla a este proyecto vacío</button>
         </div>
         <form id="project-update-form">
@@ -341,8 +343,23 @@
           <button type="submit" class="admin-btn">Guardar cambios</button>
           <p class="admin-error-text" id="project-update-error" hidden></p>
         </form>
-        <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Días (lo que ve el cliente)</h3>
-        <p class="admin-hint" style="margin:0 0 0.9rem;">Cada día tiene título, resumen, estado y actividades por área. Los días futuros siempre se muestran al cliente como “Programado”. Un día pasado sin estado definido aparece como “En curso”.</p>
+        <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Hoja de ruta de 14 días (títulos para el cliente)</h3>
+        <p class="admin-hint" style="margin:0 0 0.6rem;">Un título y una descripción breve por día, adaptados al alcance aprobado del cliente. Los cambios quedan en borrador y el cliente no los ve hasta que los apruebes y publiques. El Día 14 es siempre la entrega.</p>
+        <p class="admin-hint" id="pr-roadmap-state" style="margin:0 0 0.6rem;"></p>
+        <div class="admin-subrow" style="margin-bottom:0.6rem;">
+          <select id="pr-roadmap-template"></select>
+          <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="pr-roadmap-load">Cargar como borrador</button>
+        </div>
+        <div id="pr-roadmap" hidden></div>
+        <div id="pr-roadmap-actions" hidden>
+          <button type="button" class="admin-btn admin-btn--ghost" id="pr-roadmap-save">Guardar borrador</button>
+          <button type="button" class="admin-btn" id="pr-roadmap-publish">Aprobar y publicar al cliente</button>
+          <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="pr-roadmap-discard">Descartar borrador</button>
+        </div>
+        <p class="admin-error-text" id="pr-roadmap-error" hidden></p>
+        <p class="admin-hint" id="pr-roadmap-saved" hidden></p>
+        <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Días: estado, actividades y notas internas</h3>
+        <p class="admin-hint" style="margin:0 0 0.9rem;">El estado y las actividades visibles salen en el portal. Los días futuros siempre se muestran al cliente como “Programado”, y un día pasado nunca cuenta como completado por la fecha. La sección “Interno” (tareas, responsable o agente, dependencias, notas y evidencia) nunca sale del panel.</p>
         <div id="pr-days"></div>
         <button type="button" class="admin-btn" id="pr-save-days">Guardar días</button>
         <p class="admin-error-text" id="pr-days-error" hidden></p>

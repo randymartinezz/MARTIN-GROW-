@@ -7,7 +7,16 @@
          update, same shape as api/admin/lead.js's PATCH. Supported:
            businessName, projectName, startDate, deliveryDate, timezone,
            status, phase, currentActivity, nextSteps,
-           milestones[], pendingApprovals[], days[] (full replace)
+           milestones[], pendingApprovals[],
+           days[]  — status, client activities and the internal layer
+                     (tasks, owner, dependencies, notes, evidence). Day
+                     titles/summaries are NOT changed here: they belong
+                     to the roadmap and need approval (below).
+           roadmapDraft [{ day, title, summary }]  — save the draft
+           loadRoadmap "<key>"   — load a roadmap template as the draft
+           publishRoadmap true   — approve the draft and publish it to
+                                   the client (owner + manager)
+           discardRoadmap true   — drop the draft
            addDailyUpdate { date, title, summary, status }
            updateAction { id, action: publish|unpublish|delete }
            applyTemplate "<key>"  (only fills empty lists — never
@@ -29,6 +38,7 @@ const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const model = require("../_lib/project-model");
 const templates = require("../_lib/project-templates");
+const roadmaps = require("../_lib/roadmap-templates");
 
 const CLIENT_ID_PATTERN = /^[a-z0-9-]{2,64}$/;
 const ID_PATTERN = /^[a-z0-9_-]{1,64}$/i;
@@ -111,8 +121,25 @@ function validApprovals(list, previous, today) {
   return out;
 }
 
-function validDays(list) {
+const INTERNAL_FIELDS = { tasks: 4000, owner: 200, dependencies: 1000, notes: 4000, evidence: 4000 };
+
+function validInternal(v) {
+  const out = {};
+  if (!v || typeof v !== "object") return out;
+  Object.keys(INTERNAL_FIELDS).forEach((k) => {
+    const val = sanitize(v[k], INTERNAL_FIELDS[k]);
+    if (val) out[k] = val;
+  });
+  return out;
+}
+
+// Status, activities and internal notes per day. Titles and summaries
+// are kept from the stored record: they only change through the
+// roadmap draft → approve → publish flow.
+function validDays(list, previous) {
   if (!Array.isArray(list) || list.length > 40) return null;
+  const prevByDay = {};
+  (previous || []).forEach((p) => { if (p && Number.isInteger(p.day)) prevByDay[p.day] = p; });
   const out = [];
   const seen = {};
   for (const d of list) {
@@ -132,7 +159,25 @@ function validDays(list) {
       if (model.DAY_STATUSES.indexOf(a.status) === -1) return null;
       activities.push({ category: a.category, text, status: a.status });
     }
-    out.push({ day, title: sanitize(d.title, 120), summary: sanitize(d.summary, 500), status: d.status, activities });
+    const prev = prevByDay[day] || {};
+    const rec = { day, title: prev.title || "", summary: prev.summary || "", status: d.status, activities };
+    const internal = d.internal !== undefined ? validInternal(d.internal) : prev.internal;
+    if (internal && Object.keys(internal).length) rec.internal = internal;
+    out.push(rec);
+  }
+  return out.sort((x, y) => x.day - y.day);
+}
+
+function validRoadmap(list) {
+  if (!Array.isArray(list) || !list.length || list.length > 40) return null;
+  const out = [];
+  const seen = {};
+  for (const d of list) {
+    if (!d || typeof d !== "object") return null;
+    const day = Number(d.day);
+    if (!Number.isInteger(day) || day < 0 || day > 60 || seen[day]) return null;
+    seen[day] = true;
+    out.push({ day, title: sanitize(d.title, 120), summary: sanitize(d.summary, 500) });
   }
   return out.sort((x, y) => x.day - y.day);
 }
@@ -211,6 +256,7 @@ module.exports = async (req, res) => {
       clientView: model.publicView(project),
       accounts: await accountSummaries(clientId),
       templates: templates.listTemplates(),
+      roadmaps: roadmaps.listRoadmaps(),
     });
     return;
   }
@@ -302,7 +348,7 @@ module.exports = async (req, res) => {
     }
 
     if (body.days !== undefined) {
-      const days = validDays(body.days);
+      const days = validDays(body.days, model.daysOf(existing));
       if (!days) {
         res.status(400).json({ error: "invalid_days" });
         return;
@@ -366,6 +412,62 @@ module.exports = async (req, res) => {
       patch.dailyUpdates = updates;
     }
 
+    if (body.roadmapDraft !== undefined) {
+      const draftDays = validRoadmap(body.roadmapDraft);
+      if (!draftDays) {
+        res.status(400).json({ error: "invalid_roadmap" });
+        return;
+      }
+      patch.roadmapDraft = {
+        source: (existing.roadmapDraft && existing.roadmapDraft.source) || "manual",
+        days: draftDays,
+        updatedAt: new Date().toISOString(),
+        updatedBy: session.username,
+      };
+    }
+
+    if (body.loadRoadmap !== undefined) {
+      const key = String(body.loadRoadmap);
+      const draftDays = roadmaps.getRoadmap(key);
+      if (!draftDays) {
+        res.status(400).json({ error: "invalid_roadmap_template" });
+        return;
+      }
+      patch.roadmapDraft = { source: key, days: draftDays, updatedAt: new Date().toISOString(), updatedBy: session.username };
+      if (!Array.isArray(existing.phases) || !existing.phases.length) patch.phases = roadmaps.standardPhases();
+    }
+
+    if (body.discardRoadmap === true) {
+      patch.roadmapDraft = null;
+    }
+
+    if (body.publishRoadmap === true) {
+      const draft = patch.roadmapDraft || existing.roadmapDraft;
+      if (!draft || !Array.isArray(draft.days) || !draft.days.length) {
+        res.status(400).json({ error: "no_roadmap_draft" });
+        return;
+      }
+      if (draft.days.some((d) => !d.title)) {
+        res.status(400).json({ error: "roadmap_missing_titles" });
+        return;
+      }
+      // Titles and summaries change; status, activities and internal
+      // notes of each day are kept exactly as they were.
+      const byDay = {};
+      (patch.days || model.daysOf(existing)).forEach((d) => { if (d && Number.isInteger(d.day)) byDay[d.day] = Object.assign({}, d); });
+      draft.days.forEach((d) => {
+        const rec = byDay[d.day] || { day: d.day, status: "scheduled", activities: [] };
+        rec.title = d.title;
+        rec.summary = d.summary;
+        byDay[d.day] = rec;
+      });
+      patch.days = Object.keys(byDay).map((k) => byDay[k]).sort((x, y) => x.day - y.day);
+      patch.roadmapDraft = null;
+      patch.roadmapPublishedAt = new Date().toISOString();
+      patch.roadmapPublishedBy = session.username;
+      patch.roadmapSource = draft.source || "manual";
+    }
+
     if (body.applyTemplate !== undefined) {
       const t = templates.getTemplate(String(body.applyTemplate));
       if (!t) {
@@ -381,6 +483,11 @@ module.exports = async (req, res) => {
       }
       if (isEmpty(existing.phases)) patch.phases = t.phases;
       if (isEmpty(existing.days) && Array.isArray(t.days)) patch.days = t.days;
+      const roadmapKey = templates.getTemplateRoadmap(String(body.applyTemplate));
+      if (roadmapKey && isEmpty(existing.days) && !existing.roadmapDraft) {
+        patch.days = [];
+        patch.roadmapDraft = { source: roadmapKey, days: roadmaps.getRoadmap(roadmapKey), updatedAt: new Date().toISOString(), updatedBy: session.username };
+      }
       ["projectName", "timezone", "status", "currentActivity", "nextSteps", "startDate", "deliveryDate"].forEach((k) => {
         if (!existing[k]) patch[k] = t[k];
       });
@@ -395,13 +502,14 @@ module.exports = async (req, res) => {
     patch.updatedAt = new Date().toISOString();
     patch.updatedBy = session.username;
     const merged = Object.assign({}, existing, patch);
+    if (merged.roadmapDraft === null) delete merged.roadmapDraft;
     // Legacy field from before progress was derived — drop it so it
     // can never be read as the real number.
     delete merged.verifiedProgressPercent;
     await store.saveProject(clientId, merged);
     res.status(200).json({
       clientId,
-      project: Object.assign({}, merged, { dailyUpdates: model.normalizeUpdates(merged.dailyUpdates) }),
+      project: Object.assign({}, merged, { dailyUpdates: model.normalizeUpdates(merged.dailyUpdates), days: model.daysOf(merged) }),
       metrics: model.computeMetrics(merged),
       clientView: model.publicView(merged),
     });

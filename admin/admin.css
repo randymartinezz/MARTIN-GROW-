@@ -1046,3 +1046,44 @@ table.admin-table {
 #pr-save-days {
   margin-top: 0.4rem;
 }
+.admin-day__internal {
+  border-top: 1px dashed var(--adm-glass-border);
+  padding-top: 0.5rem;
+  margin-top: 0.25rem;
+}
+.admin-day__internal summary {
+  padding: 0.2rem 0;
+  font-size: 0.78rem;
+  color: var(--adm-text-faint);
+}
+.admin-day__internal input,
+.admin-day__internal textarea,
+.admin-roadmap-row input,
+.admin-roadmap-row textarea,
+#pr-roadmap-template,
+#pr-template-select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.55rem 0.7rem;
+  margin-top: 0.4rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  color: var(--adm-text);
+}
+.admin-day__internal textarea,
+.admin-roadmap-row textarea {
+  min-height: 3rem;
+}
+.admin-roadmap-row {
+  padding: 0.65rem 0.85rem;
+}
+#pr-roadmap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.2rem;
+}

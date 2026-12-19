@@ -19,6 +19,7 @@ const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const model = require("../_lib/project-model");
 const templates = require("../_lib/project-templates");
+const roadmaps = require("../_lib/roadmap-templates");
 
 const CLIENT_ID_PATTERN = /^[a-z0-9-]{2,64}$/;
 const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
@@ -131,6 +132,24 @@ module.exports = async (req, res) => {
         if (model.isDate(body.startDate)) base.startDate = body.startDate;
         if (model.isDate(body.deliveryDate)) base.deliveryDate = body.deliveryDate;
         base.template = String(body.template);
+        if (!base.businessName) base.businessName = clientId;
+        // A 14-day roadmap template: day 14 is delivery, so the delivery
+        // date follows the agreed start date unless one was typed. The
+        // roadmap itself starts as a draft the admin approves before the
+        // client sees it.
+        const roadmapKey = templates.getTemplateRoadmap(base.template);
+        if (roadmapKey) {
+          if (!model.isDate(base.startDate)) {
+            res.status(400).json({ error: "start_date_required" });
+            return;
+          }
+          if (!model.isDate(body.deliveryDate)) {
+            const t = Date.parse(base.startDate + "T00:00:00Z") + roadmaps.LAUNCH_DAY * 86400000;
+            base.deliveryDate = new Date(t).toISOString().slice(0, 10);
+          }
+          base.days = [];
+          base.roadmapDraft = { source: roadmapKey, days: roadmaps.getRoadmap(roadmapKey), updatedAt: new Date().toISOString(), updatedBy: session.username };
+        }
         const stamp = new Date().toISOString();
         base.dailyUpdates = base.dailyUpdates.map((u) => Object.assign({}, u, { publishedAt: u.status === "published" ? stamp : null, postedBy: session.username }));
       }
