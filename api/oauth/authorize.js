@@ -15,7 +15,7 @@
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const mcp = require("../_lib/mcp-auth");
-const { parseBody, clientIp } = require("../_lib/http");
+const { parseBody, clientIp, origin } = require("../_lib/http");
 
 const RATE_LIMIT_MAX = 8;
 const RATE_LIMIT_WINDOW_SECONDS = 600;
@@ -63,9 +63,11 @@ ${error ? `<div class="err">${esc(error)}</div>` : ""}
 </form>`;
 }
 
-function redirect(res, uri, query) {
+// Every answer carries iss (RFC 9207), equal to the metadata issuer.
+function redirect(req, res, uri, query) {
   const u = new URL(uri);
   Object.keys(query).forEach((k) => { if (query[k]) u.searchParams.set(k, query[k]); });
+  u.searchParams.set("iss", origin(req));
   secure(res);
   res.setHeader("Location", u.toString());
   res.status(302).send("");
@@ -80,13 +82,13 @@ module.exports = async (req, res) => {
   if (check.error && !check.redirect) {
     return page(res, 400, "<h1>Solicitud no válida</h1><p>Esta conexión no viene de ChatGPT o está incompleta. Vuelve a intentarlo desde ChatGPT.</p>");
   }
-  if (check.error) return redirect(res, raw.redirect_uri, { error: check.error, state: raw.state });
+  if (check.error) return redirect(req, res, raw.redirect_uri, { error: check.error, state: raw.state });
 
   if (req.method === "GET") return page(res, 200, form(raw));
   if (req.method !== "POST") return page(res, 405, "<h1>Método no permitido</h1>");
 
   if (q.decision !== "allow") {
-    return redirect(res, check.params.redirect_uri, { error: "access_denied", state: check.params.state });
+    return redirect(req, res, check.params.redirect_uri, { error: "access_denied", state: check.params.state });
   }
   try {
     const count = await store.incrementRateLimit("admin_login:" + clientIp(req), RATE_LIMIT_WINDOW_SECONDS);
@@ -101,5 +103,5 @@ module.exports = async (req, res) => {
   if (!ok) return page(res, 401, form(raw, "Usuario o contraseña incorrectos."));
   if (!mcp.userAllowed(user)) return page(res, 403, form(raw, "Solo las cuentas Owner y Manager pueden conectar ChatGPT."));
   const code = await mcp.issueCode(user, check.params);
-  return redirect(res, check.params.redirect_uri, { code, state: check.params.state });
+  return redirect(req, res, check.params.redirect_uri, { code, state: check.params.state });
 };
