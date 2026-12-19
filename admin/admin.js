@@ -27,6 +27,7 @@
     api("/api/admin/me").then(function (res) {
       hide(viewLoading);
       if (res.ok) {
+        hide(viewLogin);
         currentUser = res.data;
         enterDashboard();
       } else {
@@ -57,64 +58,167 @@
           show(loginError);
           return;
         }
-        currentUser = res.data;
         hide(viewLogin);
-        enterDashboard();
+        // Re-read the account (profile, integrations) the same way a reload does.
+        checkSession();
       });
   });
 
-  document.getElementById("logout-btn").addEventListener("click", function () {
+  function logout() {
     api("/api/admin/logout", { method: "POST" }).then(function () {
+      window.location.hash = "";
       window.location.reload();
     });
-  });
+  }
+  document.getElementById("logout-btn").addEventListener("click", logout);
+  document.getElementById("security-logout").addEventListener("click", logout);
 
   /* ----------------------------- Dashboard shell ----------------------- */
-  function enterDashboard() {
-    document.getElementById("current-user-username").textContent = currentUser.username;
-    document.getElementById("current-user-role").textContent = ROLE_LABELS[currentUser.role] || currentUser.role;
-    if (currentUser.role === "owner") {
-      show(document.getElementById("nav-users-btn"));
-    }
-    show(viewDashboard);
-    loadOverview();
-    if (currentUser.role === "sales") {
-      // Sales reps work only in the CRM (their own deals and contacts);
-      // the lead table, lead metrics, calendar and clients stay with
-      // owner/manager, and the server enforces the same split.
-      ["nav-leads-btn", "nav-clients-btn", "lead-metrics", "view-calendar", "view-leads"].forEach(function (id) {
-        hide(document.getElementById(id));
-      });
-      document.querySelector('[data-view-tab="pipeline"]').click();
-      return;
-    }
-    loadMetrics();
-    loadLeads();
-    // The calendar is permanently on the dashboard (no tab): load it on entry.
-    if (calInitialized) { loadCalendarGrid(); loadUpcoming(); } else initCalendarTab();
+  // Left sidebar (drawer on mobile) + one page at a time. Pages are the
+  // existing sections; only their container changed. Each module shows
+  // only for the roles the server already allows (data-roles), so no
+  // menu item leads to a page that would be refused.
+  var ROLE_LABELS = { owner: "Owner", manager: "Manager", sales: "Ventas" };
+  var PAGE_LABELS = {
+    overview: "Resumen", calendar: "Calendario", leads: "Prospectos", contacts: "Contactos", pipeline: "Pipeline",
+    tasks: "Seguimientos", clients: "Clientes", projects: "Proyectos", settings: "Configuración",
+  };
+  var SETTINGS_TABS = ["profile", "team", "company", "integrations", "notifications", "security"];
+  var currentPage = null;
+  var sidebar = document.getElementById("mg-sidebar");
+  var scrim = document.getElementById("mg-scrim");
+  var menuOpenBtn = document.getElementById("mg-menu-open");
+  var userMenu = document.getElementById("user-menu");
+  var userMenuBtn = document.getElementById("user-menu-btn");
+
+  function allowed(el) {
+    var roles = (el.getAttribute("data-roles") || "").split(" ");
+    return roles.indexOf(currentUser.role) !== -1;
+  }
+  function pageAllowed(page) {
+    var btn = document.querySelector('.mg-sidebar [data-view-tab="' + page + '"]');
+    return Boolean(btn) && allowed(btn);
   }
 
-  var ROLE_LABELS = { owner: "Owner", manager: "Manager", sales: "Ventas" };
-
-  var tabButtons = Array.prototype.slice.call(document.querySelectorAll("[data-view-tab]"));
-  tabButtons.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var tab = btn.getAttribute("data-view-tab");
-      tabButtons.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
-      hide(document.getElementById("view-leads"));
-      hide(document.getElementById("view-contacts"));
-      hide(document.getElementById("view-pipeline"));
-      hide(document.getElementById("view-tasks"));
-      hide(document.getElementById("view-clients"));
-      hide(document.getElementById("view-users"));
-      show(document.getElementById("view-" + tab));
-      if (tab === "users") loadUsers();
-      if (tab === "clients") loadClients();
-      if (tab === "contacts") loadContacts();
-      if (tab === "pipeline") loadPipeline();
-      if (tab === "tasks") loadTasks();
-    });
+  function setDrawer(open) {
+    sidebar.classList.toggle("is-open", open);
+    scrim.hidden = !open;
+    menuOpenBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    document.body.classList.toggle("mg-drawer-open", open);
+  }
+  menuOpenBtn.addEventListener("click", function () { setDrawer(true); });
+  scrim.addEventListener("click", function () { setDrawer(false); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!userMenu.hidden) setUserMenu(false);
+    else if (sidebar.classList.contains("is-open")) setDrawer(false);
   });
+
+  function setUserMenu(open) {
+    userMenu.hidden = !open;
+    userMenuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  userMenuBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    setUserMenu(userMenu.hidden);
+  });
+  document.addEventListener("click", function (e) {
+    if (!userMenu.hidden && !userMenu.contains(e.target)) setUserMenu(false);
+  });
+
+  // The calendar lives on the Resumen page and also has its own page:
+  // the same section moves between the two slots (no second calendar).
+  function placeCalendar(page) {
+    var cal = document.getElementById("view-calendar");
+    var slot = document.getElementById(page === "calendar" ? "calendar-page-slot" : "overview-calendar-slot");
+    if (cal.parentNode !== slot) slot.appendChild(cal);
+  }
+
+  function showPage(page, sub, fromHash) {
+    if (!pageAllowed(page)) page = "overview";
+    currentPage = page;
+    Array.prototype.slice.call(document.querySelectorAll("#view-dashboard [data-page]")).forEach(function (el) {
+      el.hidden = el.getAttribute("data-page") !== page;
+    });
+    Array.prototype.slice.call(document.querySelectorAll(".mg-sidebar [data-view-tab]")).forEach(function (b) {
+      var on = b.getAttribute("data-view-tab") === page;
+      b.classList.toggle("is-active", on);
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    document.getElementById("mg-page-label").textContent = PAGE_LABELS[page] || "";
+    document.title = "MARTIN GROW® — " + (PAGE_LABELS[page] || "Panel");
+    if (page === "overview" || page === "calendar") placeCalendar(page);
+    if (page === "overview") {
+      loadOverview();
+      if (currentUser.role !== "sales") loadMetrics();
+    }
+    if (page === "leads") loadLeads();
+    if (page === "contacts") loadContacts();
+    if (page === "pipeline") loadPipeline();
+    if (page === "tasks") loadTasks();
+    if (page === "projects") loadClients();
+    if (page === "clients") loadClientDirectory();
+    if (page === "settings") showSettings(sub);
+    var hash = "#/" + page + (page === "settings" ? "/" + currentSettingsTab : "");
+    if (window.location.hash !== hash) history.replaceState(null, "", hash);
+    setDrawer(false);
+    setUserMenu(false);
+    window.scrollTo(0, 0);
+  }
+
+  Array.prototype.slice.call(document.querySelectorAll("[data-view-tab]")).forEach(function (btn) {
+    btn.addEventListener("click", function () { showPage(btn.getAttribute("data-view-tab")); });
+  });
+  Array.prototype.slice.call(document.querySelectorAll("[data-settings-go]")).forEach(function (btn) {
+    btn.addEventListener("click", function () { showPage("settings", btn.getAttribute("data-settings-go")); });
+  });
+
+  function routeFromHash() {
+    var parts = (window.location.hash || "").replace(/^#\/?/, "").split("/");
+    showPage(parts[0] || "overview", parts[1], true);
+  }
+  window.addEventListener("hashchange", function () { if (currentUser) routeFromHash(); });
+
+  function initials(name) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  }
+  function paintAvatar(el, profile) {
+    el.innerHTML = "";
+    if (profile && profile.avatar) {
+      var img = document.createElement("img");
+      img.src = profile.avatar;
+      img.alt = "";
+      el.appendChild(img);
+    } else {
+      el.textContent = initials((profile && profile.displayName) || currentUser.username);
+    }
+  }
+  function renderCurrentUser() {
+    var p = currentUser.profile || {};
+    document.getElementById("current-user-username").textContent = p.displayName || currentUser.username;
+    document.getElementById("current-user-role").textContent = ROLE_LABELS[currentUser.role] || currentUser.role;
+    paintAvatar(document.getElementById("current-user-avatar"), p);
+  }
+
+  function enterDashboard() {
+    renderCurrentUser();
+    Array.prototype.slice.call(document.querySelectorAll("[data-roles]")).forEach(function (el) {
+      el.hidden = !allowed(el);
+    });
+    show(viewDashboard);
+    if (currentUser.role === "sales") {
+      // Sales reps work only in the CRM (their own deals and contacts);
+      // lead metrics and the calendar stay with owner/manager, and the
+      // server enforces the same split.
+      hide(document.getElementById("lead-metrics"));
+      hide(document.getElementById("view-calendar"));
+    } else {
+      // The calendar is always on the Resumen page: load it on entry.
+      if (calInitialized) { loadCalendarGrid(); loadUpcoming(); } else initCalendarTab();
+    }
+    routeFromHash();
+  }
 
   /* ------------------------------- Metrics ------------------------------ */
   function loadMetrics() {
@@ -1114,7 +1218,7 @@
     var id = currentOpp && currentOpp.projectClientId;
     if (!id) return;
     hide(oppModal);
-    document.querySelector('[data-view-tab="clients"]').click();
+    showPage("projects");
     openProject(id);
   });
 
@@ -1354,7 +1458,7 @@
         var row = document.createElement("div");
         row.className = "admin-user-row";
         row.innerHTML =
-          '<div class="admin-user-row__meta">' + escapeHtml(u.username) +
+          '<div class="admin-user-row__meta">' + escapeHtml(u.displayName ? u.displayName + " · " + u.username : u.username) +
           '<small>' + (ROLE_LABELS[u.role] || u.role) + (u.disabled ? " · Deshabilitado" : "") + "</small></div>";
         if (u.role !== "owner") {
           var toggleBtn = document.createElement("button");
@@ -1424,21 +1528,9 @@
   });
 
   /* --------------------------- Change own password -------------------------- */
-  var passwordModal = document.getElementById("password-modal-backdrop");
   var changePasswordForm = document.getElementById("change-password-form");
   var changePasswordError = document.getElementById("change-password-error");
   var changePasswordSuccess = document.getElementById("change-password-success");
-
-  document.getElementById("change-password-btn").addEventListener("click", function () {
-    changePasswordForm.reset();
-    hide(changePasswordError);
-    hide(changePasswordSuccess);
-    show(passwordModal);
-  });
-  document.getElementById("password-modal-close").addEventListener("click", function () { hide(passwordModal); });
-  passwordModal.addEventListener("click", function (e) {
-    if (e.target === passwordModal) hide(passwordModal);
-  });
 
   changePasswordForm.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -2536,6 +2628,190 @@
       document.getElementById("du-summary").value = "";
     });
   });
+
+  /* ------------------------------ Settings ------------------------------ */
+  var currentSettingsTab = "profile";
+
+  function showSettings(tab) {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-settings-tab]"));
+    var ok = tabs.filter(allowed).map(function (b) { return b.getAttribute("data-settings-tab"); });
+    if (ok.indexOf(tab) === -1) tab = ok.indexOf(currentSettingsTab) !== -1 && !tab ? currentSettingsTab : "profile";
+    currentSettingsTab = tab;
+    tabs.forEach(function (b) {
+      var on = b.getAttribute("data-settings-tab") === tab;
+      b.classList.toggle("is-active", on);
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    Array.prototype.slice.call(document.querySelectorAll("[data-settings-panel]")).forEach(function (el) {
+      el.hidden = el.getAttribute("data-settings-panel") !== tab;
+    });
+    if (tab === "profile") fillProfile();
+    if (tab === "team") {
+      var owner = currentUser.role === "owner";
+      document.getElementById("team-owner-only").hidden = !owner;
+      document.getElementById("team-not-owner").hidden = owner;
+      if (owner) loadUsers();
+    }
+    if (tab === "integrations") renderIntegrations();
+    if (tab === "notifications") renderNotifications();
+  }
+  Array.prototype.slice.call(document.querySelectorAll("[data-settings-tab]")).forEach(function (b) {
+    b.addEventListener("click", function () { showPage("settings", b.getAttribute("data-settings-tab")); });
+  });
+
+  /* My profile */
+  var profileForm = document.getElementById("profile-form");
+  var pendingAvatar; // undefined = unchanged, null = remove, string = new image
+
+  function fillProfile() {
+    var p = currentUser.profile || {};
+    pendingAvatar = undefined;
+    document.getElementById("profile-name").value = p.displayName || "";
+    document.getElementById("profile-email").value = p.email || "";
+    document.getElementById("profile-username").value = currentUser.username;
+    document.getElementById("profile-role").value = ROLE_LABELS[currentUser.role] || currentUser.role;
+    paintAvatar(document.getElementById("profile-avatar"), p);
+    hide(document.getElementById("profile-error"));
+    hide(document.getElementById("profile-success"));
+    changePasswordForm.reset();
+    hide(changePasswordError);
+    hide(changePasswordSuccess);
+  }
+
+  // Resize in the browser: a square 160 px JPEG (~10-20 KB) is all the
+  // server accepts, so the original photo never leaves the device.
+  function resizeImage(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = reject;
+        img.onload = function () {
+          var size = 160;
+          var side = Math.min(img.width, img.height);
+          var canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  document.getElementById("profile-avatar-input").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    resizeImage(file).then(function (dataUrl) {
+      pendingAvatar = dataUrl;
+      paintAvatar(document.getElementById("profile-avatar"), { avatar: dataUrl });
+    }, function () {
+      var err = document.getElementById("profile-error");
+      err.textContent = "No se pudo leer esa imagen.";
+      show(err);
+    });
+  });
+  document.getElementById("profile-avatar-remove").addEventListener("click", function () {
+    pendingAvatar = null;
+    paintAvatar(document.getElementById("profile-avatar"), { displayName: document.getElementById("profile-name").value });
+  });
+
+  profileForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = document.getElementById("profile-error");
+    var ok = document.getElementById("profile-success");
+    hide(err);
+    hide(ok);
+    var body = {
+      displayName: document.getElementById("profile-name").value,
+      email: document.getElementById("profile-email").value,
+    };
+    if (pendingAvatar !== undefined) body.avatar = pendingAvatar;
+    var btn = profileForm.querySelector("button[type=submit]");
+    btn.disabled = true;
+    api("/api/admin/me", { method: "PATCH", body: JSON.stringify(body) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        err.textContent = { invalid_email: "Revisa el email.", invalid_avatar: "La imagen no es válida o es demasiado grande." }[res.data && res.data.error] || "No se pudo guardar el perfil.";
+        show(err);
+        return;
+      }
+      currentUser.profile = res.data.profile;
+      pendingAvatar = undefined;
+      renderCurrentUser();
+      paintAvatar(document.getElementById("profile-avatar"), currentUser.profile);
+      show(ok);
+    });
+  });
+
+  /* Integrations and notifications: read-only status from /api/admin/me
+     (booleans only; keys are managed in Vercel). */
+  function statusRow(title, on, detail) {
+    return '<div class="mg-integration"><div><div class="mg-integration__title">' + escapeHtml(title) + "</div>" +
+      '<div class="mg-integration__detail">' + escapeHtml(detail) + "</div></div>" +
+      '<span class="mg-status ' + (on ? "is-on" : "is-off") + '">' + (on ? "Activo" : "No configurado") + "</span></div>";
+  }
+  function renderIntegrations() {
+    var i = currentUser.integrations || {};
+    var st = currentUser.store || {};
+    document.getElementById("integrations-list").innerHTML =
+      statusRow("Base de datos", !!st.configured, st.database === "production" ? "Producción" : "Vista previa (aislada de producción)") +
+      statusRow("Calendly: reuniones", !!i.calendlyApi, "Lee las reuniones para el Calendario y los perfiles de contacto.") +
+      statusRow("Calendly: confirmación de citas", !!i.calendlyWebhook, "Marca la cita como confirmada cuando alguien reserva.") +
+      statusRow("Google Calendar", !!i.calendlyApi, "Disponibilidad gestionada a través de Calendly; el panel no se conecta directamente.") +
+      statusRow("Email de avisos", !!i.leadEmail, "Envía un aviso al equipo por cada nueva solicitud.");
+  }
+  function renderNotifications() {
+    var i = currentUser.integrations || {};
+    var staff = currentUser.role !== "sales";
+    document.getElementById("notifications-list").innerHTML =
+      (staff ? statusRow("Nueva solicitud del formulario", !!i.leadEmail, "Email al buzón del equipo configurado en Vercel.") : "") +
+      statusRow("Seguimientos vencidos", true, "Se muestran en Resumen y en Seguimientos (dentro del panel, sin email).") +
+      statusRow("Próximo contacto vencido", true, "Se muestra en Resumen a partir de las fechas del Pipeline.");
+  }
+
+  /* ------------------------------ Clients ------------------------------- */
+  // Directory of client businesses and their portal accounts; the same
+  // records Proyectos manages (no second client database).
+  var clientDirectory = [];
+  function renderClientDirectory() {
+    var q = document.getElementById("clientdir-search").value.trim().toLowerCase();
+    var rows = clientDirectory.filter(function (c) {
+      return !q || [c.businessName, c.clientId].concat(c.accounts || []).join(" ").toLowerCase().indexOf(q) !== -1;
+    });
+    var tbody = document.getElementById("clientdir-tbody");
+    tbody.innerHTML = "";
+    document.getElementById("clientdir-count").textContent = clientDirectory.length ? "(" + clientDirectory.length + ")" : "";
+    document.getElementById("clientdir-empty").hidden = rows.length > 0;
+    rows.forEach(function (c) {
+      var tr = document.createElement("tr");
+      tr.className = "admin-row-click";
+      var accounts = (c.accounts || []).length ? (c.accounts || []).map(escapeHtml).join(", ") : '<span class="admin-hint">Sin cuenta</span>';
+      tr.innerHTML =
+        "<td><strong>" + escapeHtml(c.businessName || c.clientId) + '</strong><br><small class="admin-hint">' + escapeHtml(c.clientId) + "</small></td>" +
+        "<td>" + accounts + "</td>" +
+        "<td>" + (c.fromCrm ? '<span class="admin-crm-tag" style="margin:0;">CRM</span>' : "Manual") + "</td>" +
+        "<td>" + escapeHtml(PHASE_LABELS[c.phase] || "—") + "</td>" +
+        "<td>" + escapeHtml([c.startDate, c.deliveryDate].filter(Boolean).join(" → ") || "—") + "</td>";
+      tr.addEventListener("click", function () {
+        showPage("projects");
+        openProject(c.clientId);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+  function loadClientDirectory() {
+    api("/api/admin/clients").then(function (res) {
+      if (!res.ok) return;
+      clientDirectory = res.data.clients || [];
+      renderClientDirectory();
+    });
+  }
+  document.getElementById("clientdir-search").addEventListener("input", renderClientDirectory);
 
   checkSession();
 })();

@@ -1,14 +1,90 @@
 "use strict";
 
+/* ====================================================================
+   /api/admin/me — the signed-in staff member's own account.
+
+   GET    username, role, profile (displayName, email, avatar), the store
+          label, and for owner/manager which integrations are configured
+          (booleans only: never a key, token or address).
+   PATCH  { displayName?, email?, avatar? }  edits only the caller's own
+          profile. avatar is a small data:image URL (the browser resizes
+          it to 160 px before upload) or null to remove it. Username,
+          role and password are not editable here (passwords go through
+          /api/admin/change-password; roles through /api/admin/users).
+   ==================================================================== */
+
 const auth = require("../_lib/auth");
 const store = require("../_lib/store");
 
+const AVATAR_MAX_CHARS = 90000; // ~65 KB image
+const AVATAR_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const EMAIL_PATTERN = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i;
+
+function profileOf(user) {
+  return {
+    displayName: (user && user.displayName) || "",
+    email: (user && user.email) || "",
+    avatar: (user && user.avatar) || null,
+  };
+}
+
+function integrations() {
+  return {
+    calendlyApi: Boolean(process.env.CALENDLY_API_TOKEN),
+    calendlyWebhook: Boolean(process.env.CALENDLY_WEBHOOK_SIGNING_KEY),
+    leadEmail: Boolean(process.env.RESEND_API_KEY && process.env.LEAD_NOTIFY_EMAIL),
+  };
+}
+
+function parseBody(req) {
+  let body = req.body;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch (e) {
+      body = {};
+    }
+  }
+  return body || {};
+}
+
 module.exports = async (req, res) => {
-  if (req.method !== "GET") {
+  if (req.method !== "GET" && req.method !== "PATCH") {
     res.status(405).json({ error: "method_not_allowed" });
     return;
   }
   const session = await auth.requireRole(req, res, ["owner", "manager", "sales"]);
   if (!session) return;
-  res.status(200).json({ username: session.username, role: session.role, store: store.describe() });
+  const user = await store.getUser(session.username);
+
+  if (req.method === "GET") {
+    const out = { username: session.username, role: session.role, profile: profileOf(user), store: store.describe() };
+    if (session.role !== "sales") out.integrations = integrations();
+    res.status(200).json(out);
+    return;
+  }
+
+  if (!user) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  const body = parseBody(req);
+  if (body.displayName !== undefined) {
+    if (typeof body.displayName !== "string") return res.status(400).json({ error: "invalid_name" });
+    user.displayName = body.displayName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 80);
+  }
+  if (body.email !== undefined) {
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) return res.status(400).json({ error: "invalid_email" });
+    user.email = email;
+  }
+  if (body.avatar !== undefined) {
+    if (body.avatar === null || body.avatar === "") user.avatar = null;
+    else if (typeof body.avatar !== "string" || body.avatar.length > AVATAR_MAX_CHARS || !AVATAR_PATTERN.test(body.avatar)) {
+      return res.status(400).json({ error: "invalid_avatar" });
+    } else user.avatar = body.avatar;
+  }
+  user.updatedAt = new Date().toISOString();
+  await store.saveUser(user.username, user);
+  res.status(200).json({ profile: profileOf(user) });
 };
