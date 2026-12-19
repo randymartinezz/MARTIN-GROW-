@@ -4224,7 +4224,7 @@
     pl.innerHTML = '<p class="admin-empty">Cargando…</p>';
     ["fin-inc-collected", "fin-inc-refunds", "fin-inc-receivable"].forEach(function (id) { document.getElementById(id).classList.add("is-loading"); });
     loadFinUndated();
-    if (finMeta && finMeta.permissions.owner) loadFinRegister();
+    if (finMeta && finMeta.permissions.ingresos && finMeta.permissions.planificar) loadFinRegister();
     Promise.all([
       api("/api/admin/finance?r=payments&month=" + month),
       api("/api/admin/finance?r=receivables"),

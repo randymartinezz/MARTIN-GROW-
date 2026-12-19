@@ -57,8 +57,11 @@ test("VERANO DESERT®: dry run writes nothing, registration links the existing p
   const manager = await staff("seretusol", "manager");
   const before = await existingProject();
 
-  // Only the owner can see or run the registration.
-  assert.equal((await call(finApi, { query: { r: "register" }, cookie: manager })).status, 403);
+  // Owner, or an account with income and planning access (seretusol by
+  // default); not an account with income access only.
+  const cashier = await staff("caja", "manager", { ver: true, ingresos: true });
+  assert.equal((await call(finApi, { query: { r: "register" }, cookie: cashier })).status, 403);
+  assert.equal((await call(finApi, { query: { r: "register" }, cookie: manager })).status, 200);
 
   mock.calls.length = 0;
   const dry = await call(finApi, { query: { r: "register", client: "verano-desert" }, cookie: owner });

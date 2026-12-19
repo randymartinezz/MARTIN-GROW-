@@ -52,8 +52,9 @@
                   discountPct, downPayment, condition, conditionDate?,
                   conditionNote?, clientNumber?, service?}      ingresos
    GET   r=undated                    payments with the date to confirm
-   GET   r=register[&client=]         owner: dry run, writes nothing
-   POST  r=register {client, confirm:"REGISTRAR"}   owner: idempotent
+   GET   r=register[&client=]         ingresos+planificar: dry run
+   POST  r=register {client, confirm:"REGISTRAR"}   ingresos+planificar:
+                                      idempotent
                                       registration of an existing client
 
    Access, enforced here on every call:
@@ -299,7 +300,9 @@ module.exports = async (req, res) => {
     }
 
     if (r === "register") {
-      if (!can.owner) return deny();
+      // Owner, or an account trusted with both income and planning
+      // (seretusol by default).
+      if (!(can.ingresos && can.planificar)) return deny();
       const key = String((req.query && req.query.client) || body.client || "");
       if (req.method === "GET") {
         if (!key) {
