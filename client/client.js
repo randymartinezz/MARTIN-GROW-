@@ -123,7 +123,11 @@
 
   function dayOf(p, iso) {
     if (!p.startDate || !iso) return null;
-    return Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(p.startDate + "T00:00:00Z")) / 86400000);
+    var dates = (p.metrics && p.metrics.dayDates) || [];
+    var n = -1;
+    for (var i = 0; i < dates.length; i++) if (dates[i] && dates[i] <= iso) n = i;
+    if (dates.length) return n;
+    return Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(p.startDate + "T00:00:00Z")) / 86400000) + 1;
   }
 
   function renderProject(p) {
@@ -321,7 +325,7 @@
     '<rect x="1.5" y="6" width="9" height="7" rx="1.6" fill="currentColor"/></svg>';
 
   function dateOfDay(p, m, d) {
-    return (m && m.dayDates && m.dayDates[d]) || addDays(p.startDate, d);
+    return (m && m.dayDates && m.dayDates[d]) || addDays(p.startDate, d - 1);
   }
 
   function isLockedDay(d) {

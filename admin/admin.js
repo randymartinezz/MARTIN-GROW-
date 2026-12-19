@@ -735,9 +735,11 @@
     wrap.dataset.day = String(d.day);
     wrap.dataset.initialStatus = d.status;
     var date = "";
-    if (startDate) {
+    if (currentDayDates[d.day]) {
+      date = currentDayDates[d.day];
+    } else if (startDate) {
       var t = new Date(startDate + "T00:00:00Z");
-      t.setUTCDate(t.getUTCDate() + d.day);
+      t.setUTCDate(t.getUTCDate() + d.day - 1);
       date = t.toISOString().slice(0, 10);
     }
     var internal = d.internal || {};
@@ -824,9 +826,11 @@
     row.className = "admin-day admin-roadmap-row";
     row.dataset.day = String(d.day);
     var date = "";
-    if (startDate) {
+    if (currentDayDates[d.day]) {
+      date = currentDayDates[d.day];
+    } else if (startDate) {
       var t = new Date(startDate + "T00:00:00Z");
-      t.setUTCDate(t.getUTCDate() + d.day);
+      t.setUTCDate(t.getUTCDate() + d.day - 1);
       date = t.toISOString().slice(0, 10);
     }
     row.innerHTML =
@@ -1073,7 +1077,11 @@
     document.getElementById("pr-approvals").appendChild(approvalRow());
   });
 
+  // Day dates from the server's schedule (Day 1 = start date).
+  var currentDayDates = [];
+
   function renderProjectMetrics(m) {
+    currentDayDates = (m && m.dayDates) || [];
     var el = document.getElementById("pr-metrics");
     if (!m) {
       el.innerHTML = "";
