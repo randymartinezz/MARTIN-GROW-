@@ -780,6 +780,7 @@
   function activityText(a) {
     var d = a.data || {};
     var text = ACTIVITY_LABELS[a.type] || a.type;
+    if (a.type === "contact_created" && d.source === "manual") text = "Contacto creado a mano";
     if (a.type === "stage_changed") text += ": " + (STAGE_LABELS[d.from] || d.from) + " → " + (STAGE_LABELS[d.to] || d.to);
     if (a.type === "opp_owner_changed" || a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
     if (a.type === "opp_updated" && d.fields) text += " (" + d.fields.map(function (f) { return OPP_FIELD_LABELS[f] || f; }).join(", ") + ")";
@@ -843,6 +844,12 @@
       var wonText = moneyLines(e.wonValue);
       setKpi("ov-won-value", wonText || (e.wonCount ? "Sin valores" : "US$0"),
         e.wonCount + " ganada" + (e.wonCount === 1 ? "" : "s") + " · " + periodLabel + (e.wonWithoutValue ? " · " + e.wonWithoutValue + " sin valor" : ""), "ov-won-note");
+      var pos = res.data.wonPosition;
+      var posEl = document.getElementById("ov-won-pos");
+      posEl.hidden = !(pos && pos.contractedUsdCents > 0);
+      if (pos && pos.contractedUsdCents > 0) {
+        posEl.innerHTML = '<span><b>Cobrado</b> ' + escapeHtml(usd(pos.collectedUsdCents)) + '</span><span><b>Por cobrar</b> ' + escapeHtml(usd(pos.balanceUsdCents)) + "</span>";
+      }
       setKpi("ov-active", String(e.openCount || 0), res.data.scope === "mine" ? "Asignadas a ti" : "En curso ahora", "ov-active-note");
       document.getElementById("crm-overview-scope").textContent = res.data.scope === "mine" ? "(mis oportunidades)" : "";
       document.getElementById("ov-act-followups").textContent = (s.overdueFollowUps || 0) + (s.dueTodayFollowUps || 0);
@@ -1256,6 +1263,10 @@
     var allowed = currentUser.role === "owner" || currentUser.role === "manager";
     if (!allowed || o.stage !== "ganado") { hide(section); return; }
     show(section);
+    var finOk = currentUser.finance && (currentUser.finance.ver || currentUser.finance.ingresos);
+    document.getElementById("opp-fin").hidden = !finOk;
+    document.getElementById("opp-pay-manual").hidden = Boolean(finOk);
+    if (finOk) renderClientFin(document.getElementById("opp-fin-body"), o.id, function () { loadPipeline(); loadOverview(); });
     ["op-pay-error", "onb-error", "onb-create-error", "onb-link-error"].forEach(function (id) { hide(document.getElementById(id)); });
     var pay = o.payment || {};
     document.getElementById("op-pay-status").value = pay.status || "sin_registrar";
@@ -4083,7 +4094,7 @@
       var d = res.data, c = d.current;
       box.appendChild(kpiCard("Ventas contratadas", ["contract", "Contratado"], usd(c.contractedUsdCents),
         c.contractedCount + (c.contractedCount === 1 ? " venta ganada" : " ventas ganadas") + (c.contractedWithoutValue ? " · " + c.contractedWithoutValue + " sin tasa o valor" : "")));
-      box.appendChild(kpiCard("Cobrado", ["real", "Real"], usd(c.collectedUsdCents), c.refundsUsdCents ? "Reembolsos restados: " + usd(c.refundsUsdCents) : "Pagos registrados en el mes"));
+      box.appendChild(kpiCard("Cobrado", ["real", "Real"], usd(c.collectedUsdCents), (c.refundsUsdCents ? "Reembolsos restados: " + usd(c.refundsUsdCents) : "Pagos registrados en el mes") + (d.undatedCollectedUsdCents ? " · + " + usd(d.undatedCollectedUsdCents) + " con fecha por confirmar" : "")));
       box.appendChild(kpiCard("Por cobrar", ["date", "A la fecha"], usd(d.receivableUsdCents), d.receivableDeals + (d.receivableDeals === 1 ? " venta con saldo" : " ventas con saldo") + (d.dealsWithoutRate ? " · " + d.dealsWithoutRate + " en DOP sin tasa" : "")));
       box.appendChild(kpiCard("Gastos operativos", null, usd(c.expensesUsdCents), "Pagados " + usd(c.expensesPaidUsdCents)));
       box.appendChild(kpiCard("Utilidad operativa", ["proj", "Proyectado"], usd(c.projectedProfitUsdCents), "Contratado − gastos", signClass(c.projectedProfitUsdCents)));
@@ -4191,7 +4202,7 @@
 
   /* Finanzas · Ingresos */
   var PAY_TYPES = { anticipo: "Anticipo", parcial: "Pago parcial", final: "Pago final", reembolso: "Reembolso", otro: "Otro" };
-  var PAY_METHODS = { transferencia: "Transferencia", efectivo: "Efectivo", tarjeta: "Tarjeta", stripe: "Stripe", otro: "Otro" };
+  var PAY_METHODS = { transferencia: "Transferencia", efectivo: "Efectivo", tarjeta: "Tarjeta", stripe: "Stripe", otro: "Otro", por_confirmar: "Método por confirmar" };
   var PAY_STATUS = { sin_registrar: "Sin registrar", pendiente: "Pendiente", parcial: "Parcial", pagado: "Pagado" };
   var finDeals = [];
   var finPayEditing = null;
@@ -4212,6 +4223,8 @@
     var pl = document.getElementById("fin-pay-list"), dl = document.getElementById("fin-deal-list");
     pl.innerHTML = '<p class="admin-empty">Cargando…</p>';
     ["fin-inc-collected", "fin-inc-refunds", "fin-inc-receivable"].forEach(function (id) { document.getElementById(id).classList.add("is-loading"); });
+    loadFinUndated();
+    if (finMeta && finMeta.permissions.owner) loadFinRegister();
     Promise.all([
       api("/api/admin/finance?r=payments&month=" + month),
       api("/api/admin/finance?r=receivables"),
@@ -4241,11 +4254,72 @@
     });
   }
 
+  function loadFinUndated() {
+    api("/api/admin/finance?r=undated").then(function (res) {
+      var wrap = document.getElementById("fin-undated");
+      var list = res.ok ? res.data.payments : [];
+      wrap.hidden = !list.length;
+      var box = document.getElementById("fin-undated-list");
+      box.innerHTML = "";
+      list.forEach(function (p) { box.appendChild(payRow(p)); });
+    });
+  }
+
+  /* Owner: registration of existing clients (dry run first). */
+  var REG_STEPS = { contact: "Contacto", opportunity: "Oportunidad ganada", terms: "Condiciones comerciales", project_link: "Vínculo con el proyecto existente", down_payment: "Anticipo" };
+  var REG_ACTIONS = { reuse: "Se reutiliza", in_place: "Ya está registrado", create: "Se crea", set: "Se registra", link: "Se vincula", move_to_won: "Se mueve a Ganado" };
+  var REG_BLOCK = {
+    project_not_found: "No existe el proyecto del portal con ese ID. No se crea nada.",
+    ambiguous_contact: "Hay más de un contacto con ese nombre. Revisa duplicados en Contactos antes de registrar.",
+    client_number_taken: "Ese número de cliente ya está en uso.",
+    opportunity_linked_to_other_project: "La oportunidad ya está vinculada a otro proyecto.",
+    opportunity_not_usd: "La oportunidad existente no está en USD.",
+  };
+  function loadFinRegister() {
+    var box = document.getElementById("fin-register");
+    api("/api/admin/finance?r=register").then(function (res) {
+      if (!res.ok) { box.hidden = true; return; }
+      var pending = res.data.plans.filter(function (p) { return !p.done; });
+      box.hidden = !pending.length;
+      box.innerHTML = "";
+      pending.forEach(function (p) {
+        var card = document.createElement("div");
+        card.className = "fin-register__card";
+        var t = (p.steps || []).find(function (s) { return s.step === "terms"; });
+        var h = '<div class="fin-register__head"><div><b>Registro pendiente · ' + escapeHtml(p.businessName) + "</b>" +
+          '<small>Vincula la venta y los pagos al cliente y proyecto existentes (' + escapeHtml(p.clientId) + "). No toca el portal, las cuentas ni el proyecto.</small></div></div>";
+        if (p.blocking) h += '<p class="fin-warn">' + escapeHtml(REG_BLOCK[p.blocking] || p.blocking) + "</p>";
+        h += '<ul class="fin-register__steps">' + (p.steps || []).map(function (s) {
+          var extra = "";
+          if (s.step === "terms") extra = " · " + usd(s.priceCents) + " − " + usd(s.discountCents) + " (" + pct2(s.discountPct) + ") = " + usd(s.finalCents) + " · anticipo " + usd(s.downPaymentCents) + " · cliente #" + s.clientNumber;
+          if (s.step === "down_payment") extra = " · " + usd(s.amountCents) + " con fecha y método por confirmar";
+          if (s.step === "opportunity" && s.label) extra = " · " + s.label;
+          if (s.step === "contact" && s.label) extra = " · " + s.label;
+          return "<li><b>" + escapeHtml(REG_STEPS[s.step] || s.step) + "</b> " + escapeHtml((REG_ACTIONS[s.action] || s.action) + extra) + "</li>";
+        }).join("") + "</ul>";
+        if (!p.blocking) h += '<div class="admin-btn-row"><button type="button" class="admin-btn" data-reg="' + escapeHtml(p.key) + '">Registrar ' + escapeHtml(p.businessName) + "</button></div>";
+        card.innerHTML = h;
+        var btn = card.querySelector("[data-reg]");
+        if (btn) btn.addEventListener("click", function () {
+          if (!window.confirm("¿Registrar " + p.businessName + " con estos datos? Se puede ejecutar una sola vez; si ya existe, no se duplica.")) return;
+          btn.disabled = true;
+          api("/api/admin/finance?r=register", { method: "POST", body: JSON.stringify({ client: p.key, confirm: "REGISTRAR" }) }).then(function (r2) {
+            btn.disabled = false;
+            if (!r2.ok) { toast(REG_BLOCK[r2.data && r2.data.error] || "No se pudo registrar.", "error"); return; }
+            toast(r2.data.alreadyRegistered ? "Ya estaba registrado. No se duplicó nada." : p.businessName + " registrado.", "success");
+            loadFinTab();
+          });
+        });
+        box.appendChild(card);
+      });
+    });
+  }
+
   function payRow(p) {
     var row = document.createElement("button");
     row.type = "button";
     row.className = "fin-row" + (p.archived ? " is-archived" : "");
-    var date = document.createElement("span"); date.className = "fin-row__date"; date.textContent = fmtDay(p.date);
+    var date = document.createElement("span"); date.className = "fin-row__date"; date.textContent = p.date ? fmtDay(p.date) : "Sin fecha";
     var main = document.createElement("span"); main.className = "fin-row__main";
     var b = document.createElement("b"); b.textContent = (p.client || "Cliente") + (p.oppTitle && p.oppTitle !== p.client ? " · " + p.oppTitle : "");
     var sm = document.createElement("small"); sm.textContent = [PAY_TYPES[p.type], PAY_METHODS[p.method], p.reference ? "Ref. " + p.reference : ""].filter(Boolean).join(" · ");
@@ -4297,8 +4371,10 @@
   var fpayModal = document.getElementById("fpay-modal-backdrop");
   var fpayForm = document.getElementById("fpay-form");
   document.getElementById("fpay-currency").addEventListener("change", function () { fxToggle("fpay"); });
-  function openPayment(p, oppId) {
+  var finPayAfter = null;
+  function openPayment(p, oppId, after, profile) {
     finPayEditing = p || null;
+    finPayAfter = after || null;
     fpayForm.reset();
     hide(document.getElementById("fpay-error"));
     var editing = Boolean(p);
@@ -4306,7 +4382,15 @@
     document.getElementById("fpay-deal-wrap").hidden = editing;
     document.getElementById("fpay-ref-wrap").hidden = editing;
     var today = localDateValue(new Date());
-    document.getElementById("fpay-date").value = editing ? p.date : (finMonth === today.slice(0, 7) ? today : finMonth + "-01");
+    document.getElementById("fpay-date").value = editing ? (p.date || "") : (!finMonth || finMonth === today.slice(0, 7) ? today : finMonth + "-01");
+    document.getElementById("fpay-date-unknown").checked = editing && !p.date;
+    document.getElementById("fpay-date").disabled = editing && !p.date;
+    var balEl = document.getElementById("fpay-balance");
+    balEl.hidden = !(profile && profile.contractKnown && !editing);
+    if (profile && profile.contractKnown && !editing) {
+      balEl.textContent = "Saldo pendiente: " + usd(profile.balanceUsdCents) + " de " + usd(profile.contractUsdCents) + ". Registrar un pago no cambia el valor contratado.";
+      document.getElementById("fpay-type").value = profile.collectedUsdCents ? (profile.balanceUsdCents ? "parcial" : "otro") : "anticipo";
+    }
     document.getElementById("fpay-rate-date").value = today;
     if (editing) {
       document.getElementById("fpay-type").value = p.type;
@@ -4352,6 +4436,9 @@
     show(fpayModal);
   }
   document.getElementById("fin-new-payment").addEventListener("click", function () { openPayment(null); });
+  document.getElementById("fpay-date-unknown").addEventListener("change", function (e) {
+    document.getElementById("fpay-date").disabled = e.target.checked;
+  });
   fpayForm.addEventListener("submit", function (ev) {
     ev.preventDefault();
     var err = document.getElementById("fpay-error");
@@ -4364,6 +4451,7 @@
       method: document.getElementById("fpay-method").value,
       notes: document.getElementById("fpay-notes").value,
     };
+    if (document.getElementById("fpay-date-unknown").checked) { body.dateUnknown = true; delete body.date; }
     if (body.currency === "DOP") { body.fxRate = document.getElementById("fpay-rate").value.trim(); body.fxDate = document.getElementById("fpay-rate-date").value; }
     if (finPayEditing) { body.id = finPayEditing.id; body.version = finPayEditing.version; }
     else { body.oppId = document.getElementById("fpay-deal").value; body.reference = document.getElementById("fpay-ref").value.trim(); }
@@ -4371,10 +4459,17 @@
     btn.disabled = true;
     api("/api/admin/finance?r=payment", { method: finPayEditing ? "PATCH" : "POST", body: JSON.stringify(body) }).then(function (res) {
       btn.disabled = false;
-      if (!res.ok) { err.textContent = finErr(res); show(err); return; }
+      if (!res.ok) {
+        err.textContent = res.data && res.data.error === "exceeds_balance"
+          ? "El pago supera el saldo pendiente (" + usd(res.data.balanceUsdCents) + "). Revisa el monto."
+          : finErr(res);
+        show(err);
+        return;
+      }
       hide(fpayModal);
       toast(finPayEditing ? "Pago actualizado." : "Pago registrado.", "success");
-      var m = res.data.payment.date.slice(0, 7);
+      if (finPayAfter) { finPayAfter(); return; }
+      var m = res.data.payment.date ? res.data.payment.date.slice(0, 7) : finMonth;
       if (m !== finMonth) finMonth = m;
       loadFinTab();
     });
@@ -4387,6 +4482,7 @@
       if (!res.ok) { var e = document.getElementById("fpay-error"); e.textContent = finErr(res); show(e); return; }
       hide(fpayModal);
       toast(voiding ? "Pago anulado." : "Pago restaurado.", "success");
+      if (finPayAfter) { finPayAfter(); return; }
       loadFinTab();
     });
   });
@@ -4855,30 +4951,262 @@
     tbody.innerHTML = "";
     document.getElementById("clientdir-count").textContent = clientDirectory.length ? "(" + clientDirectory.length + ")" : "";
     document.getElementById("clientdir-empty").hidden = rows.length > 0;
+    var showFin = Boolean(clientFinance);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-fin-col]"), function (th) { th.hidden = !showFin; });
     rows.forEach(function (c) {
       var tr = document.createElement("tr");
       tr.className = "admin-row-click";
       var accounts = (c.accounts || []).length ? (c.accounts || []).map(escapeHtml).join(", ") : '<span class="admin-hint">Sin cuenta</span>';
-      tr.innerHTML =
-        "<td><strong>" + escapeHtml(c.businessName || c.clientId) + '</strong><br><small class="admin-hint">' + escapeHtml(c.clientId) + "</small></td>" +
+      var f = showFin ? clientFinance[c.clientId] : null;
+      var delivered = c.status === "delivered";
+      var html =
+        "<td><strong>" + escapeHtml(c.businessName || c.clientId) + "</strong>" + (f && f.clientNumber ? ' <span class="fin-clientno">#' + escapeHtml(f.clientNumber) + "</span>" : "") +
+        '<br><small class="admin-hint">' + escapeHtml(c.clientId) + (c.fromCrm ? " · CRM" : "") + "</small></td>" +
+        '<td><span class="admin-pill fin-pill fin-pill--' + (delivered ? "archivado" : "pagado") + '">' + (delivered ? "Entregado" : "Activo") + "</span></td>" +
         "<td>" + accounts + "</td>" +
-        "<td>" + (c.fromCrm ? '<span class="admin-crm-tag" style="margin:0;">CRM</span>' : "Manual") + "</td>" +
-        "<td>" + escapeHtml(PHASE_LABELS[c.phase] || "—") + "</td>" +
-        "<td>" + escapeHtml([c.startDate, c.deliveryDate].filter(Boolean).join(" → ") || "—") + "</td>";
-      tr.addEventListener("click", function () {
-        showPage("projects");
-        openProject(c.clientId);
-      });
+        "<td>" + escapeHtml(PROJECT_STATUS_LABELS[c.status] || "En curso") + '<br><small class="admin-hint">' + escapeHtml(PHASE_LABELS[c.phase] || "") + "</small></td>";
+      if (showFin) {
+        if (f && f.contractUsdCents !== null) {
+          html += '<td class="fin-num">' + escapeHtml(usd(f.contractUsdCents)) + "</td>" +
+            '<td class="fin-num">' + escapeHtml(usd(f.collectedUsdCents)) + '<div class="fin-progress fin-progress--mini"><i style="width:' + Math.min(100, f.paidPct) + '%"></i></div></td>' +
+            '<td class="fin-num">' + escapeHtml(usd(f.balanceUsdCents)) + '<br><small class="admin-hint">' + escapeHtml(f.balanceUsdCents ? conditionShort(f) : "Saldado") + "</small></td>";
+        } else {
+          html += '<td colspan="3"><span class="admin-hint">Sin venta vinculada</span></td>';
+        }
+      }
+      tr.innerHTML = html;
+      tr.addEventListener("click", function () { openClientProfile(c, f); });
       tbody.appendChild(tr);
     });
   }
+  var clientFinance = null;
+  var PROJECT_STATUS_LABELS = { in_progress: "En curso", paused: "En pausa", delivered: "Entregado" };
   function loadClientDirectory() {
-    api("/api/admin/clients").then(function (res) {
+    var fa = currentUser.finance && (currentUser.finance.ver || currentUser.finance.ingresos);
+    Promise.all([
+      api("/api/admin/clients"),
+      fa ? api("/api/admin/finance?r=clients") : Promise.resolve(null),
+    ]).then(function (out) {
+      var res = out[0];
       if (!res.ok) return;
       clientDirectory = res.data.clients || [];
+      clientFinance = out[1] && out[1].ok ? out[1].data.clients : null;
       renderClientDirectory();
     });
   }
+
+  /* ------------------- Client financial profile ------------------- */
+  var CLIENT_PAY_STATUS = { pendiente: "Pendiente de pago", parcial: "Pagado parcialmente", pagado: "Pagado", sin_valor: "Sin valor contratado" };
+  var CONDITION_LABELS = { contra_entrega: "Contra entrega", fecha: "En fecha acordada", otra: "Otra condición" };
+  ACTIVITY_LABELS.terms_updated = "Condiciones comerciales actualizadas";
+  function pct2(n) { return (Math.round((Number(n) || 0) * 100) / 100).toFixed(2).replace(".", ",") + "%"; }
+  function conditionShort(f) {
+    if (f.overdue) return "Vencido";
+    if (f.condition === "fecha") return "Vence " + fmtDay(f.conditionDate);
+    if (f.condition === "otra") return "Otra condición";
+    return "Contra entrega";
+  }
+  function conditionLong(p) {
+    if (p.condition === "fecha") return "En fecha acordada: " + fmtDay(p.conditionDate) + (p.overdue ? " (vencido)" : "");
+    if (p.condition === "otra") return p.conditionNote || "Otra condición";
+    return "Contra entrega del proyecto";
+  }
+  function finFacts(rows) {
+    return '<dl class="cfin-facts">' + rows.map(function (r) {
+      return "<div" + (r[2] ? ' class="' + r[2] + '"' : "") + "><dt>" + escapeHtml(r[0]) + "</dt><dd>" + r[1] + "</dd></div>";
+    }).join("") + "</dl>";
+  }
+  function ensureFinMeta() {
+    return finMeta ? Promise.resolve(finMeta) : finLoadMeta().then(function () { return finMeta; });
+  }
+
+  // Renders the financial summary of one deal into el.
+  function renderClientFin(el, oppId, onChange) {
+    el.innerHTML = '<p class="admin-empty">Cargando…</p>';
+    Promise.all([api("/api/admin/finance?r=client&oppId=" + encodeURIComponent(oppId)), ensureFinMeta()]).then(function (out) {
+      var res = out[0];
+      if (!res.ok) { el.innerHTML = '<p class="admin-error-text">No se pudo cargar el resumen financiero.</p>'; return; }
+      var p = res.data.profile;
+      var canPay = finMeta && finMeta.permissions.ingresos;
+      var t = p.terms;
+      var known = p.contractKnown;
+      var h = "";
+      h += '<div class="cfin-head">' +
+        '<div class="cfin-fig"><span>Valor contratado <em class="fin-tag fin-tag--contract">Contratado</em></span><b>' + (known ? escapeHtml(usd(p.contractUsdCents)) : "Sin valor") + "</b></div>" +
+        '<div class="cfin-fig"><span>Total cobrado <em class="fin-tag fin-tag--real">Real</em></span><b class="is-pos">' + escapeHtml(usd(p.collectedUsdCents)) + "</b></div>" +
+        '<div class="cfin-fig"><span>Saldo pendiente <em class="fin-tag">Por cobrar</em></span><b>' + escapeHtml(usd(p.balanceUsdCents)) + "</b></div>" +
+        "</div>";
+      if (known) {
+        h += '<div class="cfin-progress"><div class="fin-progress fin-progress--lg" role="img" aria-label="' + pct2(p.paidPct) + ' pagado"><i style="width:' + Math.min(100, p.paidPct) + '%"></i></div>' +
+          '<div class="cfin-progress__labels"><span><b>' + pct2(p.paidPct) + "</b> pagado</span><span><b>" + pct2(p.outstandingPct) + "</b> pendiente</span></div></div>";
+      }
+      h += '<div class="cfin-status"><span class="admin-pill fin-pill fin-pill--' + (p.status === "pagado" ? "pagado" : p.overdue ? "vencido" : "pendiente") + '">' + escapeHtml(CLIENT_PAY_STATUS[p.status] || p.status) + "</span>" +
+        (p.balanceUsdCents > 0 ? '<span class="admin-hint">' + escapeHtml(p.overdue ? "Saldo vencido según la fecha acordada." : "Saldo " + conditionLong(p).charAt(0).toLowerCase() + conditionLong(p).slice(1) + ". No está vencido.") + "</span>" : "") +
+        "</div>";
+      if (t) {
+        h += finFacts([
+          ["Servicio", escapeHtml(t.service || "—")],
+          ["Precio original", escapeHtml(usd(t.priceCents))],
+          ["Descuento", t.discountCents ? escapeHtml("−" + usd(t.discountCents) + " (" + pct2(t.discountPct) + ")") : "Sin descuento"],
+          ["Valor final contratado", "<b>" + escapeHtml(usd(t.finalCents)) + "</b>", "is-strong"],
+          ["Anticipo acordado", t.downPaymentCents ? escapeHtml(usd(t.downPaymentCents)) : "Sin anticipo"],
+          ["Anticipo recibido", escapeHtml(usd(p.downPaymentReceivedUsdCents))],
+          ["Total de pagos recibidos", escapeHtml(usd(p.collectedUsdCents))],
+          ["Saldo pendiente", escapeHtml(usd(p.balanceUsdCents))],
+          ["Pago restante", escapeHtml(conditionLong(p))],
+          ["Estado del pago", escapeHtml(CLIENT_PAY_STATUS[p.status] || p.status)],
+        ]);
+      } else {
+        h += '<p class="fin-warn">Esta venta aún no tiene condiciones comerciales (precio, descuento, anticipo). ' + (canPay ? "Defínelas para ver el desglose completo." : "") + "</p>";
+      }
+      if (p.undatedPayments) h += '<p class="admin-hint">' + p.undatedPayments + (p.undatedPayments === 1 ? " pago tiene" : " pagos tienen") + " fecha por confirmar.</p>";
+      if (canPay) {
+        h += '<div class="admin-btn-row cfin-btns">' +
+          (p.stage !== "perdido" ? '<button type="button" class="admin-btn" data-cfin="pay">Registrar pago</button>' : "") +
+          '<button type="button" class="admin-btn admin-btn--ghost" data-cfin="terms">' + (t ? "Editar condiciones" : "Definir condiciones") + "</button></div>";
+      }
+      h += '<h4 class="cfin-h">Historial de pagos</h4>';
+      if (!(p.payments || []).length) h += '<p class="admin-empty">Aún no hay pagos registrados.</p>';
+      else {
+        h += '<div class="admin-table-wrap"><table class="admin-table cfin-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Método</th><th class="fin-num">Monto</th><th></th></tr></thead><tbody>' +
+          p.payments.map(function (x, i) {
+            return '<tr class="' + (x.archived ? "is-archived" : "admin-row-click") + '" data-pay-idx="' + i + '">' +
+              "<td>" + (x.date ? escapeHtml(fmtDay(x.date) + " " + x.date.slice(0, 4)) : '<span class="admin-hint">Por confirmar</span>') + "</td>" +
+              "<td>" + escapeHtml(PAY_TYPES[x.type] || x.type) + "</td>" +
+              "<td>" + escapeHtml(PAY_METHODS[x.method] || x.method) + "</td>" +
+              '<td class="fin-num' + (x.type === "reembolso" ? " is-neg" : "") + '">' + escapeHtml((x.type === "reembolso" ? "−" : "") + usd(x.amountUsdCents)) + "</td>" +
+              "<td>" + (x.archived ? '<span class="admin-pill fin-pill fin-pill--archivado">Anulado</span>' : "") + "</td></tr>";
+          }).join("") + "</tbody></table></div>";
+      }
+      el.innerHTML = h;
+      var refresh = function () { renderClientFin(el, oppId, onChange); if (onChange) onChange(); };
+      var payBtn = el.querySelector('[data-cfin="pay"]');
+      if (payBtn) payBtn.addEventListener("click", function () { openPayment(null, oppId, refresh, p); });
+      var termBtn = el.querySelector('[data-cfin="terms"]');
+      if (termBtn) termBtn.addEventListener("click", function () { openTerms(p, refresh); });
+      Array.prototype.forEach.call(el.querySelectorAll("[data-pay-idx]"), function (tr) {
+        tr.addEventListener("click", function () {
+          var x = p.payments[Number(tr.getAttribute("data-pay-idx"))];
+          openPayment(Object.assign({ client: p.client, history: [] }, x), null, refresh, p);
+        });
+      });
+    });
+  }
+
+  var cprofModal = document.getElementById("cprof-modal-backdrop");
+  var cprofCurrent = null;
+  function openClientProfile(c, f) {
+    cprofCurrent = { client: c, fin: f };
+    document.getElementById("cprof-title").textContent = (c.businessName || c.clientId) + (f && f.clientNumber ? " · #" + f.clientNumber : "");
+    document.getElementById("cprof-sub").textContent = [c.status === "delivered" ? "Cliente · proyecto entregado" : "Cliente activo", "Proyecto " + (PROJECT_STATUS_LABELS[c.status] || "En curso").toLowerCase(), (c.accounts || []).length + " cuenta(s) del portal"].join(" · ");
+    document.getElementById("cprof-open-opp").hidden = !(f && f.oppId);
+    var box = document.getElementById("cprof-fin");
+    var fa = currentUser.finance && (currentUser.finance.ver || currentUser.finance.ingresos);
+    if (!fa) box.innerHTML = '<p class="admin-hint">El resumen financiero solo es visible con acceso a Finanzas.</p>';
+    else if (!f) box.innerHTML = '<p class="admin-hint">Este cliente aún no tiene una venta ganada vinculada. Vincúlala desde la oportunidad (onboarding) para ver su resumen financiero.</p>';
+    else renderClientFin(box, f.oppId, loadClientDirectory);
+    show(cprofModal);
+  }
+  document.getElementById("cprof-open-project").addEventListener("click", function () {
+    if (!cprofCurrent) return;
+    hide(cprofModal);
+    showPage("projects");
+    openProject(cprofCurrent.client.clientId);
+  });
+  document.getElementById("cprof-open-opp").addEventListener("click", function () {
+    if (!cprofCurrent || !cprofCurrent.fin) return;
+    hide(cprofModal);
+    openOpp(cprofCurrent.fin.oppId);
+  });
+
+  /* Commercial terms */
+  var ftermModal = document.getElementById("fterm-modal-backdrop");
+  var ftermCtx = null;
+  function termInputCents(id) {
+    var v = document.getElementById(id).value.trim().replace(/[,\s]/g, "");
+    if (!v) return 0;
+    return /^\d+(\.\d{1,2})?$/.test(v) ? Math.round(Number(v) * 100) : NaN;
+  }
+  function termsPreview() {
+    var type = document.getElementById("fterm-dtype").value;
+    document.getElementById("fterm-discount-label").textContent = type === "porcentaje" ? "Porcentaje de descuento" : "Monto del descuento";
+    var cond = document.getElementById("fterm-condition").value;
+    document.getElementById("fterm-date-wrap").hidden = cond !== "fecha";
+    document.getElementById("fterm-note-wrap").hidden = cond !== "otra";
+    var dRaw = document.getElementById("fterm-discount").value.trim().replace(",", ".");
+    var r = window.MGFinanceCalc.commercialTerms({
+      priceCents: termInputCents("fterm-price"),
+      discountType: type,
+      discountCents: type === "monto" ? termInputCents("fterm-discount") : 0,
+      discountPct: type === "porcentaje" ? Number(dRaw || 0) : 0,
+      downPaymentCents: termInputCents("fterm-down"),
+    });
+    var box = document.getElementById("fterm-preview");
+    if (r.error) {
+      box.innerHTML = '<p class="fin-warn">' + escapeHtml({ invalid_price: "Escribe el precio del servicio.", invalid_discount: "El descuento debe estar entre 0 y el precio.", invalid_down_payment: "El anticipo no puede ser mayor que el valor final." }[r.error] || "Revisa los montos.") + "</p>";
+      return;
+    }
+    box.innerHTML = finFacts([
+      ["Descuento", r.discountCents ? escapeHtml(usd(r.discountCents) + " · " + pct2(r.discountPct)) : "Sin descuento"],
+      ["Valor final contratado", "<b>" + escapeHtml(usd(r.finalCents)) + "</b>", "is-strong"],
+      ["Saldo después del anticipo", escapeHtml(usd(r.finalCents - r.downPaymentCents))],
+    ]);
+  }
+  ["fterm-price", "fterm-discount", "fterm-down"].forEach(function (id) { document.getElementById(id).addEventListener("input", termsPreview); });
+  ["fterm-dtype", "fterm-condition"].forEach(function (id) { document.getElementById(id).addEventListener("change", termsPreview); });
+  function openTerms(p, after) {
+    ftermCtx = { profile: p, after: after };
+    var t = p.terms;
+    var d = (finMeta && finMeta.commercialDefaults) || { service: "MARTIN GROW SYSTEM®", priceCents: 250000, condition: "contra_entrega" };
+    hide(document.getElementById("fterm-error"));
+    document.getElementById("fterm-title").textContent = "Condiciones comerciales · " + (p.client || p.title);
+    document.getElementById("fterm-service").value = t ? t.service : d.service;
+    document.getElementById("fterm-number").value = t && t.clientNumber ? t.clientNumber : "";
+    document.getElementById("fterm-price").value = centsToInput(t ? t.priceCents : (p.contractUsdCents && p.contractUsdCents !== d.priceCents ? p.contractUsdCents : d.priceCents));
+    document.getElementById("fterm-dtype").value = t ? t.discountType : "monto";
+    document.getElementById("fterm-discount").value = t ? (t.discountType === "porcentaje" ? String(t.discountPct) : (t.discountCents ? centsToInput(t.discountCents) : "")) : "";
+    document.getElementById("fterm-down").value = t && t.downPaymentCents ? centsToInput(t.downPaymentCents) : "";
+    document.getElementById("fterm-condition").value = t ? t.condition : d.condition;
+    document.getElementById("fterm-date").value = t && t.conditionDate ? t.conditionDate : "";
+    document.getElementById("fterm-note").value = t && t.conditionNote ? t.conditionNote : "";
+    termsPreview();
+    show(ftermModal);
+  }
+  document.getElementById("fterm-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var err = document.getElementById("fterm-error");
+    hide(err);
+    var p = ftermCtx.profile;
+    var type = document.getElementById("fterm-dtype").value;
+    var body = {
+      oppId: p.oppId,
+      version: p.version,
+      service: document.getElementById("fterm-service").value,
+      clientNumber: document.getElementById("fterm-number").value.trim(),
+      price: document.getElementById("fterm-price").value.trim(),
+      discountType: type,
+      downPayment: document.getElementById("fterm-down").value.trim(),
+      condition: document.getElementById("fterm-condition").value,
+      conditionDate: document.getElementById("fterm-date").value,
+      conditionNote: document.getElementById("fterm-note").value,
+    };
+    if (type === "porcentaje") body.discountPct = document.getElementById("fterm-discount").value.trim().replace(",", ".");
+    else body.discount = document.getElementById("fterm-discount").value.trim();
+    var btn = document.getElementById("fterm-save");
+    btn.disabled = true;
+    api("/api/admin/finance?r=terms", { method: "PATCH", body: JSON.stringify(body) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        var e = res.data && res.data.error;
+        err.textContent = e === "below_collected" ? "El valor final no puede ser menor que lo ya cobrado (" + usd(res.data.collectedUsdCents) + ")." : finErr(res);
+        show(err);
+        return;
+      }
+      hide(ftermModal);
+      toast("Condiciones guardadas.", "success");
+      if (ftermCtx.after) ftermCtx.after();
+    });
+  });
   document.getElementById("clientdir-search").addEventListener("input", renderClientDirectory);
 
   checkSession();

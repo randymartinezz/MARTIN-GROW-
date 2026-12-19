@@ -34,7 +34,7 @@ const calc = require("../../admin/finance-calc.js");
 const { cmd } = store;
 
 const PAYMENT_TYPES = ["anticipo", "parcial", "final", "reembolso", "otro"];
-const PAYMENT_METHODS = ["transferencia", "efectivo", "tarjeta", "stripe", "otro"];
+const PAYMENT_METHODS = ["transferencia", "efectivo", "tarjeta", "stripe", "otro", "por_confirmar"];
 const HISTORY_CAP = 50;
 const TZ_OFFSET = "-04:00";
 
@@ -120,6 +120,39 @@ async function paymentsForOpp(oppId) {
   return (await Promise.all(ids.map(getPayment))).filter(Boolean);
 }
 
+async function indexPayment(p) {
+  if (p.date) {
+    await cmd(["zadd", "fin:pays", String(Date.parse(p.date + "T12:00:00" + TZ_OFFSET)), p.id]);
+    await cmd(["srem", "fin:pays:undated", p.id]);
+  } else {
+    await cmd(["zrem", "fin:pays", p.id]);
+    await cmd(["sadd", "fin:pays:undated", p.id]);
+  }
+}
+
+async function undatedPayments() {
+  const ids = (await cmd(["smembers", "fin:pays:undated"])) || [];
+  return (await Promise.all(ids.map(getPayment))).filter((p) => p && !p.date);
+}
+
+// Net collected on a deal (refunds subtracted, voided payments ignored),
+// optionally leaving one payment out (the one being edited).
+async function collectedForOpp(oppId, exceptId) {
+  const pays = (await paymentsForOpp(oppId)).filter((p) => !p.archived && p.id !== exceptId);
+  return pays.reduce((s, p) => s + signed(p), 0);
+}
+
+// A payment can't take a deal past its contract value. Refunds and deals
+// without a known USD value are not limited here.
+async function checkBalance(opp, payment, exceptId) {
+  if (payment.type === "reembolso") return null;
+  const contract = contractUsd(opp, opp.currency === "DOP" ? await getContractRate(opp.id) : null);
+  if (contract === null) return null;
+  const balance = contract - (await collectedForOpp(opp.id, exceptId));
+  if (payment.amountUsdCents > balance) return { error: "exceeds_balance", balanceUsdCents: Math.max(0, balance) };
+  return null;
+}
+
 async function paymentsInRange(start, end) {
   const ids = (await cmd(["zrangebyscore", "fin:pays", String(start), "(" + end])) || [];
   return (await Promise.all(ids.map(getPayment))).filter(Boolean);
@@ -157,7 +190,11 @@ function validatePayment(input, base) {
     v.fxDate = null;
   }
   v.amountUsdCents = v.currency === "DOP" ? Math.round(v.amountCents / v.fxRate) : v.amountCents;
-  if (has("date") || !base.date) {
+  // A payment whose date isn't confirmed yet is recorded without one
+  // (never guessed): it counts toward the client's balance but not toward
+  // any month until the date is set.
+  if (input.dateUnknown === true) v.date = null;
+  else if (has("date") || base.date === undefined) {
     if (!isDate(input.date)) return { error: "invalid_date" };
     v.date = input.date;
   }
@@ -199,6 +236,8 @@ async function createPayment(input, by) {
   const r = validatePayment(input, { reference: "", notes: "" });
   if (r.error) return r;
   const p = r.value;
+  const over = await checkBalance(opp, p);
+  if (over) return over;
   const id = genId("pay");
   // An external reference (transfer number, Stripe id) counts once.
   if (p.reference) {
@@ -220,9 +259,9 @@ async function createPayment(input, by) {
     history: [{ at: now, by, action: "created" }],
   });
   await setJson("fin:pay:" + id, p);
-  await cmd(["zadd", "fin:pays", String(Date.parse(p.date + "T12:00:00" + TZ_OFFSET)), id]);
+  await indexPayment(p);
   await cmd(["sadd", "fin:opp:" + opp.id + ":pays", id]);
-  await fin.audit(by, "payment_created", "payment", id, { oppId: [null, opp.id], type: [null, p.type], amountUsdCents: [null, p.amountUsdCents], date: [null, p.date] });
+  await fin.audit(by, "payment_created", "payment", id, { oppId: [null, opp.id], type: [null, p.type], amountUsdCents: [null, p.amountUsdCents], date: [null, p.date], method: [null, p.method] });
   await syncOppPaymentStatus(opp.id, by);
   return { payment: p };
 }
@@ -237,12 +276,20 @@ async function updatePayment(id, input, version, by) {
   let next;
   if (Object.prototype.hasOwnProperty.call(input, "archived") && Object.keys(input).length === 1) {
     next = Object.assign({}, p, { archived: input.archived === true });
+    if (p.archived && !next.archived) {
+      const opp = await pipeline.getOpp(p.oppId);
+      const over = opp ? await checkBalance(opp, next, p.id) : null;
+      if (over) return over;
+    }
   } else {
     if (p.archived) return { error: "archived" };
     const r = validatePayment(Object.assign({}, input, { reference: undefined }), p);
     if (r.error) return r;
     next = r.value;
     next.reference = p.reference;
+    const opp = await pipeline.getOpp(p.oppId);
+    const over = opp ? await checkBalance(opp, next, p.id) : null;
+    if (over) return over;
   }
   const fields = ["type", "amountCents", "currency", "fxRate", "fxDate", "amountUsdCents", "date", "method", "notes", "archived"];
   const changes = {};
@@ -254,7 +301,7 @@ async function updatePayment(id, input, version, by) {
   next.updatedBy = by;
   next.history = [{ at: now, by, action: "updated", fields: Object.keys(changes) }].concat(p.history || []).slice(0, HISTORY_CAP);
   await setJson("fin:pay:" + id, next);
-  await cmd(["zadd", "fin:pays", String(Date.parse(next.date + "T12:00:00" + TZ_OFFSET)), id]);
+  await indexPayment(next);
   await fin.audit(by, changes.archived ? (next.archived ? "payment_voided" : "payment_restored") : "payment_updated", "payment", id, changes);
   await syncOppPaymentStatus(p.oppId, by);
   return { payment: next };
@@ -384,6 +431,7 @@ async function summary(month, by) {
   history.push(cur);
   const rec = await receivables();
   const receivable = rec.reduce((s, r) => s + (r.balanceUsdCents || 0), 0);
+  const undated = (await undatedPayments()).filter((p) => !p.archived);
   const target = await getTarget(month);
   const ticket = await averageTicket();
   return {
@@ -392,6 +440,10 @@ async function summary(month, by) {
     history,
     receivableUsdCents: receivable,
     receivableDeals: rec.filter((r) => r.balanceUsdCents > 0).length,
+    // Payments recorded without a confirmed date: real money, not yet
+    // assigned to a month.
+    undatedCollectedUsdCents: undated.reduce((s, p) => s + signed(p), 0),
+    undatedPayments: undated.length,
     dealsWithoutRate: rec.filter((r) => r.contractUsdCents === null && r.value !== null).length,
     target: target ? {
       revenue: calc.targetProgress(target.revenueCents, cur.collectedUsdCents, ticket.ticketUsdCents),
@@ -590,6 +642,12 @@ module.exports = {
   updatePayment,
   getPayment,
   paymentsInMonth,
+  undatedPayments,
+  paymentsForOpp,
+  collectedForOpp,
+  contractUsd,
+  getContractRate,
+  signed,
   receivables,
   payableDeals,
   setContractRate,

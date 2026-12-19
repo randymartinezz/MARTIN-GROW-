@@ -57,6 +57,7 @@ module.exports = async (req, res) => {
           businessName: p.businessName,
           fromCrm: Boolean(p.crm && p.crm.opportunityId),
           phase: p.phase,
+          status: p.status || "in_progress",
           verifiedProgressPercent: metrics.verifiedProgressPercent,
           metrics,
           startDate: p.startDate,
