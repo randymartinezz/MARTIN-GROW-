@@ -4367,6 +4367,24 @@
       list.className = "fin-list";
       d.pending.forEach(function (it) { list.appendChild(stripeRow(it, canWrite)); });
       box.appendChild(list);
+      if ((d.recorded || []).length) {
+        var hist = document.createElement("details");
+        hist.className = "fin-stripe__ignored fin-stripe__history";
+        hist.open = true;
+        hist.innerHTML = "<summary>Historial de pagos de Stripe (" + d.recorded.length + ")</summary>";
+        var hl = document.createElement("div"); hl.className = "fin-list";
+        d.recorded.forEach(function (it) {
+          var row = stripeRow(it, false);
+          var pill = row.querySelector(".fin-pill");
+          pill.className = "admin-pill fin-pill fin-pill--pagado";
+          pill.textContent = "Asignado";
+          if (it.dealLabel) row.querySelector(".fin-row__main small").textContent =
+            ["Asignado a " + it.dealLabel, it.payerEmail, it.feeCents ? "comisión " + usd(it.feeCents) : ""].filter(Boolean).join(" · ");
+          hl.appendChild(row);
+        });
+        hist.appendChild(hl);
+        box.appendChild(hist);
+      }
       if ((d.ignored || []).length) {
         var ig = document.createElement("details");
         ig.className = "fin-stripe__ignored";
