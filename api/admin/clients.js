@@ -10,14 +10,18 @@
         businessName/startDate/deliveryDate are ignored and this just
         attaches another account to that project — covers Verano
         Desert's two partner accounts with one endpoint.
+        Optional `template` (see _lib/project-templates.js) seeds a new
+        project with its timeline, phases, milestones and first updates.
+   GET  /api/admin/clients?templates=1      — list available templates
    ==================================================================== */
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
+const model = require("../_lib/project-model");
+const templates = require("../_lib/project-templates");
 
 const CLIENT_ID_PATTERN = /^[a-z0-9-]{2,64}$/;
 const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
-const PHASES = ["discover", "build", "connect", "refine_launch"];
 
 function sanitize(v, max) {
   if (typeof v !== "string") return "";
@@ -34,6 +38,11 @@ module.exports = async (req, res) => {
     const session = await auth.requireRole(req, res, ["owner", "manager"]);
     if (!session) return;
 
+    if (req.query && req.query.templates) {
+      res.status(200).json({ templates: templates.listTemplates() });
+      return;
+    }
+
     const clientIds = await store.listClientIds();
     const projects = await Promise.all(clientIds.map((id) => store.getProject(id)));
     const clients = await Promise.all(
@@ -41,11 +50,13 @@ module.exports = async (req, res) => {
         const p = projects[i];
         if (!p) return null;
         const accounts = await store.listClientAccountsForProject(id);
+        const metrics = model.computeMetrics(p);
         return {
           clientId: id,
           businessName: p.businessName,
           phase: p.phase,
-          verifiedProgressPercent: p.verifiedProgressPercent,
+          verifiedProgressPercent: metrics.verifiedProgressPercent,
+          metrics,
           startDate: p.startDate,
           deliveryDate: p.deliveryDate,
           accounts,
@@ -95,22 +106,38 @@ module.exports = async (req, res) => {
 
     let project = await store.getProject(clientId);
     if (!project) {
-      const phase = PHASES.indexOf(body.phase) !== -1 ? body.phase : "discover";
-      project = {
-        clientId,
+      const seeded = body.template ? templates.getTemplate(String(body.template)) : null;
+      if (body.template && !seeded) {
+        res.status(400).json({ error: "invalid_template" });
+        return;
+      }
+      const base = seeded || {
         businessName: sanitize(body.businessName, 200) || clientId,
         startDate: sanitize(body.startDate, 32),
         deliveryDate: sanitize(body.deliveryDate, 32),
-        phase,
-        verifiedProgressPercent: 0,
+        timezone: model.DEFAULT_TIMEZONE,
+        status: "in_progress",
+        phase: model.PHASE_KEYS.indexOf(body.phase) !== -1 ? body.phase : "discover",
         milestones: [],
         currentActivity: "",
         nextSteps: "",
         pendingApprovals: [],
         dailyUpdates: [],
+      };
+      if (seeded) {
+        // Typed values win over the template's, so a template can be
+        // reused for another client with different dates/name.
+        if (sanitize(body.businessName, 200)) base.businessName = sanitize(body.businessName, 200);
+        if (model.isDate(body.startDate)) base.startDate = body.startDate;
+        if (model.isDate(body.deliveryDate)) base.deliveryDate = body.deliveryDate;
+        base.template = String(body.template);
+        const stamp = new Date().toISOString();
+        base.dailyUpdates = base.dailyUpdates.map((u) => Object.assign({}, u, { publishedAt: u.status === "published" ? stamp : null, postedBy: session.username }));
+      }
+      project = Object.assign({ clientId }, base, {
         updatedAt: new Date().toISOString(),
         updatedBy: session.username,
-      };
+      });
       await store.saveProject(clientId, project);
       await store.addClientIdToIndex(clientId);
     }

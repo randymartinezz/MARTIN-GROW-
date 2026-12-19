@@ -953,3 +953,57 @@ table.admin-table {
 .admin-loading[hidden] {
   display: none;
 }
+
+/* Client project modal — derived metrics, update publishing, accounts */
+.admin-metrics-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.admin-metrics-strip > div {
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.04);
+}
+.admin-metrics-strip b {
+  display: block;
+  font-size: 1.05rem;
+}
+.admin-metrics-strip span {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--adm-text-faint);
+  margin-top: 0.15rem;
+}
+.admin-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.admin-btn--xs {
+  font-size: 0.75rem;
+  padding: 0.35rem 0.8rem;
+}
+.admin-update-row {
+  cursor: default;
+}
+.admin-update-row__actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+.admin-update-row {
+  display: block;
+}
+.admin-update-row .admin-meeting-row__name,
+.admin-update-row .admin-meeting-row__sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.admin-update-row .admin-pill {
+  margin-left: 0.3rem;
+  vertical-align: middle;
+}

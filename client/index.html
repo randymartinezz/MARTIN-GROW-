@@ -2,7 +2,8 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#15110d" />
     <title>MARTIN GROW® — Portal de cliente</title>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="stylesheet" href="/assets/css/styles.css" />
@@ -14,11 +15,11 @@
     <div id="view-login" class="client-auth-wrap" hidden>
       <div class="client-auth-card client-card">
         <h1>MARTIN GROW®</h1>
-        <p class="client-hint">Portal de cliente — inicia sesión</p>
+        <p class="client-hint">Portal privado de cliente — inicia sesión</p>
         <form id="login-form" autocomplete="on">
           <div class="client-field">
             <label for="login-username">Usuario</label>
-            <input id="login-username" type="text" name="username" autocomplete="username" required />
+            <input id="login-username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
           </div>
           <div class="client-field">
             <label for="login-password">Contraseña</label>
@@ -32,59 +33,87 @@
 
     <div id="view-dashboard" hidden>
       <div class="client-shell">
-        <div class="client-topbar client-card">
+        <header class="client-topbar client-card">
           <div class="client-topbar__brand">
-            MARTIN GROW® <small>Portal de cliente</small>
+            MARTIN GROW® <small>Portal de cliente · solo lectura</small>
           </div>
           <button type="button" class="client-logout" id="logout-btn">Salir</button>
-        </div>
+        </header>
 
-        <div class="client-card client-hero">
-          <div class="client-ring">
-            <svg viewBox="0 0 120 120">
-              <circle class="client-ring__track" cx="60" cy="60" r="52"></circle>
-              <circle class="client-ring__value" id="progress-ring-circle" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <div class="client-ring__label">
-              <div class="client-ring__pct" id="progress-pct">—</div>
-              <div class="client-ring__caption">Completado</div>
+        <p class="client-error-text client-card" id="project-error" hidden></p>
+
+        <section class="client-card client-hero" aria-labelledby="business-name">
+          <div class="client-hero__head">
+            <div>
+              <div class="client-eyebrow" id="project-name">—</div>
+              <h1 class="client-hero__title" id="business-name">—</h1>
+            </div>
+            <span class="client-pill" id="project-status">—</span>
+          </div>
+          <div class="client-hero__deadline" id="deadline-label">—</div>
+
+          <div class="client-metrics">
+            <div class="client-metric">
+              <div class="client-metric__value" id="metric-day">—</div>
+              <div class="client-metric__label">Día calendario</div>
+              <div class="client-metric__hint">Tiempo transcurrido</div>
+            </div>
+            <div class="client-metric">
+              <div class="client-metric__value" id="metric-workdays">—</div>
+              <div class="client-metric__label">Jornadas documentadas</div>
+              <div class="client-metric__hint">Días con avance publicado</div>
+            </div>
+            <div class="client-metric client-metric--accent">
+              <div class="client-metric__value" id="metric-milestones">—</div>
+              <div class="client-metric__label">Hitos verificados</div>
+              <div class="client-metric__hint" id="metric-milestones-hint">Aprobados y verificados</div>
             </div>
           </div>
-          <div>
-            <h1 class="client-hero__title" id="business-name">—</h1>
-            <div class="client-hero__day" id="day-label">—</div>
-            <div class="client-elapsed-track">
-              <div class="client-elapsed-track__fill" id="elapsed-fill" style="width:0%"></div>
-            </div>
+          <div class="client-progress" role="img" id="progress-bar-wrap" aria-label="Progreso verificado">
+            <div class="client-progress__fill" id="progress-bar"></div>
           </div>
-        </div>
+          <p class="client-footnote">El progreso solo avanza cuando un hito está aprobado y verificado. Nunca es una estimación.</p>
+        </section>
 
-        <div class="client-card">
-          <h2>Fases del proyecto</h2>
-          <div class="client-phases" id="phase-stepper"></div>
-        </div>
-
-        <div class="client-card">
-          <h2>Hitos</h2>
-          <div class="client-list" id="milestones-list"></div>
-        </div>
-
-        <div class="client-card">
-          <h2>Actividad actual</h2>
-          <p class="client-text" id="current-activity">—</p>
-          <h2 style="margin-top:1.4rem">Próximos pasos</h2>
-          <p class="client-text" id="next-steps">—</p>
-        </div>
-
-        <div class="client-card" id="approvals-card">
+        <section class="client-card client-approvals" id="approvals-card" hidden>
           <h2>Pendiente de tu aprobación</h2>
           <div class="client-list" id="approvals-list"></div>
-        </div>
+        </section>
 
-        <div class="client-card">
-          <h2>Actualizaciones diarias</h2>
+        <section class="client-card">
+          <h2>Línea de tiempo · <span id="timeline-total">14</span> días</h2>
+          <div class="client-timeline" id="timeline"></div>
+          <div class="client-timeline__phases" id="timeline-phases"></div>
+          <div class="client-legend">
+            <span><i class="client-legend__dot is-elapsed"></i>Transcurrido</span>
+            <span><i class="client-legend__dot is-today"></i>Hoy</span>
+            <span><i class="client-legend__dot is-documented"></i>Jornada documentada</span>
+          </div>
+        </section>
+
+        <section class="client-card">
+          <h2>Actividad actual</h2>
+          <p class="client-text" id="current-activity">—</p>
+          <h3 class="client-subhead">Próximos pasos</h3>
+          <p class="client-text" id="next-steps">—</p>
+        </section>
+
+        <section class="client-card">
+          <h2>Fases e hitos</h2>
+          <div class="client-phase-list" id="phase-list"></div>
+        </section>
+
+        <section class="client-card">
+          <h2>Hitos completados</h2>
+          <div class="client-list" id="completed-list"></div>
+        </section>
+
+        <section class="client-card">
+          <h2>Actualizaciones</h2>
           <div id="updates-list"></div>
-        </div>
+        </section>
+
+        <p class="client-signoff">MARTIN GROW® · Portal privado. La información aquí publicada fue revisada y aprobada por el equipo.</p>
       </div>
     </div>
 

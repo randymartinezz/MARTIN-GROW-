@@ -7,12 +7,13 @@
    session.clientId, so there is nothing for one client to tamper with
    to see another client's data. The response is also a deliberately
    shaped "public view" (named fields only) rather than the raw stored
-   blob, so an internal-only field could be added to the record later
-   (e.g. cost/margin notes) without any risk of it leaking here.
+   blob (see project-model.publicView): draft updates, author
+   usernames and any internal-only field never leave the server.
    ==================================================================== */
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
+const model = require("../_lib/project-model");
 
 module.exports = async (req, res) => {
   if (req.method !== "GET") {
@@ -33,22 +34,6 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const dailyUpdates = Array.isArray(project.dailyUpdates) ? project.dailyUpdates.slice() : [];
-  dailyUpdates.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-
-  res.status(200).json({
-    project: {
-      clientId: project.clientId,
-      businessName: project.businessName,
-      startDate: project.startDate,
-      deliveryDate: project.deliveryDate,
-      phase: project.phase,
-      verifiedProgressPercent: project.verifiedProgressPercent,
-      milestones: Array.isArray(project.milestones) ? project.milestones : [],
-      currentActivity: project.currentActivity || "",
-      nextSteps: project.nextSteps || "",
-      pendingApprovals: Array.isArray(project.pendingApprovals) ? project.pendingApprovals : [],
-      dailyUpdates,
-    },
-  });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(200).json({ project: model.publicView(project) });
 };

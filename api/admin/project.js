@@ -1,69 +1,161 @@
 "use strict";
 
 /* ====================================================================
-   GET   /api/admin/project?clientId=<id>   — full project record
+   GET   /api/admin/project?clientId=<id>   — full project record, plus
+         derived metrics and exactly what the client portal will show.
    PATCH /api/admin/project { clientId, ...fields } — merge-and-save
-   update, same shape as api/admin/lead.js's PATCH.
+         update, same shape as api/admin/lead.js's PATCH. Supported:
+           businessName, projectName, startDate, deliveryDate, timezone,
+           status, phase, currentActivity, nextSteps,
+           milestones[], pendingApprovals[]       (full replace)
+           addDailyUpdate { date, title, summary, status }
+           updateAction { id, action: publish|unpublish|delete }
+           applyTemplate "<key>"  (only fills empty lists — never
+                                   overwrites existing work)
+           account { username, action: disable|enable|reset_password,
+                     password }                  (owner only)
+
+   Progress is never accepted as a number: the portal derives it from
+   milestones marked "done" (approved + verified). Daily updates are
+   drafts until explicitly published; only published ones reach the
+   client portal.
    ==================================================================== */
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
+const model = require("../_lib/project-model");
+const templates = require("../_lib/project-templates");
 
 const CLIENT_ID_PATTERN = /^[a-z0-9-]{2,64}$/;
-const PHASES = ["discover", "build", "connect", "refine_launch"];
-const MILESTONE_STATUSES = ["done", "in_progress", "upcoming"];
-const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
+const ID_PATTERN = /^[a-z0-9_-]{1,64}$/i;
 
 function sanitize(v, max) {
   if (typeof v !== "string") return "";
   return v.slice(0, max || 500).trim();
 }
 
-function validMilestones(list) {
+function genId(prefix) {
+  return prefix + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function validTimezone(tz) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+function validMilestones(list, previous, today) {
   if (!Array.isArray(list)) return null;
+  const prevById = {};
+  (previous || []).forEach((m) => {
+    if (m && m.id) prevById[m.id] = m;
+  });
   const out = [];
   for (const m of list) {
     if (!m || typeof m !== "object") return null;
-    if (MILESTONE_STATUSES.indexOf(m.status) === -1) return null;
+    if (model.MILESTONE_STATUSES.indexOf(m.status) === -1) return null;
+    const title = sanitize(m.title, 200);
+    if (!title) return null;
+    const id = ID_PATTERN.test(m.id || "") ? m.id : genId("m");
+    const prev = prevById[id];
+    let completedAt = null;
+    if (m.status === "done") {
+      // Keep the original completion date; stamp today only on the
+      // transition into "done".
+      completedAt = prev && prev.status === "done" && prev.completedAt ? prev.completedAt : model.isDate(m.completedAt) ? m.completedAt : today;
+    }
     out.push({
-      id: sanitize(m.id, 64) || String(out.length + 1),
-      title: sanitize(m.title, 200),
-      phase: PHASES.indexOf(m.phase) !== -1 ? m.phase : "discover",
+      id,
+      title,
+      phase: model.PHASE_KEYS.indexOf(m.phase) !== -1 ? m.phase : "discover",
       status: m.status,
-      completedAt: typeof m.completedAt === "string" ? sanitize(m.completedAt, 32) : null,
+      note: sanitize(m.note, 300),
+      completedAt,
     });
   }
   return out;
 }
 
-function validApprovals(list) {
+function validApprovals(list, previous, today) {
   if (!Array.isArray(list)) return null;
+  const prevById = {};
+  (previous || []).forEach((a) => {
+    if (a && a.id) prevById[a.id] = a;
+  });
   const out = [];
   for (const a of list) {
     if (!a || typeof a !== "object") return null;
-    if (APPROVAL_STATUSES.indexOf(a.status) === -1) return null;
+    if (model.APPROVAL_STATUSES.indexOf(a.status) === -1) return null;
+    const title = sanitize(a.title, 200);
+    if (!title) return null;
+    const id = ID_PATTERN.test(a.id || "") ? a.id : genId("a");
+    const prev = prevById[id];
+    let decidedAt = null;
+    if (a.status !== "pending") decidedAt = prev && prev.status === a.status && prev.decidedAt ? prev.decidedAt : today;
     out.push({
-      id: sanitize(a.id, 64) || String(out.length + 1),
-      title: sanitize(a.title, 200),
+      id,
+      title,
       description: sanitize(a.description, 1000),
-      requestedAt: sanitize(a.requestedAt, 32) || new Date().toISOString(),
+      requestedAt: model.isDate(a.requestedAt) ? a.requestedAt : prev && prev.requestedAt ? prev.requestedAt : today,
       status: a.status,
+      decidedAt,
     });
   }
   return out;
 }
 
-function validDailyUpdates(list) {
-  if (!Array.isArray(list)) return null;
-  const out = [];
-  for (const d of list) {
-    if (!d || typeof d !== "object") return null;
-    const date = sanitize(d.date, 32);
-    const summary = sanitize(d.summary, 2000);
-    if (!date || !summary) return null;
-    out.push({ date, summary, postedBy: sanitize(d.postedBy, 64) });
+function parseBody(req) {
+  let body = req.body;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch (e) {
+      body = {};
+    }
   }
-  return out;
+  return body || {};
+}
+
+async function accountAction(req, res, session, clientId, account) {
+  if (session.role !== "owner") {
+    res.status(403).json({ error: "forbidden" });
+    return;
+  }
+  const username = sanitize(account && account.username, 32).toLowerCase();
+  const user = username ? await store.getClientUser(username) : null;
+  if (!user || user.clientId !== clientId) {
+    res.status(404).json({ error: "account_not_found" });
+    return;
+  }
+  if (account.action === "disable" || account.action === "enable") {
+    user.disabled = account.action === "disable";
+  } else if (account.action === "reset_password") {
+    const password = typeof account.password === "string" ? account.password : "";
+    if (password.length < 10) {
+      res.status(400).json({ error: "weak_password" });
+      return;
+    }
+    user.passwordHash = await auth.hashPassword(password);
+  } else {
+    res.status(400).json({ error: "invalid_action" });
+    return;
+  }
+  user.updatedAt = new Date().toISOString();
+  await store.saveClientUser(username, user);
+  res.status(200).json({ ok: true, username, disabled: Boolean(user.disabled) });
+}
+
+async function accountSummaries(clientId) {
+  const usernames = await store.listClientAccountsForProject(clientId);
+  const users = await Promise.all(usernames.map((u) => store.getClientUser(u)));
+  return usernames.map((u, i) => ({
+    username: u,
+    disabled: Boolean(users[i] && users[i].disabled),
+    createdAt: (users[i] && users[i].createdAt) || null,
+  }));
 }
 
 module.exports = async (req, res) => {
@@ -86,21 +178,19 @@ module.exports = async (req, res) => {
       res.status(404).json({ error: "not_found" });
       return;
     }
-    const accounts = await store.listClientAccountsForProject(clientId);
-    res.status(200).json({ project, accounts });
+    const full = Object.assign({}, project, { dailyUpdates: model.normalizeUpdates(project.dailyUpdates) });
+    res.status(200).json({
+      project: full,
+      metrics: model.computeMetrics(project),
+      clientView: model.publicView(project),
+      accounts: await accountSummaries(clientId),
+      templates: templates.listTemplates(),
+    });
     return;
   }
 
   if (req.method === "PATCH") {
-    let body = req.body;
-    if (typeof body === "string") {
-      try {
-        body = JSON.parse(body);
-      } catch (e) {
-        body = {};
-      }
-    }
-    body = body || {};
+    const body = parseBody(req);
 
     const clientId = sanitize(body.clientId, 64).toLowerCase();
     if (!clientId || !CLIENT_ID_PATTERN.test(clientId)) {
@@ -113,33 +203,55 @@ module.exports = async (req, res) => {
       return;
     }
 
+    if (body.account !== undefined) {
+      await accountAction(req, res, session, clientId, body.account);
+      return;
+    }
+
+    const today = model.todayIn(existing.timezone);
     const patch = {};
 
     if (typeof body.businessName === "string") patch.businessName = sanitize(body.businessName, 200);
-    if (typeof body.startDate === "string") patch.startDate = sanitize(body.startDate, 32);
-    if (typeof body.deliveryDate === "string") patch.deliveryDate = sanitize(body.deliveryDate, 32);
+    if (typeof body.projectName === "string") patch.projectName = sanitize(body.projectName, 200);
     if (typeof body.currentActivity === "string") patch.currentActivity = sanitize(body.currentActivity, 1000);
     if (typeof body.nextSteps === "string") patch.nextSteps = sanitize(body.nextSteps, 1000);
 
-    if (typeof body.phase === "string") {
-      if (PHASES.indexOf(body.phase) === -1) {
+    for (const field of ["startDate", "deliveryDate"]) {
+      if (body[field] !== undefined) {
+        if (body[field] !== "" && !model.isDate(body[field])) {
+          res.status(400).json({ error: "invalid_" + field });
+          return;
+        }
+        patch[field] = body[field];
+      }
+    }
+
+    if (body.timezone !== undefined) {
+      if (typeof body.timezone !== "string" || !validTimezone(body.timezone)) {
+        res.status(400).json({ error: "invalid_timezone" });
+        return;
+      }
+      patch.timezone = body.timezone;
+    }
+
+    if (body.status !== undefined) {
+      if (model.PROJECT_STATUSES.indexOf(body.status) === -1) {
+        res.status(400).json({ error: "invalid_status" });
+        return;
+      }
+      patch.status = body.status;
+    }
+
+    if (body.phase !== undefined) {
+      if (model.PHASE_KEYS.indexOf(body.phase) === -1) {
         res.status(400).json({ error: "invalid_phase" });
         return;
       }
       patch.phase = body.phase;
     }
 
-    if (body.verifiedProgressPercent !== undefined) {
-      const n = Number(body.verifiedProgressPercent);
-      if (!Number.isFinite(n) || n < 0 || n > 100) {
-        res.status(400).json({ error: "invalid_progress" });
-        return;
-      }
-      patch.verifiedProgressPercent = Math.round(n);
-    }
-
     if (body.milestones !== undefined) {
-      const milestones = validMilestones(body.milestones);
+      const milestones = validMilestones(body.milestones, existing.milestones, today);
       if (!milestones) {
         res.status(400).json({ error: "invalid_milestones" });
         return;
@@ -148,7 +260,7 @@ module.exports = async (req, res) => {
     }
 
     if (body.pendingApprovals !== undefined) {
-      const approvals = validApprovals(body.pendingApprovals);
+      const approvals = validApprovals(body.pendingApprovals, existing.pendingApprovals, today);
       if (!approvals) {
         res.status(400).json({ error: "invalid_approvals" });
         return;
@@ -156,24 +268,71 @@ module.exports = async (req, res) => {
       patch.pendingApprovals = approvals;
     }
 
-    if (body.dailyUpdates !== undefined) {
-      const updates = validDailyUpdates(body.dailyUpdates);
-      if (!updates) {
-        res.status(400).json({ error: "invalid_daily_updates" });
-        return;
-      }
-      patch.dailyUpdates = updates;
-    } else if (body.addDailyUpdate !== undefined) {
-      const entry = body.addDailyUpdate;
-      const date = entry && sanitize(entry.date, 32);
-      const summary = entry && sanitize(entry.summary, 2000);
-      if (!date || !summary) {
+    const updates = model.normalizeUpdates(existing.dailyUpdates);
+
+    if (body.addDailyUpdate !== undefined) {
+      const entry = body.addDailyUpdate || {};
+      const date = sanitize(entry.date, 32);
+      const title = sanitize(entry.title, 160);
+      const summary = sanitize(entry.summary, 2000);
+      const status = entry.status === "published" ? "published" : "draft";
+      if (!model.isDate(date) || !title) {
         res.status(400).json({ error: "invalid_daily_update" });
         return;
       }
-      const list = Array.isArray(existing.dailyUpdates) ? existing.dailyUpdates.slice() : [];
-      list.push({ date, summary, postedBy: session.username });
-      patch.dailyUpdates = list;
+      updates.push({
+        id: genId("u"),
+        date,
+        title,
+        summary,
+        status,
+        publishedAt: status === "published" ? new Date().toISOString() : null,
+        postedBy: session.username,
+      });
+      patch.dailyUpdates = updates;
+    }
+
+    if (body.updateAction !== undefined) {
+      const act = body.updateAction || {};
+      const idx = updates.findIndex((u) => u.id === act.id);
+      if (idx === -1) {
+        res.status(404).json({ error: "update_not_found" });
+        return;
+      }
+      if (act.action === "publish") {
+        updates[idx].status = "published";
+        updates[idx].publishedAt = new Date().toISOString();
+        updates[idx].publishedBy = session.username;
+      } else if (act.action === "unpublish") {
+        updates[idx].status = "draft";
+        updates[idx].publishedAt = null;
+      } else if (act.action === "delete") {
+        updates.splice(idx, 1);
+      } else {
+        res.status(400).json({ error: "invalid_action" });
+        return;
+      }
+      patch.dailyUpdates = updates;
+    }
+
+    if (body.applyTemplate !== undefined) {
+      const t = templates.getTemplate(String(body.applyTemplate));
+      if (!t) {
+        res.status(400).json({ error: "invalid_template" });
+        return;
+      }
+      const isEmpty = (v) => !Array.isArray(v) || !v.length;
+      if (isEmpty(existing.milestones)) patch.milestones = t.milestones;
+      if (isEmpty(existing.pendingApprovals)) patch.pendingApprovals = t.pendingApprovals;
+      if (isEmpty(existing.dailyUpdates)) {
+        const stamp = new Date().toISOString();
+        patch.dailyUpdates = t.dailyUpdates.map((u) => Object.assign({}, u, { publishedAt: u.status === "published" ? stamp : null, postedBy: session.username }));
+      }
+      if (isEmpty(existing.phases)) patch.phases = t.phases;
+      ["projectName", "timezone", "status", "currentActivity", "nextSteps", "startDate", "deliveryDate"].forEach((k) => {
+        if (!existing[k]) patch[k] = t[k];
+      });
+      patch.template = String(body.applyTemplate);
     }
 
     if (!Object.keys(patch).length) {
@@ -184,8 +343,16 @@ module.exports = async (req, res) => {
     patch.updatedAt = new Date().toISOString();
     patch.updatedBy = session.username;
     const merged = Object.assign({}, existing, patch);
+    // Legacy field from before progress was derived — drop it so it
+    // can never be read as the real number.
+    delete merged.verifiedProgressPercent;
     await store.saveProject(clientId, merged);
-    res.status(200).json({ clientId, project: merged });
+    res.status(200).json({
+      clientId,
+      project: Object.assign({}, merged, { dailyUpdates: model.normalizeUpdates(merged.dailyUpdates) }),
+      metrics: model.computeMetrics(merged),
+      clientView: model.publicView(merged),
+    });
     return;
   }
 

@@ -150,6 +150,19 @@ async function requireClientAuth(req, res) {
     res.status(401).json({ error: "unauthenticated" });
     return null;
   }
+  // Re-check the account on every request so disabling a partner
+  // account in /admin cuts off an already-open session immediately.
+  let user = null;
+  try {
+    user = await store.getClientUser(session.username);
+  } catch (err) {
+    res.status(503).json({ error: "store_error" });
+    return null;
+  }
+  if (!user || user.disabled || user.clientId !== session.clientId) {
+    res.status(401).json({ error: "unauthenticated" });
+    return null;
+  }
   return session;
 }
 

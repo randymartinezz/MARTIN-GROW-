@@ -5,18 +5,6 @@
   var viewLogin = document.getElementById("view-login");
   var viewDashboard = document.getElementById("view-dashboard");
 
-  var PHASES = [
-    { key: "discover", label: "Discover" },
-    { key: "build", label: "Build" },
-    { key: "connect", label: "Connect" },
-    { key: "refine_launch", label: "Refine & Launch" },
-  ];
-
-  var APPROVAL_LABELS = { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada" };
-
-  var RING_RADIUS = 52;
-  var RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
   function api(path, options) {
     options = options || {};
     options.headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
@@ -90,133 +78,283 @@
   });
 
   /* ----------------------------- Dashboard ------------------------- */
+  var STATUS_LABELS = { in_progress: "En curso", paused: "En pausa", delivered: "Entregado" };
+  var MILESTONE_LABELS = {
+    upcoming: "Próximo",
+    in_progress: "En progreso",
+    awaiting_approval: "Pendiente de aprobación",
+    done: "Completado",
+  };
+  var MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
   function enterDashboard() {
     show(viewDashboard);
     loadProject();
   }
 
   function loadProject() {
+    var errEl = document.getElementById("project-error");
     api("/api/client/project").then(function (res) {
-      if (!res.ok || !res.data || !res.data.project) return;
+      if (res.status === 401) {
+        window.location.reload();
+        return;
+      }
+      if (!res.ok || !res.data || !res.data.project) {
+        errEl.textContent = "No pudimos cargar tu proyecto en este momento. Intenta de nuevo en unos minutos.";
+        show(errEl);
+        return;
+      }
+      hide(errEl);
       renderProject(res.data.project);
     });
   }
 
-  function daysBetween(aIso, bIso) {
-    var a = new Date(aIso + "T00:00:00Z");
-    var b = new Date(bIso + "T00:00:00Z");
-    if (isNaN(a) || isNaN(b)) return null;
-    return Math.round((b - a) / 86400000);
+  function setText(id, text) {
+    document.getElementById(id).textContent = text;
+  }
+
+  // Dates are calendar dates (YYYY-MM-DD) — format without a timezone
+  // shift so "2027-01-01" never renders as Dec 31.
+  function fmtDate(iso, withYear) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "—";
+    var parts = iso.split("-");
+    return Number(parts[2]) + " " + MONTHS[Number(parts[1]) - 1] + (withYear ? " " + parts[0] : "");
+  }
+
+  function addDays(iso, n) {
+    var d = new Date(iso + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function dayOf(p, iso) {
+    if (!p.startDate || !iso) return null;
+    return Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(p.startDate + "T00:00:00Z")) / 86400000);
   }
 
   function renderProject(p) {
-    document.getElementById("business-name").textContent = p.businessName || "—";
+    var m = p.metrics || {};
+    setText("business-name", p.businessName || "—");
+    setText("project-name", p.projectName || "Proyecto");
+    var statusEl = document.getElementById("project-status");
+    statusEl.textContent = STATUS_LABELS[p.status] || "En curso";
+    statusEl.className = "client-pill client-pill--status-" + (p.status || "in_progress");
 
-    var totalDays = daysBetween(p.startDate, p.deliveryDate);
-    var elapsedDays = daysBetween(p.startDate, new Date().toISOString().slice(0, 10));
-    if (totalDays != null && totalDays > 0 && elapsedDays != null) {
-      var currentDay = Math.min(Math.max(elapsedDays + 1, 1), totalDays);
-      document.getElementById("day-label").textContent = "Día " + currentDay + " de " + totalDays;
-      var elapsedPct = Math.min(100, Math.max(0, (currentDay / totalDays) * 100));
-      document.getElementById("elapsed-fill").style.width = elapsedPct + "%";
-    } else {
-      document.getElementById("day-label").textContent = "—";
+    var deadline = "Entrega: " + fmtDate(p.deliveryDate, true);
+    if (m.calendarState === "active" && m.daysRemaining != null) {
+      deadline += m.daysRemaining === 0 ? " · hoy" : " · faltan " + m.daysRemaining + (m.daysRemaining === 1 ? " día" : " días");
+    } else if (m.calendarState === "not_started") {
+      deadline += " · inicia el " + fmtDate(p.startDate, false);
     }
+    setText("deadline-label", deadline);
 
-    var pct = Math.max(0, Math.min(100, Number(p.verifiedProgressPercent) || 0));
-    document.getElementById("progress-pct").textContent = pct + "%";
-    var circle = document.getElementById("progress-ring-circle");
-    circle.style.strokeDasharray = RING_CIRCUMFERENCE.toFixed(1);
-    circle.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(1);
+    if (m.calendarDay != null && m.totalDays) {
+      document.getElementById("metric-day").innerHTML = m.calendarDay + '<small>/' + m.totalDays + "</small>";
+    } else {
+      setText("metric-day", "—");
+    }
+    setText("metric-workdays", String(m.documentedWorkdays || 0));
+    document.getElementById("metric-milestones").innerHTML = (m.milestonesDone || 0) + "<small>/" + (m.milestonesTotal || 0) + "</small>";
+    var pct = Math.max(0, Math.min(100, Number(m.verifiedProgressPercent) || 0));
+    setText("metric-milestones-hint", pct + "% verificado");
+    document.getElementById("progress-bar").style.width = pct + "%";
+    document.getElementById("progress-bar-wrap").setAttribute("aria-label", "Progreso verificado: " + pct + "%");
 
-    renderPhases(p.phase);
-    renderMilestones(p.milestones || []);
-    document.getElementById("current-activity").textContent = p.currentActivity || "Sin actividad registrada.";
-    document.getElementById("next-steps").textContent = p.nextSteps || "Sin próximos pasos registrados.";
     renderApprovals(p.pendingApprovals || []);
-    renderUpdates(p.dailyUpdates || []);
+    renderTimeline(p, m);
+    setText("current-activity", p.currentActivity || "Sin actividad registrada.");
+    setText("next-steps", p.nextSteps || "Sin próximos pasos registrados.");
+    renderPhases(p, m);
+    renderCompleted(p.milestones || []);
+    renderUpdates(p, p.dailyUpdates || []);
   }
 
-  function renderPhases(currentPhase) {
-    var currentIndex = PHASES.reduce(function (acc, ph, i) {
-      return ph.key === currentPhase ? i : acc;
-    }, -1);
-    var html = PHASES.map(function (ph, i) {
-      var cls = "client-phase";
-      if (i < currentIndex) cls += " is-done";
-      if (i === currentIndex) cls += " is-current";
-      return (
-        '<div class="' + cls + '">' +
-        '<div class="client-phase__num">Fase ' + (i + 1) + "</div>" +
-        '<div class="client-phase__name">' + escapeHtml(ph.label) + "</div>" +
-        "</div>"
-      );
-    }).join("");
-    document.getElementById("phase-stepper").innerHTML = html;
-  }
-
-  function renderMilestones(milestones) {
-    var el = document.getElementById("milestones-list");
-    if (!milestones.length) {
-      el.innerHTML = '<p class="client-empty">Aún no hay hitos registrados.</p>';
+  function renderTimeline(p, m) {
+    var el = document.getElementById("timeline");
+    var phasesEl = document.getElementById("timeline-phases");
+    var total = m.totalDays;
+    if (!total || total < 1) {
+      el.innerHTML = '<p class="client-empty">Fechas del proyecto por definir.</p>';
+      phasesEl.innerHTML = "";
       return;
     }
-    el.innerHTML = milestones.map(function (m) {
-      var cls = "client-list-item";
-      var mark = "";
-      if (m.status === "done") {
-        cls += " is-done";
-        mark = "✓";
-      } else if (m.status === "in_progress") {
-        cls += " is-current";
-        mark = "•";
-      }
-      return (
-        '<div class="' + cls + '">' +
-        '<div class="client-list-item__check">' + mark + "</div>" +
-        "<div><div class=\"client-list-item__title\">" + escapeHtml(m.title) + "</div></div>" +
+    setText("timeline-total", String(total));
+    var documented = {};
+    (m.documentedDates || []).forEach(function (d) { documented[d] = true; });
+    var cells = [];
+    for (var d = 0; d <= total; d++) {
+      var cls = "client-day";
+      var today = m.calendarState === "active" && d === m.calendarDay;
+      if (m.calendarState === "past_deadline" || (m.calendarState === "active" && d < m.calendarDay)) cls += " is-elapsed";
+      if (today) cls += " is-today";
+      if (documented[d]) cls += " is-documented";
+      if (d === total) cls += " is-delivery";
+      var iso = addDays(p.startDate, d);
+      var label = "Día " + d + " · " + fmtDate(iso, false) + (today ? " · hoy" : "") + (documented[d] ? " · jornada documentada" : "") + (d === total ? " · entrega" : "");
+      cells.push(
+        '<div class="' + cls + '" title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '">' +
+        '<span class="client-day__bar"></span>' +
+        '<span class="client-day__num">' + (d === total ? "★" : d) + "</span>" +
         "</div>"
       );
-    }).join("");
+    }
+    el.style.setProperty("--days", String(total + 1));
+    el.innerHTML = cells.join("");
+
+    var phases = p.phases || [];
+    var hasRanges = phases.every(function (ph) { return ph.startDay != null && ph.endDay != null; });
+    if (!hasRanges) {
+      phasesEl.innerHTML = "";
+      return;
+    }
+    phasesEl.style.setProperty("--days", String(total + 1));
+    phasesEl.innerHTML = phases
+      .map(function (ph) {
+        var cls = "client-tphase";
+        if (ph.key === p.phase) cls += " is-current";
+        return (
+          '<div class="' + cls + '" style="grid-column:' + (ph.startDay + 1) + " / " + (ph.endDay + 2) + '">' +
+          escapeHtml(ph.label) +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function milestoneHtml(ms) {
+    var cls = "client-list-item is-" + ms.status;
+    var mark = ms.status === "done" ? "✓" : ms.status === "awaiting_approval" ? "!" : ms.status === "in_progress" ? "•" : "";
+    return (
+      '<div class="' + cls + '">' +
+      '<div class="client-list-item__check" aria-hidden="true">' + mark + "</div>" +
+      '<div class="client-list-item__body"><div class="client-list-item__title">' + escapeHtml(ms.title) + "</div>" +
+      (ms.note ? '<div class="client-list-item__sub">' + escapeHtml(ms.note) + "</div>" : "") +
+      (ms.status !== "upcoming"
+        ? '<span class="client-pill client-pill--inline client-pill--' + escapeHtml(ms.status) + '">' + (MILESTONE_LABELS[ms.status] || escapeHtml(ms.status)) + "</span>"
+        : "") +
+      "</div>" +
+      "</div>"
+    );
+  }
+
+  function renderPhases(p, m) {
+    var el = document.getElementById("phase-list");
+    var phases = p.phases || [];
+    var currentIndex = -1;
+    phases.forEach(function (ph, i) { if (ph.key === p.phase) currentIndex = i; });
+    el.innerHTML = phases
+      .map(function (ph, i) {
+        var items = (p.milestones || []).filter(function (ms) { return ms.phase === ph.key; });
+        var done = items.filter(function (ms) { return ms.status === "done"; }).length;
+        var cls = "client-phase";
+        var state = "Próxima";
+        if (i === currentIndex) {
+          cls += " is-current";
+          state = "Fase actual";
+        } else if (i < currentIndex) {
+          cls += " is-past";
+          state = "Anterior";
+        }
+        var range = "";
+        if (ph.startDay != null && ph.endDay != null && p.startDate) {
+          range = "Días " + ph.startDay + "–" + ph.endDay + " · " + fmtDate(addDays(p.startDate, ph.startDay), false) + " – " + fmtDate(addDays(p.startDate, ph.endDay), false);
+        }
+        return (
+          '<div class="' + cls + '">' +
+          '<div class="client-phase__head">' +
+          '<div><div class="client-phase__num">Fase ' + (i + 1) + " · " + state + "</div>" +
+          '<div class="client-phase__name">' + escapeHtml(ph.label) + "</div>" +
+          (range ? '<div class="client-phase__range">' + range + "</div>" : "") +
+          "</div>" +
+          '<div class="client-phase__count">' + done + "/" + items.length + "</div>" +
+          "</div>" +
+          (items.length ? '<div class="client-list">' + items.map(milestoneHtml).join("") + "</div>" : "") +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function renderCompleted(milestones) {
+    var el = document.getElementById("completed-list");
+    var done = milestones.filter(function (ms) { return ms.status === "done"; });
+    if (!done.length) {
+      el.innerHTML = '<p class="client-empty">Aún no hay hitos aprobados y verificados.</p>';
+      return;
+    }
+    el.innerHTML = done
+      .map(function (ms) {
+        return (
+          '<div class="client-list-item is-done">' +
+          '<div class="client-list-item__check" aria-hidden="true">✓</div>' +
+          '<div class="client-list-item__body"><div class="client-list-item__title">' + escapeHtml(ms.title) + "</div>" +
+          (ms.completedAt ? '<div class="client-list-item__sub">Completado el ' + fmtDate(ms.completedAt, true) + "</div>" : "") +
+          "</div></div>"
+        );
+      })
+      .join("");
   }
 
   function renderApprovals(approvals) {
     var card = document.getElementById("approvals-card");
     var el = document.getElementById("approvals-list");
-    var pending = approvals.filter(function (a) {
-      return a.status === "pending";
-    });
-    if (!approvals.length) {
+    var pending = approvals.filter(function (a) { return a.status === "pending"; });
+    if (!pending.length) {
       card.hidden = true;
       return;
     }
     card.hidden = false;
-    el.innerHTML = approvals.map(function (a) {
-      return (
-        '<div class="client-list-item">' +
-        "<div><div class=\"client-list-item__title\">" + escapeHtml(a.title) + "</div>" +
-        (a.description ? '<div class="client-list-item__sub">' + escapeHtml(a.description) + "</div>" : "") +
-        "</div>" +
-        '<span class="client-pill client-pill--' + escapeHtml(a.status) + '">' + (APPROVAL_LABELS[a.status] || a.status) + "</span>" +
-        "</div>"
-      );
-    }).join("");
+    el.innerHTML = pending
+      .map(function (a) {
+        return (
+          '<div class="client-list-item client-approval">' +
+          '<div class="client-list-item__check" aria-hidden="true">!</div>' +
+          '<div class="client-list-item__body"><div class="client-list-item__title">' + escapeHtml(a.title) + "</div>" +
+          (a.description ? '<div class="client-list-item__sub">' + escapeHtml(a.description) + "</div>" : "") +
+          (a.requestedAt ? '<div class="client-list-item__meta">Solicitado el ' + fmtDate(a.requestedAt, false) + "</div>" : "") +
+          "</div>" +
+          '<span class="client-pill client-pill--pending">Pendiente</span>' +
+          "</div>"
+        );
+      })
+      .join("");
   }
 
-  function renderUpdates(updates) {
+  function renderUpdates(p, updates) {
     var el = document.getElementById("updates-list");
     if (!updates.length) {
       el.innerHTML = '<p class="client-empty">Aún no hay actualizaciones.</p>';
       return;
     }
-    el.innerHTML = updates.map(function (u) {
-      return (
-        '<div class="client-update">' +
-        '<div class="client-update__date">' + escapeHtml(u.date) + "</div>" +
-        '<div class="client-update__summary">' + escapeHtml(u.summary) + "</div>" +
-        "</div>"
-      );
-    }).join("");
+    var groups = [];
+    var byDate = {};
+    updates.forEach(function (u) {
+      if (!byDate[u.date]) {
+        byDate[u.date] = [];
+        groups.push(u.date);
+      }
+      byDate[u.date].push(u);
+    });
+    el.innerHTML = groups
+      .map(function (date) {
+        var n = dayOf(p, date);
+        return (
+          '<div class="client-update-day">' +
+          '<div class="client-update__date">' + (n != null && n >= 0 ? "Día " + n + " · " : "") + fmtDate(date, true) + "</div>" +
+          byDate[date]
+            .map(function (u) {
+              return (
+                '<div class="client-update">' +
+                '<div class="client-update__title">' + escapeHtml(u.title || u.summary) + "</div>" +
+                (u.title && u.summary ? '<div class="client-update__summary">' + escapeHtml(u.summary) + "</div>" : "") +
+                "</div>"
+              );
+            })
+            .join("") +
+          "</div>"
+        );
+      })
+      .join("");
   }
 
   checkSession();

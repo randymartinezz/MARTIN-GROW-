@@ -240,6 +240,12 @@
         <p class="admin-hint" style="margin-bottom:1rem;">Si el ID de cliente ya existe, esto solo agrega otra cuenta (ej. un segundo socio) a ese mismo proyecto.</p>
         <form id="new-client-form">
           <div class="admin-field">
+            <label for="nc-template">Plantilla (solo para proyectos nuevos)</label>
+            <select id="nc-template">
+              <option value="">Proyecto vacío</option>
+            </select>
+          </div>
+          <div class="admin-field">
             <label for="nc-client-id">ID de cliente (slug)</label>
             <input id="nc-client-id" type="text" placeholder="verano-desert" required />
           </div>
@@ -275,10 +281,19 @@
           <div class="admin-modal__title" id="project-modal-title">Proyecto</div>
           <button type="button" class="admin-modal__close" id="project-modal-close" aria-label="Cerrar">✕</button>
         </div>
+        <div class="admin-metrics-strip" id="pr-metrics"></div>
+        <p class="admin-hint" style="margin:0 0 1.2rem;">El progreso se calcula solo a partir de hitos marcados “Completado (aprobado y verificado)”. No se puede escribir un porcentaje a mano.</p>
+        <div class="admin-field" id="pr-template-wrap" hidden>
+          <button type="button" class="admin-btn admin-btn--ghost" id="pr-apply-template">Aplicar plantilla a este proyecto vacío</button>
+        </div>
         <form id="project-update-form">
           <div class="admin-field">
             <label for="pr-business-name">Nombre del negocio</label>
             <input id="pr-business-name" type="text" />
+          </div>
+          <div class="admin-field">
+            <label for="pr-project-name">Nombre del proyecto</label>
+            <input id="pr-project-name" type="text" />
           </div>
           <div class="admin-field">
             <label for="pr-start-date">Fecha de inicio</label>
@@ -298,8 +313,12 @@
             </select>
           </div>
           <div class="admin-field">
-            <label for="pr-progress">Progreso verificado (%)</label>
-            <input id="pr-progress" type="number" min="0" max="100" />
+            <label for="pr-status">Estado del proyecto</label>
+            <select id="pr-status">
+              <option value="in_progress">En curso</option>
+              <option value="paused">En pausa</option>
+              <option value="delivered">Entregado</option>
+            </select>
           </div>
           <div class="admin-field">
             <label for="pr-activity">Actividad actual</label>
@@ -322,20 +341,32 @@
           <button type="submit" class="admin-btn">Guardar cambios</button>
           <p class="admin-error-text" id="project-update-error" hidden></p>
         </form>
-        <h3 style="font-size:0.95rem;margin:1.4rem 0 0.75rem;">Actualizaciones diarias</h3>
-        <div id="pr-updates-list" class="admin-meeting-list" style="margin-bottom:0.9rem;"></div>
+        <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Actualizaciones para el cliente</h3>
+        <p class="admin-hint" style="margin:0 0 0.9rem;">Escribe solo lo aprobado para el cliente. Los borradores nunca salen del panel; el cliente ve únicamente lo publicado. Cada fecha con una actualización publicada cuenta como jornada documentada.</p>
         <form id="daily-update-form">
           <div class="admin-field">
-            <label for="du-date">Fecha</label>
+            <label for="du-date">Fecha de la jornada</label>
             <input id="du-date" type="date" required />
           </div>
           <div class="admin-field">
-            <label for="du-summary">Resumen</label>
-            <textarea id="du-summary" required></textarea>
+            <label for="du-title">Titular</label>
+            <input id="du-title" type="text" maxlength="160" placeholder="Ej. Hero cinemático móvil preparado" required />
           </div>
-          <button type="submit" class="admin-btn admin-btn--ghost">Agregar actualización</button>
+          <div class="admin-field">
+            <label for="du-summary">Detalle (opcional)</label>
+            <textarea id="du-summary" maxlength="2000"></textarea>
+          </div>
+          <div class="admin-btn-row">
+            <button type="submit" class="admin-btn admin-btn--ghost" data-du-status="draft">Guardar borrador</button>
+            <button type="submit" class="admin-btn" data-du-status="published">Publicar al cliente</button>
+          </div>
           <p class="admin-error-text" id="daily-update-error" hidden></p>
         </form>
+        <div id="pr-updates-list" class="admin-meeting-list" style="margin-top:1rem;"></div>
+        <h3 style="font-size:0.95rem;margin:1.6rem 0 0.4rem;">Cuentas de socios (solo lectura)</h3>
+        <p class="admin-hint" style="margin:0 0 0.9rem;">Para agregar otra cuenta usa “+ Nuevo cliente” con este mismo ID de cliente.</p>
+        <div id="pr-accounts-list" class="admin-meeting-list"></div>
+        <p class="admin-error-text" id="pr-accounts-error" hidden></p>
       </div>
     </div>
 
