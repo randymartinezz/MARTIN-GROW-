@@ -37,10 +37,22 @@ function profileOf(user) {
   };
 }
 
-function integrations() {
+// The webhook's signing key normally lives in Redis (written by
+// /api/admin/connect-calendly), not in a Vercel env var, so both places
+// count, the same way api/calendly-webhook.js reads it. Only a boolean
+// leaves this function; the key itself is never returned.
+async function integrations() {
+  let calendlyWebhook = Boolean(process.env.CALENDLY_WEBHOOK_SIGNING_KEY);
+  if (!calendlyWebhook && store.isConfigured()) {
+    try {
+      calendlyWebhook = Boolean(await store.getCalendlyWebhookSigningKey());
+    } catch (e) {
+      calendlyWebhook = false;
+    }
+  }
   return {
     calendlyApi: Boolean(process.env.CALENDLY_API_TOKEN),
-    calendlyWebhook: Boolean(process.env.CALENDLY_WEBHOOK_SIGNING_KEY),
+    calendlyWebhook,
     leadEmail: Boolean(process.env.RESEND_API_KEY && process.env.LEAD_NOTIFY_EMAIL),
   };
 }
@@ -68,7 +80,7 @@ module.exports = async (req, res) => {
 
   if (req.method === "GET") {
     const out = { username: session.username, role: session.role, profile: profileOf(user), prefs: prefsOf(user), store: store.describe() };
-    if (session.role !== "sales") out.integrations = integrations();
+    if (session.role !== "sales") out.integrations = await integrations();
     // Which parts of Finanzas this account may open (booleans only).
     const f = fin.access(user);
     out.finance = { any: !!f.any, owner: !!f.owner, ver: !!f.ver, gastos: !!f.gastos, ingresos: !!f.ingresos, proyecciones: !!f.proyecciones, planificar: !!f.planificar };
