@@ -20,9 +20,11 @@
 /* Preview isolation. Preview and Production used to share one Redis
    database, because the integration's KV_* variables are set for both.
    Every deployment that is not Production (VERCEL_ENV "preview" or
-   "development") now reads ONLY the PREVIEW_-prefixed variables that a
-   separate, Preview-only Upstash database sets, and never falls back to
-   the unprefixed (Production) ones. With no Preview database connected,
+   "development") now reads ONLY the DATA_MARTIN_GROW_-prefixed
+   variables of the separate "martin-grow-preview" Upstash database
+   (PREVIEW_ accepted too), and never falls back to the unprefixed
+   (Production) ones. Production reads ONLY the unprefixed ones, so the
+   preview database's variables existing in Production changes nothing. With no Preview database connected,
    the store is simply "not configured" there and every feature degrades
    the same way it does with no store at all — a preview can never read
    or write real leads, clients or accounts. Local runs with no
@@ -35,10 +37,10 @@ function base() {
   const env = process.env;
   const url = isProduction()
     ? env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL
-    : env.PREVIEW_KV_REST_API_URL || env.PREVIEW_REST_API_URL || env.PREVIEW_UPSTASH_REDIS_REST_URL;
+    : env.DATA_MARTIN_GROW_KV_REST_API_URL || env.PREVIEW_KV_REST_API_URL;
   const token = isProduction()
     ? env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN
-    : env.PREVIEW_KV_REST_API_TOKEN || env.PREVIEW_REST_API_TOKEN || env.PREVIEW_UPSTASH_REDIS_REST_TOKEN;
+    : env.DATA_MARTIN_GROW_KV_REST_API_TOKEN || env.PREVIEW_KV_REST_API_TOKEN;
   return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
 }
 

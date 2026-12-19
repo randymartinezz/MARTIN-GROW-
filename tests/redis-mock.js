@@ -60,8 +60,8 @@ function install() {
     return { ok: true, status: 200, json: async () => ({ result }), text: async () => "" };
   };
   process.env.VERCEL_ENV = "preview";
-  process.env.PREVIEW_KV_REST_API_URL = "https://mock-preview.upstash.io";
-  process.env.PREVIEW_KV_REST_API_TOKEN = "mock";
+  process.env.DATA_MARTIN_GROW_KV_REST_API_URL = "https://mock-preview.upstash.io";
+  process.env.DATA_MARTIN_GROW_KV_REST_API_TOKEN = "mock";
   return { kv, calls, reset: () => { kv.clear(); calls.length = 0; } };
 }
 

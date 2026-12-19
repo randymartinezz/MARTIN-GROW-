@@ -33,11 +33,15 @@ test("preview never uses the production database variables", () => {
   const saved = { ...process.env };
   process.env.KV_REST_API_URL = "https://prod.upstash.io";
   process.env.KV_REST_API_TOKEN = "prod";
-  delete process.env.PREVIEW_KV_REST_API_URL;
-  delete process.env.PREVIEW_KV_REST_API_TOKEN;
+  delete process.env.DATA_MARTIN_GROW_KV_REST_API_URL;
+  delete process.env.DATA_MARTIN_GROW_KV_REST_API_TOKEN;
   assert.equal(store.isConfigured(), false);
   assert.equal(store.describe().database, "preview");
   process.env.VERCEL_ENV = "production";
+  assert.equal(store.describe().host, "prod.upstash.io");
+  // Preview DB variables also present in Production must not be used there.
+  process.env.DATA_MARTIN_GROW_KV_REST_API_URL = "https://preview-db.upstash.io";
+  process.env.DATA_MARTIN_GROW_KV_REST_API_TOKEN = "p";
   assert.equal(store.describe().host, "prod.upstash.io");
   Object.assign(process.env, saved);
   process.env.VERCEL_ENV = "preview";
