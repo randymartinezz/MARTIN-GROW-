@@ -37,34 +37,8 @@ body.admin-body {
   font-family: var(--font-sans);
 }
 
-/* Heavily blurred, scaled-up photo — same technique as
-   .booking-modal__bg — fixed so it reads as one calm backdrop while
-   the dashboard content scrolls over it. */
-body.admin-body::before {
-  content: "";
-  position: fixed;
-  inset: -10%;
-  z-index: -2;
-  background-image: url("/assets/images/office.png");
-  background-size: cover;
-  background-position: center;
-  filter: blur(60px) saturate(105%) brightness(0.55);
-  transform: scale(1.15);
-}
-/* Warm charcoal wash over the image so cards/text stay legible —
-   matches .booking-modal__dialog::before's gradient treatment. */
-body.admin-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(
-    180deg,
-    rgba(21, 17, 13, 0.82) 0%,
-    rgba(21, 17, 13, 0.92) 55%,
-    rgba(16, 13, 10, 0.96) 100%
-  );
-}
+/* Background (photo + overlay) lives in /assets/css/mg-platform.css,
+   shared with /client. */
 
 .admin-shell {
   max-width: 78rem;
@@ -1086,4 +1060,154 @@ table.admin-table {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0.4rem 0 0.2rem;
+}
+
+/* ==================================================================
+   MARTIN GROW® Unified Platform Design
+   /admin now uses the Client Portal as its visual master: the shared
+   responsive background and tokens from /assets/css/mg-platform.css,
+   the same frosted glass recipe, Helvetica-first type with light
+   headings (no serif) and the same neutral palette. Visual only:
+   markup, ids and admin.js hooks are untouched.
+   ================================================================== */
+body.admin-body {
+  --adm-bg: var(--mg-bg);
+  --adm-text: var(--mg-text);
+  --adm-text-muted: var(--mg-text-muted);
+  --adm-text-faint: var(--mg-text-faint);
+  --adm-line: var(--mg-line);
+  --adm-line-strong: var(--mg-line-strong);
+  --adm-glass: var(--mg-glass);
+  --adm-glass-strong: var(--mg-glass-strong);
+  --adm-glass-border: var(--mg-glass-border);
+  --adm-glass-border-strong: var(--mg-glass-border-strong);
+  --adm-row-hover: rgba(255, 255, 255, 0.06);
+  font-family: var(--mg-font);
+  letter-spacing: 0.005em;
+}
+body.admin-body input,
+body.admin-body select,
+body.admin-body textarea,
+body.admin-body button { font-family: var(--mg-font); }
+
+/* Glass panels: identical to .client-card. */
+.admin-card {
+  background: var(--mg-glass-bg);
+  -webkit-backdrop-filter: var(--mg-glass-blur);
+  backdrop-filter: var(--mg-glass-blur);
+  border: 1px solid var(--mg-glass-border);
+  border-radius: var(--mg-radius);
+  box-shadow: var(--mg-glass-shadow);
+}
+.admin-card::before { background: var(--mg-glass-sheen); }
+/* The modal stays denser for long-form reading, but with the same
+   glass recipe and a darker tint. */
+.admin-modal {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 55%), rgba(22, 20, 18, 0.82);
+  -webkit-backdrop-filter: blur(28px) saturate(125%);
+  backdrop-filter: blur(28px) saturate(125%);
+}
+.admin-modal-backdrop { background: rgba(12, 11, 10, 0.45); }
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .admin-card { background: var(--mg-glass-fallback); }
+  .admin-modal { background: rgba(24, 22, 20, 0.96); }
+}
+
+/* Inner surfaces (tables, calendar cells, client cards, day blocks):
+   rounder, same hairline glass. */
+.admin-table-wrap,
+.admin-client-card,
+.admin-calendar-day,
+.admin-day { border-radius: var(--mg-radius-sm); }
+
+/* Typography: no serif, light headings, medium labels. */
+.admin-topbar__brand,
+.admin-metric__value,
+.admin-section__title,
+.admin-auth-card h1,
+.admin-modal__title { font-family: var(--mg-font); }
+.admin-topbar__brand { font-size: 1.2rem; font-weight: 500; letter-spacing: 0.01em; }
+.admin-metric__value { font-weight: 300; letter-spacing: -0.02em; }
+.admin-section__title,
+.admin-modal__title { font-weight: 400; letter-spacing: -0.005em; }
+.admin-auth-card h1 { font-weight: 300; letter-spacing: -0.005em; }
+body.admin-body h3 { font-weight: 500; }
+.admin-topbar__brand small,
+.admin-field label,
+.admin-table th,
+.admin-detail-item dt,
+.admin-calendar-weekday { font-weight: 500; letter-spacing: 0.12em; }
+.admin-btn,
+.admin-nav button,
+.admin-logout,
+.admin-view-toggle button,
+.admin-user__email,
+.admin-table td:first-child,
+.admin-calendar-toolbar__label,
+.admin-calendar-day__num,
+.admin-calendar-week-day__head,
+.admin-meeting-row__time,
+.admin-meeting-row__name,
+.admin-meeting-row__meet,
+.admin-client-card__name,
+.admin-error-text { font-weight: 500; }
+.admin-client-card__pct { font-weight: 300; }
+.admin-pill,
+.admin-role-badge { font-weight: 600; }
+
+/* Form controls: same glass inputs as the portal, readable selects. */
+.admin-field input:not([type="checkbox"]):not([type="radio"]),
+.admin-field select,
+.admin-field textarea,
+.admin-subrow input[type="text"],
+.admin-subrow select,
+.admin-day__body > input,
+.admin-day__body > textarea,
+.admin-day__body > select,
+.admin-day__internal input,
+.admin-day__internal textarea,
+.admin-roadmap-row input,
+.admin-roadmap-row textarea {
+  border-color: var(--mg-glass-border);
+  border-radius: var(--mg-radius-sm);
+  background-color: var(--mg-glass);
+  color: var(--mg-text);
+}
+body.admin-body select option { background: #24211e; color: var(--mg-text); }
+body.admin-body input[type="date"] { color-scheme: dark; }
+
+/* Mobile-first: nothing may push the page sideways. */
+.admin-shell { max-width: 78rem; overflow-x: clip; }
+.admin-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.admin-modal { max-width: min(42rem, 100%); }
+@media (max-width: 640px) {
+  .admin-shell { padding-left: calc(0.9rem + env(safe-area-inset-left)); padding-right: calc(0.9rem + env(safe-area-inset-right)); }
+  .admin-modal { padding: 1.35rem 1.1rem; }
+  .admin-modal-backdrop { padding: 2vh 0.6rem; }
+}
+
+/* Date fields get the same glass input as text fields. */
+.admin-field input[type="date"] {
+  width: 100%;
+  min-height: 3.1rem;
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.85rem 1rem;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+.admin-field input[type="date"]:focus {
+  outline: none;
+  background-color: var(--mg-glass-strong);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+}
+.admin-metrics-strip b { font-weight: 400; font-size: 1.15rem; letter-spacing: -0.01em; }
+
+/* Phones: the section tabs wrap instead of being cut off. */
+@media (max-width: 640px) {
+  .admin-nav { flex-wrap: wrap; width: 100%; }
 }
