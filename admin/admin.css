@@ -1211,3 +1211,9 @@ body.admin-body input[type="date"] { color-scheme: dark; }
 @media (max-width: 640px) {
   .admin-nav { flex-wrap: wrap; width: 100%; }
 }
+
+/* Phones: the tall header scrolls away instead of covering the
+   calendar and tables while scrolling. */
+@media (max-width: 640px) {
+  .admin-topbar { position: relative; top: auto; }
+}

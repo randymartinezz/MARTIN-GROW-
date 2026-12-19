@@ -38,7 +38,6 @@
           <div class="admin-topbar__right">
             <nav class="admin-nav">
               <button type="button" data-view-tab="leads" class="is-active">Prospectos</button>
-              <button type="button" data-view-tab="calendar">Calendario</button>
               <button type="button" data-view-tab="clients">Clientes</button>
               <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
             </nav>
@@ -69,6 +68,37 @@
             <div class="admin-metric__label">Nuevos (últimos 7 días)</div>
           </div>
         </div>
+
+        <!-- Calendar: always visible on the main dashboard, below the KPIs. -->
+        <section class="admin-section admin-card" id="view-calendar">
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Calendario</h2>
+            <div class="admin-calendar-toolbar">
+              <div class="admin-calendar-toolbar__nav">
+                <button type="button" class="admin-icon-btn" id="cal-prev" aria-label="Anterior">‹</button>
+                <span class="admin-calendar-toolbar__label" id="cal-label">—</span>
+                <button type="button" class="admin-icon-btn" id="cal-next" aria-label="Siguiente">›</button>
+              </div>
+              <button type="button" class="admin-btn admin-btn--ghost" id="cal-today">Hoy</button>
+              <div class="admin-view-toggle">
+                <button type="button" data-cal-mode="month" class="is-active">Mes</button>
+                <button type="button" data-cal-mode="week">Semana</button>
+              </div>
+            </div>
+          </div>
+          <div class="admin-calendar-layout">
+            <div>
+              <div class="admin-calendar-grid" id="cal-weekdays"></div>
+              <div class="admin-calendar-grid" id="cal-month-grid"></div>
+              <div class="admin-calendar-week" id="cal-week-view" hidden></div>
+            </div>
+            <div>
+              <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Próximas reuniones</h3>
+              <div class="admin-meeting-list" id="cal-upcoming-list"></div>
+              <p class="admin-empty" id="cal-upcoming-empty" hidden>No hay reuniones próximas.</p>
+            </div>
+          </div>
+        </section>
 
         <section class="admin-section admin-card" id="view-leads">
           <div class="admin-section__head">
@@ -107,36 +137,6 @@
             </table>
           </div>
           <p class="admin-empty" id="leads-empty" hidden>No hay prospectos que coincidan con la búsqueda.</p>
-        </section>
-
-        <section class="admin-section admin-card" id="view-calendar" hidden>
-          <div class="admin-section__head">
-            <h2 class="admin-section__title">Calendario</h2>
-            <div class="admin-calendar-toolbar">
-              <div class="admin-calendar-toolbar__nav">
-                <button type="button" class="admin-icon-btn" id="cal-prev" aria-label="Anterior">‹</button>
-                <span class="admin-calendar-toolbar__label" id="cal-label">—</span>
-                <button type="button" class="admin-icon-btn" id="cal-next" aria-label="Siguiente">›</button>
-              </div>
-              <button type="button" class="admin-btn admin-btn--ghost" id="cal-today">Hoy</button>
-              <div class="admin-view-toggle">
-                <button type="button" data-cal-mode="month" class="is-active">Mes</button>
-                <button type="button" data-cal-mode="week">Semana</button>
-              </div>
-            </div>
-          </div>
-          <div class="admin-calendar-layout">
-            <div>
-              <div class="admin-calendar-grid" id="cal-weekdays"></div>
-              <div class="admin-calendar-grid" id="cal-month-grid"></div>
-              <div class="admin-calendar-week" id="cal-week-view" hidden></div>
-            </div>
-            <div>
-              <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Próximas reuniones</h3>
-              <div class="admin-meeting-list" id="cal-upcoming-list"></div>
-              <p class="admin-empty" id="cal-upcoming-empty" hidden>No hay reuniones próximas.</p>
-            </div>
-          </div>
         </section>
 
         <section class="admin-section admin-card" id="view-clients" hidden>

@@ -79,6 +79,8 @@
     show(viewDashboard);
     loadMetrics();
     loadLeads();
+    // The calendar is permanently on the dashboard (no tab): load it on entry.
+    if (calInitialized) { loadCalendarGrid(); loadUpcoming(); } else initCalendarTab();
   }
 
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll("[data-view-tab]"));
@@ -87,12 +89,10 @@
       var tab = btn.getAttribute("data-view-tab");
       tabButtons.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
       hide(document.getElementById("view-leads"));
-      hide(document.getElementById("view-calendar"));
       hide(document.getElementById("view-clients"));
       hide(document.getElementById("view-users"));
       show(document.getElementById("view-" + tab));
       if (tab === "users") loadUsers();
-      if (tab === "calendar") initCalendarTab();
       if (tab === "clients") loadClients();
     });
   });
