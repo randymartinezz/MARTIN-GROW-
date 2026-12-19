@@ -1116,3 +1116,89 @@ p.client-error-text.client-card {
   margin-bottom: 0.35rem;
 }
 .client-current__plan { margin-top: 0.75rem; }
+
+/* ==================================================================
+   MARTIN GROW® Client Portal — Glass Design v2.0
+   Universal for every client (no client-specific rules). One fixed
+   architectural photograph behind the whole portal and real frosted
+   glass panels over it. Layout, timeline and status colours unchanged.
+   ================================================================== */
+body.client-body {
+  --cl-bg: #141312;
+  --cl-text: #f3efe8;
+  --cl-text-muted: rgba(243, 239, 232, 0.74);
+  --cl-text-faint: rgba(243, 239, 232, 0.56);
+  --cl-glass: rgba(255, 255, 255, 0.06);
+  --cl-glass-strong: rgba(255, 255, 255, 0.12);
+  --cl-glass-border: rgba(255, 255, 255, 0.17);
+  --cl-glass-border-strong: rgba(255, 255, 255, 0.3);
+  --cl-glass-tint: rgba(24, 22, 20, 0.34);
+  letter-spacing: 0.005em;
+}
+
+/* Background: a fixed pseudo-element (not background-attachment: fixed,
+   which iOS Safari ignores), so the photo stays put while scrolling. */
+body.client-body::before {
+  inset: 0;
+  background-color: #2a2826;
+  background-image: url("/assets/images/portal/portal-bg.jpg");
+  background-image: -webkit-image-set(url("/assets/images/portal/portal-bg.webp") 1x);
+  background-image: image-set(url("/assets/images/portal/portal-bg.webp") type("image/webp"), url("/assets/images/portal/portal-bg.jpg") type("image/jpeg"));
+  background-size: cover;
+  background-position: center 40%;
+  background-repeat: no-repeat;
+  filter: none;
+  transform: translateZ(0);
+}
+/* Very light overlay: only enough to keep text readable. */
+body.client-body::after {
+  background: linear-gradient(180deg, rgba(14, 13, 12, 0.22) 0%, rgba(14, 13, 12, 0.34) 50%, rgba(14, 13, 12, 0.5) 100%);
+}
+
+/* Glass panels: translucent tint + real backdrop blur, hairline border,
+   soft inner highlight and shadow. */
+.client-card {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.035) 55%), var(--cl-glass-tint);
+  -webkit-backdrop-filter: blur(22px) saturate(125%);
+  backdrop-filter: blur(22px) saturate(125%);
+  border: 1px solid var(--cl-glass-border);
+  border-radius: 1.5rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.04), 0 18px 40px -24px rgba(0, 0, 0, 0.55);
+}
+.client-card::before {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 40%);
+}
+/* Browsers without backdrop-filter: a solid, readable dark glass. */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .client-card { background: rgba(28, 26, 24, 0.86); }
+}
+
+/* Nested surfaces stay light so the glass reads as one layer. */
+.client-daypanel__inner {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+/* Typography: light large headings, medium labels, quiet metadata. */
+.client-card h2 {
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  font-size: 1.12rem;
+}
+.client-auth-card h1,
+.client-topbar__brand { font-weight: 500; }
+.client-hero__title { font-weight: 300; letter-spacing: -0.005em; }
+.client-overall__value { font-weight: 300; letter-spacing: -0.02em; }
+.client-overall__label,
+.client-current__day,
+.client-daypanel__daytitle { font-weight: 500; }
+.client-daypanel__title { font-weight: 400; }
+.client-topbar__brand small,
+.client-field label,
+.client-daypanel__label { font-weight: 500; letter-spacing: 0.12em; }
+.client-btn { font-weight: 500; }
+.client-daypanel__list strong,
+.client-list-item__title { font-weight: 500; }
+.client-pill,
+.client-phase,
+.client-daypanel__today { font-weight: 600; }
