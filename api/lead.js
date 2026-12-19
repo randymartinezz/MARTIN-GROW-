@@ -107,8 +107,7 @@ module.exports = async (req, res) => {
         await store.markLeadConfirmed(incomingId);
         result = { stored: true, updated: true };
         if (existing && !existing.calendlyConfirmed) {
-          const contactId = await crm.contactIdForLead(incomingId).catch(() => null);
-          if (contactId) await crm.logActivity(contactId, "booking_confirmed", "calendly", { leadId: incomingId, via: "browser" }).catch(() => null);
+          await crm.onBookingConfirmed(incomingId, merged, "browser");
         }
       } catch (err) {
         console.error("lead confirmation update failed", err);

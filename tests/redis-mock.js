@@ -45,6 +45,12 @@ function install() {
     zcard: ([k]) => { const e = get(k); return e ? e.value.size : 0; },
     zcount: ([k, min, max]) => { const e = get(k); if (!e) return 0; const lo = min === "-inf" ? -Infinity : Number(min); const hi = max === "+inf" ? Infinity : Number(max); return [...e.value.values()].filter((s) => s >= lo && s <= hi).length; },
     zrange: ([k, a, b]) => { const e = get(k); return e ? range(zsorted(e), a, b) : []; },
+    zrangebyscore: ([k, min, max]) => {
+      const e = get(k); if (!e) return [];
+      const bound = (v, lo) => { if (v === "-inf") return [-Infinity, false]; if (v === "+inf") return [Infinity, false]; const ex = String(v)[0] === "("; return [Number(ex ? String(v).slice(1) : v), ex]; };
+      const [lo, loEx] = bound(min); const [hi, hiEx] = bound(max);
+      return zsorted(e).filter((m) => { const s = e.value.get(m); return (loEx ? s > lo : s >= lo) && (hiEx ? s < hi : s <= hi); });
+    },
     zrevrange: ([k, a, b]) => { const e = get(k); return e ? range(zsorted(e).reverse(), a, b) : []; },
     lpush: ([k, ...v]) => { const e = ensure(k, "list", () => []); v.forEach((x) => e.value.unshift(x)); return e.value.length; },
     ltrim: ([k, a, b]) => { const e = get(k); if (e) e.value = range(e.value, a, b); return "OK"; },

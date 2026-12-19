@@ -34,7 +34,14 @@
     <div id="view-dashboard" hidden>
       <div class="mg-app">
       <aside class="mg-sidebar admin-card" id="mg-sidebar" aria-label="Navegación">
-        <div class="mg-sidebar__brand">MARTIN GROW® <small>CRM</small></div>
+        <div class="mg-sidebar__brand">
+          <img class="mg-sidebar__logo" src="/assets/logos/logo-martin-grow.png" alt="MARTIN GROW®" width="963" height="119" />
+          <span class="mg-sidebar__mark" aria-hidden="true">MG</span>
+          <span class="mg-sidebar__company">MARTIN CAPITAL LLC</span>
+        </div>
+        <button type="button" class="mg-sidebar__collapse" id="mg-collapse" aria-label="Contraer menú" aria-pressed="false" title="Contraer menú">
+          <svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>
+        </button>
         <nav class="mg-nav" aria-label="Módulos">
           <button type="button" class="mg-nav__item" data-view-tab="overview" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Resumen</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="calendar" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Calendario</span></button>
@@ -66,11 +73,119 @@
       <main class="mg-main">
         <header class="mg-mobilebar admin-card">
           <button type="button" class="mg-mobilebar__menu" id="mg-menu-open" aria-label="Abrir menú" aria-controls="mg-sidebar" aria-expanded="false"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-          <span class="mg-mobilebar__brand">MARTIN GROW®</span>
+          <img class="mg-mobilebar__logo" src="/assets/logos/logo-martin-grow.png" alt="MARTIN GROW®" width="963" height="119" />
           <span class="mg-mobilebar__page" id="mg-page-label"></span>
         </header>
 
         <div data-page="overview">
+        <div class="mg-page-head">
+          <div>
+            <h1 class="mg-greeting" id="ov-greeting">Hola</h1>
+            <p class="mg-page-sub" id="ov-date"></p>
+          </div>
+          <div class="mg-period" role="group" aria-label="Período">
+            <button type="button" data-period="month" class="is-active">Este mes</button>
+            <button type="button" data-period="30d">30 días</button>
+            <button type="button" data-period="quarter">Trimestre</button>
+            <button type="button" data-period="year">Año</button>
+            <button type="button" data-period="all">Todo</button>
+          </div>
+        </div>
+
+        <div class="mg-kpis">
+          <button type="button" class="mg-kpi admin-card" data-go="pipeline" data-focus="open" title="Suma del valor de las oportunidades abiertas (todas las etapas excepto Ganado y Perdido).">
+            <span class="mg-kpi__label">Pipeline abierto</span>
+            <span class="mg-kpi__value" id="ov-open-value">—</span>
+            <span class="mg-kpi__note" id="ov-open-note">Valor actual</span>
+          </button>
+          <button type="button" class="mg-kpi admin-card" data-go="pipeline" data-focus="won" title="Suma del valor de las oportunidades marcadas como Ganado dentro del período. Ganado no significa pagado.">
+            <span class="mg-kpi__label">Ventas cerradas</span>
+            <span class="mg-kpi__value" id="ov-won-value">—</span>
+            <span class="mg-kpi__note" id="ov-won-note"></span>
+          </button>
+          <button type="button" class="mg-kpi admin-card" data-go="pipeline" data-focus="" title="Oportunidades abiertas: de Nuevo lead a Negociación.">
+            <span class="mg-kpi__label">Oportunidades activas</span>
+            <span class="mg-kpi__value" id="ov-active">—</span>
+            <span class="mg-kpi__note" id="ov-active-note">En curso ahora</span>
+          </button>
+          <button type="button" class="mg-kpi admin-card" data-go="calendar" id="ov-meetings-card" title="Reuniones de Calendly confirmadas y reuniones internas (programadas o realizadas) con fecha dentro del período. No incluye canceladas.">
+            <span class="mg-kpi__label">Reuniones agendadas</span>
+            <span class="mg-kpi__value" id="ov-meetings">—</span>
+            <span class="mg-kpi__note" id="ov-meetings-note"></span>
+          </button>
+        </div>
+
+        <section class="mg-actions admin-card" aria-label="Pendientes">
+          <h2 class="mg-actions__title">Para hoy</h2>
+          <div class="mg-actions__grid">
+            <button type="button" class="mg-action" data-go="pipeline" data-focus="followups"><span class="mg-action__count" id="ov-act-followups">—</span><span class="mg-action__label">Seguimientos pendientes<small>Próximo contacto hoy o vencido</small></span></button>
+            <button type="button" class="mg-action" data-go="pipeline" data-focus="proposals"><span class="mg-action__count" id="ov-act-proposals">—</span><span class="mg-action__label">Propuestas sin respuesta<small>En «Propuesta enviada»</small></span></button>
+            <button type="button" class="mg-action" data-go="tasks" data-focus="overdue"><span class="mg-action__count" id="ov-act-tasks">—</span><span class="mg-action__label">Tareas vencidas<small>En Seguimientos</small></span></button>
+            <button type="button" class="mg-action" data-go="calendar" data-focus="today" id="ov-act-meetings-btn"><span class="mg-action__count" id="ov-act-meetings">—</span><span class="mg-action__label">Reuniones de hoy<small id="ov-act-meetings-next">Calendario</small></span></button>
+          </div>
+        </section>
+
+        <!-- Pipeline by stage + recent activity: real counts only. -->
+        <section class="admin-section admin-card" id="crm-overview">
+          <div class="admin-crm-overview">
+            <div>
+              <h2 class="mg-block-title">Pipeline por etapa <small class="admin-count" id="crm-overview-scope"></small></h2>
+              <div class="admin-crm-stagebar" id="crm-stage-summary"></div>
+            </div>
+            <div>
+              <h2 class="mg-block-title">Actividad reciente</h2>
+              <ol class="admin-crm-timeline" id="crm-recent-activity"></ol>
+            </div>
+          </div>
+        </section>
+
+        <div id="overview-calendar-slot">
+        <!-- Calendar: always visible on the main dashboard, below the KPIs. -->
+        <section class="admin-section admin-card" id="view-calendar">
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Calendario</h2>
+            <div class="admin-calendar-toolbar">
+              <div class="admin-calendar-toolbar__nav">
+                <button type="button" class="admin-icon-btn" id="cal-prev" aria-label="Anterior">‹</button>
+                <span class="admin-calendar-toolbar__label" id="cal-label">—</span>
+                <button type="button" class="admin-icon-btn" id="cal-next" aria-label="Siguiente">›</button>
+              </div>
+              <button type="button" class="admin-btn admin-btn--ghost" id="cal-today">Hoy</button>
+              <select id="cal-owner" aria-label="Responsable"><option value="">Todo el equipo</option></select>
+              <button type="button" class="admin-btn" id="cal-new">+ Nueva reunión</button>
+              <div class="admin-view-toggle">
+                <button type="button" data-cal-mode="month" class="is-active">Mes</button>
+                <button type="button" data-cal-mode="week">Semana</button>
+              </div>
+            </div>
+          </div>
+          <div class="admin-calendar-layout">
+            <div>
+              <div class="admin-calendar-grid" id="cal-weekdays"></div>
+              <div class="admin-calendar-grid" id="cal-month-grid"></div>
+              <div class="mg-cal-legend" aria-label="Leyenda">
+                <span><i class="is-calendly"></i>Calendly</span>
+                <span><i class="is-manual"></i>Interna</span>
+                <span><i class="is-completed"></i>Realizada</span>
+                <span><i class="is-canceled"></i>Cancelada</span>
+              </div>
+              <p class="admin-hint mg-cal-note" id="cal-note" hidden></p>
+              <div class="admin-calendar-week" id="cal-week-view" hidden></div>
+            </div>
+            <div>
+              <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Próximas reuniones</h3>
+              <div class="admin-meeting-list" id="cal-upcoming-list"></div>
+              <p class="admin-empty" id="cal-upcoming-empty" hidden>No hay reuniones próximas.</p>
+            </div>
+          </div>
+        </section>
+
+        </div>
+        </div>
+
+        <div data-page="calendar" hidden><div id="calendar-page-slot"></div></div>
+
+        <div data-page="leads" hidden>
         <div class="admin-metrics" id="lead-metrics">
           <div class="admin-metric admin-card">
             <div class="admin-metric__value" id="metric-total">—</div>
@@ -90,69 +205,7 @@
           </div>
         </div>
 
-        <!-- CRM summary: real counts from the pipeline only. -->
-        <section class="admin-section admin-card" id="crm-overview">
-          <div class="admin-section__head">
-            <h2 class="admin-section__title">Resumen comercial <small class="admin-count" id="crm-overview-scope"></small></h2>
-          </div>
-          <div class="admin-crm-kpis">
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-active">—</div><div class="admin-metric__label">Leads activos</div></div>
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-open">—</div><div class="admin-metric__label">Oportunidades abiertas</div></div>
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-won">—</div><div class="admin-metric__label">Ganados</div></div>
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-lost">—</div><div class="admin-metric__label">Perdidos</div></div>
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-tasks">—</div><div class="admin-metric__label">Tareas vencidas</div></div>
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-followups">—</div><div class="admin-metric__label">Próximo contacto vencido</div></div>
-          </div>
-          <div class="admin-crm-overview">
-            <div>
-              <h3 class="admin-crm-h" style="margin-top:0;">Pipeline</h3>
-              <div class="admin-crm-stagebar" id="crm-stage-summary"></div>
-            </div>
-            <div>
-              <h3 class="admin-crm-h" style="margin-top:0;">Actividad reciente</h3>
-              <ol class="admin-crm-timeline" id="crm-recent-activity"></ol>
-            </div>
-          </div>
-        </section>
-
-        <div id="overview-calendar-slot">
-        <!-- Calendar: always visible on the main dashboard, below the KPIs. -->
-        <section class="admin-section admin-card" id="view-calendar">
-          <div class="admin-section__head">
-            <h2 class="admin-section__title">Calendario</h2>
-            <div class="admin-calendar-toolbar">
-              <div class="admin-calendar-toolbar__nav">
-                <button type="button" class="admin-icon-btn" id="cal-prev" aria-label="Anterior">‹</button>
-                <span class="admin-calendar-toolbar__label" id="cal-label">—</span>
-                <button type="button" class="admin-icon-btn" id="cal-next" aria-label="Siguiente">›</button>
-              </div>
-              <button type="button" class="admin-btn admin-btn--ghost" id="cal-today">Hoy</button>
-              <div class="admin-view-toggle">
-                <button type="button" data-cal-mode="month" class="is-active">Mes</button>
-                <button type="button" data-cal-mode="week">Semana</button>
-              </div>
-            </div>
-          </div>
-          <div class="admin-calendar-layout">
-            <div>
-              <div class="admin-calendar-grid" id="cal-weekdays"></div>
-              <div class="admin-calendar-grid" id="cal-month-grid"></div>
-              <div class="admin-calendar-week" id="cal-week-view" hidden></div>
-            </div>
-            <div>
-              <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Próximas reuniones</h3>
-              <div class="admin-meeting-list" id="cal-upcoming-list"></div>
-              <p class="admin-empty" id="cal-upcoming-empty" hidden>No hay reuniones próximas.</p>
-            </div>
-          </div>
-        </section>
-
-        </div>
-        </div>
-
-        <div data-page="calendar" hidden><div id="calendar-page-slot"></div></div>
-
-        <section class="admin-section admin-card" id="view-leads" data-page="leads" hidden>
+        <section class="admin-section admin-card" id="view-leads">
           <div class="admin-section__head">
             <h2 class="admin-section__title">Prospectos</h2>
             <div class="admin-filters">
@@ -190,12 +243,18 @@
           </div>
           <p class="admin-empty" id="leads-empty" hidden>No hay prospectos que coincidan con la búsqueda.</p>
         </section>
+        </div>
 
         <section class="admin-section admin-card" id="view-pipeline" data-page="pipeline" hidden>
           <div class="admin-section__head">
-            <h2 class="admin-section__title">Pipeline</h2>
+            <h2 class="admin-section__title">Pipeline <small class="admin-count" id="pipeline-count"></small></h2>
             <div class="admin-filters">
               <input type="search" id="pipeline-search" placeholder="Buscar oportunidad…" />
+              <select id="pipeline-focus" aria-label="Vista">
+                <option value="">Todas las oportunidades</option>
+                <option value="followups">Seguimiento pendiente (hoy o vencido)</option>
+                <option value="proposals">Propuestas sin respuesta</option>
+              </select>
               <select id="pipeline-owner">
                 <option value="">Responsable — todos</option>
                 <option value="__me">Mis oportunidades</option>
@@ -205,7 +264,10 @@
               </select>
             </div>
           </div>
-          <p class="admin-hint admin-crm-dnd-hint">Arrastra una tarjeta a otra columna para cambiar su etapa.</p>
+          <div class="mg-pipeline-bar">
+            <p class="admin-hint admin-crm-dnd-hint">Arrastra una tarjeta a otra etapa, o usa «Mover a» en la tarjeta.</p>
+            <button type="button" class="admin-btn" id="opp-new-btn">+ Nueva oportunidad</button>
+          </div>
           <div class="admin-kanban" id="pipeline-board"></div>
           <p class="admin-empty" id="pipeline-empty" hidden>No hay oportunidades.</p>
         </section>
@@ -766,6 +828,7 @@
           <div class="admin-field"><label for="op-close">Cierre esperado</label><input id="op-close" type="date" /></div>
           <div class="admin-field"><label for="op-last">Último contacto</label><input id="op-last" type="date" /></div>
           <div class="admin-field"><label for="op-next">Próximo seguimiento</label><input id="op-next" type="date" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="op-action">Próxima acción</label><input id="op-action" type="text" maxlength="160" placeholder="Ej. Enviar propuesta revisada" /></div>
           <div class="admin-field" id="op-lost-wrap" hidden><label for="op-lost">Motivo de pérdida</label><input id="op-lost" type="text" maxlength="300" /></div>
           <div class="admin-crm-form__actions">
             <p class="admin-hint" style="margin:0 0 0.8rem;">La etapa de venta es independiente de la cita, del pago y de la entrega del proyecto. Ganado no significa pagado.</p>
@@ -869,6 +932,83 @@
         </form>
       </div>
     </div>
+
+
+    <div class="admin-modal-backdrop" id="newopp-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title">Nueva oportunidad</div>
+          <button type="button" class="admin-modal__close" id="newopp-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="newopp-form" class="admin-crm-form">
+          <div class="mg-seg" role="group" aria-label="Contacto" style="grid-column:1/-1;">
+            <button type="button" class="mg-seg__btn is-active" data-newopp-mode="existing">Contacto existente</button>
+            <button type="button" class="mg-seg__btn" data-newopp-mode="new">Contacto nuevo</button>
+          </div>
+          <div class="admin-field" style="grid-column:1/-1;" id="newopp-existing">
+            <label for="newopp-contact">Contacto</label>
+            <input id="newopp-contact" type="search" list="newopp-contacts" placeholder="Busca por nombre, negocio o email" autocomplete="off" />
+            <datalist id="newopp-contacts"></datalist>
+            <p class="admin-hint" id="newopp-contact-hint" style="margin:0.35rem 0 0;"></p>
+          </div>
+          <div class="admin-field" data-newcontact hidden><label for="nc2-name">Nombre</label><input id="nc2-name" type="text" maxlength="120" /></div>
+          <div class="admin-field" data-newcontact hidden><label for="nc2-company">Negocio</label><input id="nc2-company" type="text" maxlength="160" /></div>
+          <div class="admin-field" data-newcontact hidden><label for="nc2-email">Email</label><input id="nc2-email" type="email" maxlength="160" /></div>
+          <div class="admin-field" data-newcontact hidden><label for="nc2-phone">WhatsApp</label><input id="nc2-phone" type="tel" maxlength="40" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="newopp-title">Título</label><input id="newopp-title" type="text" maxlength="160" placeholder="Si lo dejas vacío se usa el nombre del negocio" /></div>
+          <div class="admin-field"><label for="newopp-stage">Etapa</label><select id="newopp-stage"></select></div>
+          <div class="admin-field"><label for="newopp-owner">Responsable</label><select id="newopp-owner"></select></div>
+          <div class="admin-field"><label for="newopp-value">Valor</label><input id="newopp-value" type="text" inputmode="decimal" placeholder="Sin definir" /></div>
+          <div class="admin-field"><label for="newopp-currency">Moneda</label><select id="newopp-currency"><option value="USD">USD</option><option value="DOP">DOP</option></select></div>
+          <div class="admin-field"><label for="newopp-action">Próxima acción</label><input id="newopp-action" type="text" maxlength="160" /></div>
+          <div class="admin-field"><label for="newopp-next">Próximo seguimiento</label><input id="newopp-next" type="date" /></div>
+          <div class="admin-crm-form__actions">
+            <button type="submit" class="admin-btn">Crear oportunidad</button>
+            <p class="admin-error-text" id="newopp-error" hidden></p>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="appt-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="appt-modal-title">Nueva reunión</div>
+            <p class="admin-hint" id="appt-modal-sub" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <button type="button" class="admin-modal__close" id="appt-close" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="admin-btn-row" id="appt-quick" style="margin-bottom:1rem;" hidden></div>
+        <form id="appt-form" class="admin-crm-form">
+          <div class="admin-field" style="grid-column:1/-1;" id="appt-contact-wrap">
+            <label for="appt-contact">Contacto</label>
+            <input id="appt-contact" type="search" list="appt-contacts" placeholder="Busca por nombre, negocio o email" autocomplete="off" />
+            <datalist id="appt-contacts"></datalist>
+          </div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="appt-title">Título</label><input id="appt-title" type="text" maxlength="160" placeholder="Ej. Llamada de descubrimiento" /></div>
+          <div class="admin-field"><label for="appt-date">Fecha</label><input id="appt-date" type="date" required /></div>
+          <div class="admin-field"><label for="appt-time">Hora</label><input id="appt-time" type="time" step="300" required /></div>
+          <div class="admin-field"><label for="appt-duration">Duración</label>
+            <select id="appt-duration"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">1 hora</option><option value="90">1 h 30 min</option></select></div>
+          <div class="admin-field"><label for="appt-owner">Responsable</label><select id="appt-owner"></select></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="appt-meet">Enlace de Google Meet (opcional)</label><input id="appt-meet" type="url" maxlength="300" placeholder="https://meet.google.com/…" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="appt-notes">Notas</label><textarea id="appt-notes" rows="3" maxlength="4000"></textarea></div>
+          <div class="admin-crm-form__actions">
+            <p class="admin-hint" style="margin:0 0 0.8rem;">Reunión interna del CRM: no envía emails ni invitaciones. Se vincula a la oportunidad abierta del contacto (o abre una).</p>
+            <div class="admin-btn-row">
+              <button type="submit" class="admin-btn" id="appt-save">Guardar reunión</button>
+              <button type="button" class="admin-btn admin-btn--ghost" id="appt-complete" hidden>Marcar realizada</button>
+              <button type="button" class="admin-btn admin-btn--ghost mg-btn-danger" id="appt-cancel" hidden>Cancelar reunión</button>
+            </div>
+            <p class="admin-error-text" id="appt-error" hidden></p>
+          </div>
+        </form>
+        <ol class="admin-crm-timeline" id="appt-history" hidden></ol>
+      </div>
+    </div>
+
+    <div class="mg-toasts" id="mg-toasts" aria-live="polite" aria-atomic="false"></div>
 
     <script src="/admin/admin.js"></script>
   </body>
