@@ -1214,6 +1214,8 @@
       renderDaysEditor(p.days, p.startDate);
       hide(document.getElementById("pr-days-error"));
       hide(document.getElementById("pr-days-saved"));
+      hide(document.getElementById("pr-dates-saved"));
+      hide(document.getElementById("pr-dates-error"));
       renderProjectUpdates(p.dailyUpdates);
       renderAccounts(res.data.accounts);
       document.getElementById("pr-delete-wrap").hidden = (res.data.accounts || []).length > 0;
@@ -1314,6 +1316,51 @@
         return;
       }
       hide(projectModal);
+      loadClients();
+    });
+  });
+
+  // Dates have their own save so they don't depend on the long form below.
+  document.getElementById("pr-save-dates").addEventListener("click", function () {
+    var btn = this;
+    var okEl = document.getElementById("pr-dates-saved");
+    var errEl = document.getElementById("pr-dates-error");
+    hide(okEl);
+    hide(errEl);
+    var startDate = document.getElementById("pr-start-date").value;
+    if (!startDate) {
+      errEl.textContent = "Elige una fecha de inicio.";
+      show(errEl);
+      return;
+    }
+    btn.disabled = true;
+    api("/api/admin/project", {
+      method: "PATCH",
+      body: JSON.stringify({
+        clientId: currentProjectClientId,
+        startDate: startDate,
+        deliveryDate: document.getElementById("pr-delivery-date").value,
+        schedule: document.getElementById("pr-schedule").value,
+        holidays: document.getElementById("pr-holidays").value.split(/[\s,]+/).filter(Boolean),
+      }),
+    }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        var code = res.data && res.data.error;
+        errEl.textContent = code === "invalid_holidays"
+          ? "Revisa los feriados: usa el formato AAAA-MM-DD separados por comas."
+          : "No se pudieron guardar las fechas (" + (code || res.status) + ").";
+        show(errEl);
+        return;
+      }
+      var p = res.data.project;
+      var m = res.data.metrics || {};
+      document.getElementById("pr-start-date").value = p.startDate || "";
+      document.getElementById("pr-delivery-date").value = p.deliveryDate || "";
+      renderProjectMetrics(m);
+      renderDaysEditor(p.days, p.startDate);
+      okEl.textContent = "Fechas guardadas ✓" + (m.calendarDay != null && m.totalDays ? " · Hoy es el día " + m.calendarDay + " de " + m.totalDays + "." : "");
+      show(okEl);
       loadClients();
     });
   });
