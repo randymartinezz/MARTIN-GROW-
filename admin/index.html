@@ -645,6 +645,75 @@
             <p class="admin-error-text" id="opp-form-error" hidden></p>
           </div>
         </form>
+        <section id="opp-won" hidden>
+          <h3 class="admin-crm-h">Pago <span class="admin-hint">· registro manual, aparte de la venta</span></h3>
+          <form id="opp-payment-form" class="admin-crm-form">
+            <div class="admin-field"><label for="op-pay-status">Estado del pago</label>
+              <select id="op-pay-status">
+                <option value="sin_registrar">Sin registrar</option>
+                <option value="pendiente">Pendiente</option>
+                <option value="parcial">Pago parcial</option>
+                <option value="pagado">Pagado</option>
+              </select></div>
+            <div class="admin-field"><label for="op-pay-note">Nota del pago</label><input id="op-pay-note" type="text" maxlength="300" placeholder="Ej. 50% de adelanto recibido" /></div>
+            <div class="admin-crm-form__actions">
+              <p class="admin-hint" id="op-pay-meta" style="margin:0 0 0.8rem;"></p>
+              <button type="submit" class="admin-btn admin-btn--ghost">Guardar pago</button>
+              <p class="admin-error-text" id="op-pay-error" hidden></p>
+            </div>
+          </form>
+
+          <h3 class="admin-crm-h">Onboarding del cliente</h3>
+          <p class="admin-hint" id="onb-intro" style="margin:0 0 0.9rem;">Confirma el alcance acordado y los requisitos antes de crear o vincular el proyecto del cliente. Ganar la oportunidad no crea nada por sí solo.</p>
+          <form id="onb-form" class="admin-crm-form">
+            <div class="admin-field" style="grid-column:1/-1;"><label for="onb-scope">Alcance acordado</label><textarea id="onb-scope" rows="3" maxlength="4000" placeholder="Qué se entrega, qué no, y condiciones acordadas"></textarea></div>
+            <div class="admin-field"><label for="onb-start">Fecha de inicio acordada</label><input id="onb-start" type="date" /></div>
+            <div class="admin-field admin-crm-checks">
+              <label class="admin-crm-check"><input type="checkbox" id="onb-scope-ok" /> El cliente confirmó el alcance</label>
+              <label class="admin-crm-check"><input type="checkbox" id="onb-req-ok" /> Requisitos de onboarding recibidos</label>
+            </div>
+            <div class="admin-crm-form__actions">
+              <p class="admin-hint" id="onb-status" style="margin:0 0 0.8rem;"></p>
+              <button type="submit" class="admin-btn admin-btn--ghost" id="onb-save">Guardar onboarding</button>
+              <p class="admin-error-text" id="onb-error" hidden></p>
+            </div>
+          </form>
+
+          <div id="onb-project" hidden>
+            <h3 class="admin-crm-h">Proyecto del cliente</h3>
+            <div class="admin-crm-seg" role="tablist">
+              <button type="button" class="admin-crm-seg__btn is-active" data-onb-mode="create">Crear proyecto nuevo</button>
+              <button type="button" class="admin-crm-seg__btn" data-onb-mode="link">Vincular proyecto existente</button>
+            </div>
+            <form id="onb-create-form" class="admin-crm-form">
+              <div class="admin-field"><label for="onb-client-id">ID del cliente</label><input id="onb-client-id" type="text" maxlength="64" pattern="[a-z0-9-]{2,64}" placeholder="ej. cafe-sol" required /></div>
+              <div class="admin-field"><label for="onb-business">Nombre del negocio</label><input id="onb-business" type="text" maxlength="200" /></div>
+              <div class="admin-field" style="grid-column:1/-1;"><label for="onb-template">Plantilla</label><select id="onb-template"><option value="">Sin plantilla</option></select></div>
+              <div class="admin-field"><label for="onb-username">Usuario del portal (opcional)</label><input id="onb-username" type="text" maxlength="32" autocomplete="off" /></div>
+              <div class="admin-field"><label for="onb-password">Contraseña inicial (mín. 10)</label><input id="onb-password" type="password" minlength="10" autocomplete="new-password" /></div>
+              <div class="admin-crm-form__actions">
+                <p class="admin-hint" style="margin:0 0 0.8rem;">Se usa la fecha de inicio acordada. Con una plantilla de 14 días, el roadmap queda como borrador: apruébalo y publícalo en Clientes antes de que el cliente lo vea.</p>
+                <button type="submit" class="admin-btn">Crear proyecto</button>
+                <p class="admin-error-text" id="onb-create-error" hidden></p>
+              </div>
+            </form>
+            <form id="onb-link-form" class="admin-crm-form" hidden>
+              <div class="admin-field" style="grid-column:1/-1;"><label for="onb-link-select">Proyecto existente</label><select id="onb-link-select"></select></div>
+              <div class="admin-crm-form__actions">
+                <p class="admin-hint" style="margin:0 0 0.8rem;">Solo se añade el vínculo a la oportunidad; los datos del proyecto no cambian.</p>
+                <button type="submit" class="admin-btn">Vincular proyecto</button>
+                <p class="admin-error-text" id="onb-link-error" hidden></p>
+              </div>
+            </form>
+          </div>
+
+          <div id="onb-linked" class="admin-crm-linked" hidden>
+            <div><div class="admin-crm-linked__label">Proyecto vinculado</div><div class="admin-crm-linked__name" id="onb-linked-name"></div>
+              <p class="admin-hint" style="margin:0.3rem 0 0;">El roadmap de 14 días se aprueba y publica en Clientes.</p></div>
+            <button type="button" class="admin-btn admin-btn--ghost" id="onb-open-project">Abrir en Clientes</button>
+          </div>
+        </section>
+
         <h3 class="admin-crm-h">Historial de la oportunidad</h3>
         <ol class="admin-crm-timeline" id="opp-activity"></ol>
       </div>

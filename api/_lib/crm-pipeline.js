@@ -200,6 +200,9 @@ async function updateOpp(id, fields, expectedVersion, by, validOwners) {
   }
   if (fields.stage !== undefined) {
     if (STAGES.indexOf(fields.stage) === -1) return { error: "invalid_stage" };
+    // A deal that already has a client project stays won: moving it would
+    // leave a delivery record without its sale (Phase D).
+    if (opp.projectClientId && fields.stage !== opp.stage) return { error: "deal_has_project" };
     set("stage", fields.stage);
   }
   if (!Object.keys(changes).length) return { opp, unchanged: true };

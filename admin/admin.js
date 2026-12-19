@@ -811,6 +811,7 @@
       invalid_owner: "Ese responsable no tiene una cuenta activa.",
       owner_change_forbidden: "Solo un Owner o Manager puede reasignar.",
       invalid_title: "El título es obligatorio.",
+      deal_has_project: "Esta oportunidad ya tiene un proyecto de cliente; se queda en Ganado.",
     }[err] || "No se pudo guardar. Intenta de nuevo.";
   }
 
@@ -841,6 +842,20 @@
     document.getElementById("op-lost-wrap").hidden = e.target.value !== "perdido";
   });
 
+  function loadOppActivity(o) {
+    api("/api/admin/crm?r=contact&id=" + encodeURIComponent(o.contactId)).then(function (cr) {
+      var list = cr.ok ? (cr.data.activity || []).filter(function (a) { return a.data && a.data.oppId === o.id; }) : [];
+      var ol = document.getElementById("opp-activity");
+      ol.innerHTML = "";
+      list.forEach(function (a) {
+        var li = document.createElement("li");
+        li.innerHTML = escapeHtml(activityText(a)) + "<small>" + escapeHtml(fmtDateTime(a.at)) + " · " + escapeHtml(a.by || "sistema") + "</small>";
+        ol.appendChild(li);
+      });
+      if (!list.length) ol.innerHTML = "<li>Sin cambios registrados.</li>";
+    });
+  }
+
   function openOpp(id) {
     hide(oppFormError);
     Promise.all([ensureOwners(), api("/api/admin/crm?r=pipeline")]).then(function (r) {
@@ -870,17 +885,8 @@
       document.getElementById("op-next").value = o.nextFollowUpAt || "";
       document.getElementById("op-lost").value = o.lostReason || "";
       document.getElementById("op-lost-wrap").hidden = o.stage !== "perdido";
-      api("/api/admin/crm?r=contact&id=" + encodeURIComponent(o.contactId)).then(function (cr) {
-        var list = cr.ok ? (cr.data.activity || []).filter(function (a) { return a.data && a.data.oppId === o.id; }) : [];
-        var ol = document.getElementById("opp-activity");
-        ol.innerHTML = "";
-        list.forEach(function (a) {
-          var li = document.createElement("li");
-          li.innerHTML = escapeHtml(activityText(a)) + "<small>" + escapeHtml(fmtDateTime(a.at)) + " · " + escapeHtml(a.by || "sistema") + "</small>";
-          ol.appendChild(li);
-        });
-        if (!list.length) ol.innerHTML = "<li>Sin cambios registrados.</li>";
-      });
+      renderWonSection(o);
+      loadOppActivity(o);
       hide(contactModal);
       show(oppModal);
     });
@@ -910,10 +916,206 @@
         show(oppFormError);
         return;
       }
-      hide(oppModal);
       loadPipeline();
       loadOverview();
+      // A newly won deal stays open so staff see payment + onboarding.
+      if (res.data.opp && res.data.opp.stage === "ganado") openOpp(res.data.opp.id);
+      else hide(oppModal);
     });
+  });
+
+  /* Won deal -> payment record + client onboarding (Phase D).
+     Owner/manager only (the server refuses sales). Sales stage, payment
+     and the delivery project stay three separate records. */
+  var PAYMENT_LABELS = { sin_registrar: "Sin registrar", pendiente: "Pendiente", parcial: "Pago parcial", pagado: "Pagado" };
+  ACTIVITY_LABELS.payment_status_changed = "Estado de pago cambiado";
+  ACTIVITY_LABELS.onboarding_started = "Onboarding iniciado";
+  ACTIVITY_LABELS.onboarding_updated = "Onboarding actualizado";
+  ACTIVITY_LABELS.project_created = "Proyecto del cliente creado";
+  ACTIVITY_LABELS.project_linked = "Proyecto existente vinculado";
+  var ONB_ERRORS = {
+    version_conflict: "Otra persona cambió esta oportunidad. Vuelve a abrirla.",
+    deal_not_won: "Solo una oportunidad Ganada puede pasar a onboarding.",
+    onboarding_not_started: "Guarda primero el onboarding.",
+    onboarding_requirements_missing: "Faltan el alcance, la fecha de inicio o las confirmaciones.",
+    onboarding_already_linked: "Esta oportunidad ya tiene un proyecto.",
+    invalid_client_id: "El ID solo admite minúsculas, números y guiones (2 a 64).",
+    invalid_username: "Usuario: 3 a 32 caracteres (minúsculas, números, . _ -).",
+    weak_password: "La contraseña debe tener al menos 10 caracteres.",
+    user_exists: "Ese usuario del portal ya existe.",
+    client_id_exists: "Ya existe un proyecto con ese ID. Usa «Vincular proyecto existente».",
+    project_linked_to_other_deal: "Ese proyecto ya está vinculado a otra oportunidad.",
+    project_not_found: "Elige un proyecto existente.",
+    invalid_template: "Plantilla no válida.",
+    start_date_required: "Esta plantilla necesita la fecha de inicio acordada.",
+    invalid_date: "Revisa la fecha de inicio.",
+    invalid_payment_status: "Estado de pago no válido.",
+  };
+  function onbError(el, err) { el.textContent = ONB_ERRORS[err] || "No se pudo guardar. Intenta de nuevo."; show(el); }
+  var onbTemplatesLoaded = false;
+  var onbMode = "create";
+
+  function setOnbMode(mode) {
+    onbMode = mode;
+    Array.prototype.slice.call(document.querySelectorAll("[data-onb-mode]")).forEach(function (b) {
+      b.classList.toggle("is-active", b.getAttribute("data-onb-mode") === mode);
+    });
+    document.getElementById("onb-create-form").hidden = mode !== "create";
+    document.getElementById("onb-link-form").hidden = mode !== "link";
+  }
+  Array.prototype.slice.call(document.querySelectorAll("[data-onb-mode]")).forEach(function (b) {
+    b.addEventListener("click", function () { setOnbMode(b.getAttribute("data-onb-mode")); });
+  });
+
+  function slugify(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+  }
+
+  function renderWonSection(o) {
+    var section = document.getElementById("opp-won");
+    var allowed = currentUser.role === "owner" || currentUser.role === "manager";
+    if (!allowed || o.stage !== "ganado") { hide(section); return; }
+    show(section);
+    ["op-pay-error", "onb-error", "onb-create-error", "onb-link-error"].forEach(function (id) { hide(document.getElementById(id)); });
+    var pay = o.payment || {};
+    document.getElementById("op-pay-status").value = pay.status || "sin_registrar";
+    document.getElementById("op-pay-note").value = pay.note || "";
+    document.getElementById("op-pay-meta").textContent = pay.updatedAt
+      ? "Registrado por " + (pay.updatedBy || "—") + " · " + fmtDateTime(pay.updatedAt)
+      : "Ningún pago registrado. Ganado no significa pagado.";
+
+    var ob = o.onboarding || {};
+    var linked = Boolean(o.projectClientId);
+    document.getElementById("onb-scope").value = ob.scope || "";
+    document.getElementById("onb-start").value = ob.agreedStartDate || "";
+    document.getElementById("onb-scope-ok").checked = !!ob.scopeConfirmed;
+    document.getElementById("onb-req-ok").checked = !!ob.requirementsReceived;
+    ["onb-scope", "onb-start", "onb-scope-ok", "onb-req-ok"].forEach(function (id) { document.getElementById(id).disabled = linked; });
+    document.getElementById("onb-save").hidden = linked;
+    var status = document.getElementById("onb-status");
+    if (linked) status.textContent = "Onboarding completado por " + (ob.completedBy || "—") + " · " + fmtDateTime(ob.completedAt);
+    else if (ob.status === "ready") status.textContent = "Listo: ya puedes crear o vincular el proyecto del cliente.";
+    else if (ob.startedAt) status.textContent = "Borrador: completa el alcance, la fecha y ambas confirmaciones.";
+    else status.textContent = "Onboarding sin iniciar.";
+
+    document.getElementById("onb-project").hidden = linked || ob.status !== "ready";
+    document.getElementById("onb-linked").hidden = !linked;
+    if (linked) {
+      document.getElementById("onb-linked-name").textContent = o.projectClientId;
+      api("/api/admin/crm?r=onboarding").then(function (res) {
+        if (!res.ok) return;
+        var p = (res.data.projects || []).find(function (x) { return x.clientId === o.projectClientId; });
+        if (p) document.getElementById("onb-linked-name").textContent = p.businessName + " · " + p.clientId;
+      });
+      return;
+    }
+    if (ob.status !== "ready") return;
+    setOnbMode(onbMode);
+    var c = o.contact || {};
+    var biz = document.getElementById("onb-business");
+    biz.value = c.company || "";
+    document.getElementById("onb-client-id").value = slugify(c.company || c.name || "");
+    document.getElementById("onb-username").value = "";
+    document.getElementById("onb-password").value = "";
+    if (!onbTemplatesLoaded) {
+      api("/api/admin/clients?templates=1").then(function (res) {
+        if (!res.ok) return;
+        onbTemplatesLoaded = true;
+        var sel = document.getElementById("onb-template");
+        (res.data.templates || []).forEach(function (t) {
+          var opt = document.createElement("option");
+          opt.value = t.key;
+          opt.textContent = t.label;
+          sel.appendChild(opt);
+        });
+      });
+    }
+    api("/api/admin/crm?r=onboarding").then(function (res) {
+      var sel = document.getElementById("onb-link-select");
+      sel.innerHTML = "";
+      var free = res.ok ? (res.data.projects || []).filter(function (p) { return !p.linkedOpportunityId; }) : [];
+      if (!free.length) { sel.innerHTML = '<option value="">No hay proyectos sin vincular</option>'; return; }
+      sel.innerHTML = '<option value="">Elige un proyecto…</option>' + free.map(function (p) {
+        return '<option value="' + escapeHtml(p.clientId) + '">' + escapeHtml(p.businessName + " · " + p.clientId) + "</option>";
+      }).join("");
+    });
+  }
+
+  function afterOnb(res, errEl) {
+    if (!res.ok) { onbError(errEl, res.data && res.data.error); return false; }
+    var o = Object.assign({}, res.data.opp, { contact: currentOpp.contact });
+    currentOpp = o;
+    allOpps = allOpps.map(function (x) { return x.id === o.id ? o : x; });
+    renderWonSection(o);
+    loadOppActivity(o);
+    loadPipeline();
+    loadOverview();
+    return true;
+  }
+
+  document.getElementById("opp-payment-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var btn = this.querySelector("button[type=submit]");
+    btn.disabled = true;
+    api("/api/admin/crm?r=payment", { method: "PATCH", body: JSON.stringify({
+      id: currentOpp.id, version: currentOpp.version,
+      status: document.getElementById("op-pay-status").value,
+      note: document.getElementById("op-pay-note").value,
+    }) }).then(function (res) { btn.disabled = false; afterOnb(res, document.getElementById("op-pay-error")); });
+  });
+
+  document.getElementById("onb-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var btn = document.getElementById("onb-save");
+    btn.disabled = true;
+    api("/api/admin/crm?r=onboarding", { method: "POST", body: JSON.stringify({
+      oppId: currentOpp.id, version: currentOpp.version, action: "save",
+      scope: document.getElementById("onb-scope").value,
+      agreedStartDate: document.getElementById("onb-start").value,
+      scopeConfirmed: document.getElementById("onb-scope-ok").checked,
+      requirementsReceived: document.getElementById("onb-req-ok").checked,
+    }) }).then(function (res) { btn.disabled = false; afterOnb(res, document.getElementById("onb-error")); });
+  });
+
+  document.getElementById("onb-create-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var btn = this.querySelector("button[type=submit]");
+    var clientId = document.getElementById("onb-client-id").value.trim().toLowerCase();
+    if (!window.confirm("¿Crear el proyecto «" + clientId + "» para esta oportunidad? No se puede crear un segundo proyecto para la misma oportunidad.")) return;
+    btn.disabled = true;
+    var body = {
+      oppId: currentOpp.id, version: currentOpp.version, action: "create", clientId: clientId,
+      businessName: document.getElementById("onb-business").value,
+      template: document.getElementById("onb-template").value || undefined,
+    };
+    var u = document.getElementById("onb-username").value.trim();
+    var pw = document.getElementById("onb-password").value;
+    if (u || pw) { body.username = u; body.password = pw; }
+    api("/api/admin/crm?r=onboarding", { method: "POST", body: JSON.stringify(body) }).then(function (res) {
+      btn.disabled = false;
+      document.getElementById("onb-password").value = "";
+      afterOnb(res, document.getElementById("onb-create-error"));
+    });
+  });
+
+  document.getElementById("onb-link-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var clientId = document.getElementById("onb-link-select").value;
+    if (!clientId) { onbError(document.getElementById("onb-link-error"), "project_not_found"); return; }
+    if (!window.confirm("¿Vincular el proyecto «" + clientId + "» a esta oportunidad?")) return;
+    var btn = this.querySelector("button[type=submit]");
+    btn.disabled = true;
+    api("/api/admin/crm?r=onboarding", { method: "POST", body: JSON.stringify({
+      oppId: currentOpp.id, version: currentOpp.version, action: "link", clientId: clientId,
+    }) }).then(function (res) { btn.disabled = false; afterOnb(res, document.getElementById("onb-link-error")); });
+  });
+
+  document.getElementById("onb-open-project").addEventListener("click", function () {
+    var id = currentOpp && currentOpp.projectClientId;
+    if (!id) return;
+    hide(oppModal);
+    document.querySelector('[data-view-tab="clients"]').click();
+    openProject(id);
   });
 
   document.getElementById("opp-modal-close").addEventListener("click", function () { hide(oppModal); });
@@ -1893,7 +2095,7 @@
           return (
             '<div class="admin-client-card" data-client-id="' + escapeHtml(c.clientId) + '">' +
             '<div class="admin-client-card__main">' +
-            '<div class="admin-client-card__name">' + escapeHtml(c.businessName || c.clientId) + "</div>" +
+            '<div class="admin-client-card__name">' + escapeHtml(c.businessName || c.clientId) + (c.fromCrm ? '<span class="admin-crm-tag" title="Creado o vinculado desde una oportunidad ganada">CRM</span>' : "") + "</div>" +
             '<div class="admin-client-card__sub">' + escapeHtml(c.clientId) + " · " + (c.accounts || []).length + " cuenta(s)" +
             (dayText ? " · " + dayText : "") + " · " + (m.milestonesDone || 0) + "/" + (m.milestonesTotal || 0) + " hitos</div>" +
             "</div>" +

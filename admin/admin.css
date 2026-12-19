@@ -1355,3 +1355,16 @@ body.admin-body input[type="date"] { color-scheme: dark; }
 #meeting-form { margin-top: 0.4rem; }
 /* Any element hidden with the hidden attribute stays hidden, whatever its display rule. */
 body.admin-body [hidden] { display: none !important; }
+
+/* ---------- Growth CRM — Phase D: won deal -> onboarding ---------- */
+.admin-crm-h .admin-hint { font-size: 0.78rem; font-weight: 400; }
+.admin-crm-checks { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.55rem; padding-bottom: 0.4rem; }
+.admin-field .admin-crm-check, .admin-crm-check { font-weight: 400; display: flex; align-items: center; gap: 0.55rem; font-size: 0.85rem; color: rgba(255, 255, 255, 0.82); cursor: pointer; text-transform: none; letter-spacing: 0; }
+.admin-crm-check input { width: 1rem; height: 1rem; accent-color: #f2f2f2; margin: 0; }
+.admin-crm-seg { display: inline-flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 1rem; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; background: rgba(255, 255, 255, 0.04); }
+.admin-crm-seg__btn { border: 0; background: transparent; color: rgba(255, 255, 255, 0.65); font: inherit; font-size: 0.8rem; padding: 0.45rem 0.9rem; border-radius: 999px; cursor: pointer; }
+.admin-crm-seg__btn.is-active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.admin-crm-linked { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1.2rem; padding: 0.9rem 1rem; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 0.9rem; background: rgba(255, 255, 255, 0.05); }
+.admin-crm-linked__label { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+.admin-crm-linked__name { font-size: 1rem; margin-top: 0.15rem; }
+.admin-crm-tag { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; font-size: 0.68rem; letter-spacing: 0.06em; vertical-align: middle; }

@@ -19,7 +19,7 @@ const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const model = require("../_lib/project-model");
 const templates = require("../_lib/project-templates");
-const roadmaps = require("../_lib/roadmap-templates");
+const { buildProject } = require("../_lib/project-create");
 
 const CLIENT_ID_PATTERN = /^[a-z0-9-]{2,64}$/;
 const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
@@ -55,6 +55,7 @@ module.exports = async (req, res) => {
         return {
           clientId: id,
           businessName: p.businessName,
+          fromCrm: Boolean(p.crm && p.crm.opportunityId),
           phase: p.phase,
           verifiedProgressPercent: metrics.verifiedProgressPercent,
           metrics,
@@ -107,55 +108,12 @@ module.exports = async (req, res) => {
 
     let project = await store.getProject(clientId);
     if (!project) {
-      const seeded = body.template ? templates.getTemplate(String(body.template)) : null;
-      if (body.template && !seeded) {
-        res.status(400).json({ error: "invalid_template" });
+      const built = buildProject(clientId, body, session.username);
+      if (built.error) {
+        res.status(400).json({ error: built.error });
         return;
       }
-      const base = seeded || {
-        businessName: sanitize(body.businessName, 200) || clientId,
-        startDate: sanitize(body.startDate, 32),
-        deliveryDate: sanitize(body.deliveryDate, 32),
-        timezone: model.DEFAULT_TIMEZONE,
-        schedule: model.SCHEDULE_TYPES.indexOf(body.schedule) !== -1 ? body.schedule : "calendar",
-        status: "in_progress",
-        phase: model.PHASE_KEYS.indexOf(body.phase) !== -1 ? body.phase : "discover",
-        milestones: [],
-        currentActivity: "",
-        nextSteps: "",
-        pendingApprovals: [],
-        dailyUpdates: [],
-      };
-      if (seeded) {
-        // Typed values win over the template's, so a template can be
-        // reused for another client with different dates/name.
-        if (sanitize(body.businessName, 200)) base.businessName = sanitize(body.businessName, 200);
-        if (model.isDate(body.startDate)) base.startDate = body.startDate;
-        if (model.isDate(body.deliveryDate)) base.deliveryDate = body.deliveryDate;
-        base.template = String(body.template);
-        if (!base.businessName) base.businessName = clientId;
-        // A 14-day roadmap template: day 14 is delivery, so the delivery
-        // date follows the agreed start date unless one was typed. The
-        // roadmap itself starts as a draft the admin approves before the
-        // client sees it.
-        if (model.SCHEDULE_TYPES.indexOf(body.schedule) !== -1) base.schedule = body.schedule;
-        const roadmapKey = templates.getTemplateRoadmap(base.template);
-        if (roadmapKey) {
-          if (!model.isDate(base.startDate)) {
-            res.status(400).json({ error: "start_date_required" });
-            return;
-          }
-          base.deliveryDate = model.dayDate(base, roadmaps.LAUNCH_DAY);
-          base.days = [];
-          base.roadmapDraft = { source: roadmapKey, days: roadmaps.getRoadmap(roadmapKey), updatedAt: new Date().toISOString(), updatedBy: session.username };
-        }
-        const stamp = new Date().toISOString();
-        base.dailyUpdates = base.dailyUpdates.map((u) => Object.assign({}, u, { publishedAt: u.status === "published" ? stamp : null, postedBy: session.username }));
-      }
-      project = Object.assign({ clientId }, base, {
-        updatedAt: new Date().toISOString(),
-        updatedBy: session.username,
-      });
+      project = built.project;
       await store.saveProject(clientId, project);
       await store.addClientIdToIndex(clientId);
     }

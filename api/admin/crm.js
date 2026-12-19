@@ -38,6 +38,18 @@
                                      (lead id, then exact email)
    r=contact also returns the contact's tasks and Calendly meetings.
 
+   Won deal -> onboarding (Phase D; owner, manager only)
+   PATCH r=payment {id, version, status, note?}   payment status recorded by
+                                     hand; never changes the sales stage
+   GET   r=onboarding                existing client projects (for linking)
+   POST  r=onboarding {oppId, version, action:"save", scope?,
+                       agreedStartDate?, scopeConfirmed?, requirementsReceived?}
+   POST  r=onboarding {oppId, version, action:"create", clientId,
+                       businessName?, template?, username?, password?}
+   POST  r=onboarding {oppId, version, action:"link", clientId}
+   Creating or linking needs a won deal with scope, agreed start date and
+   both confirmations; one project per deal and one deal per project.
+
    Access, enforced here for every resource:
      owner, manager  everything above (backfill: owner only)
      sales           only contacts they own or that have a deal they own,
@@ -53,6 +65,7 @@ const pipeline = require("../_lib/crm-pipeline");
 const tasks = require("../_lib/crm-tasks");
 const meetings = require("../_lib/crm-meetings");
 const calendly = require("../_lib/calendly");
+const onboarding = require("../_lib/crm-onboarding");
 
 const STAFF_ROLES = ["owner", "manager", "sales"];
 const BACKFILL_BATCH = 40;
@@ -338,7 +351,7 @@ module.exports = async (req, res) => {
       const owners = body.owner !== undefined ? await staffUsernames() : [];
       const result = await pipeline.updateOpp(opp.id, body, body.version, session.username, owners);
       if (result.error) {
-        const status = { not_found: 404, version_conflict: 409, open_opportunity_exists: 409 }[result.error] || 400;
+        const status = { not_found: 404, version_conflict: 409, open_opportunity_exists: 409, deal_has_project: 409 }[result.error] || 400;
         res.status(status).json({ error: result.error, opp: result.error === "version_conflict" ? result.opp : undefined });
         return;
       }
@@ -440,7 +453,62 @@ module.exports = async (req, res) => {
       return;
     }
 
-    /* ------------------------------ Backfill ---------------------------- */
+    /* ----------------------- Won deal -> onboarding ---------------------- */
+    if (r === "payment" || r === "onboarding") {
+      if (isSales(session)) {
+        res.status(403).json({ error: "forbidden" });
+        return;
+      }
+      const ERR = {
+        not_found: 404,
+        project_not_found: 404,
+        version_conflict: 409,
+        client_id_exists: 409,
+        user_exists: 409,
+        project_linked_to_other_deal: 409,
+        onboarding_already_linked: 409,
+      };
+      const reply = (result) => {
+        if (result.error) {
+          res.status(ERR[result.error] || 400).json({ error: result.error, opp: result.error === "version_conflict" ? result.opp : undefined });
+          return;
+        }
+        res.status(200).json(result);
+      };
+      if (req.method === "PATCH" && r === "payment") {
+        const body = parseBody(req);
+        if (body.version === undefined) {
+          res.status(400).json({ error: "version_required" });
+          return;
+        }
+        return reply(await onboarding.setPayment(String(body.id || ""), body.status, body.note, body.version, session.username));
+      }
+      if (req.method === "GET" && r === "onboarding") {
+        const ids = await store.listClientIds();
+        const projects = [];
+        for (const id of ids) {
+          const p = await store.getProject(id);
+          if (p) projects.push({ clientId: id, businessName: p.businessName || id, linkedOpportunityId: (p.crm && p.crm.opportunityId) || null });
+        }
+        res.status(200).json({ projects });
+        return;
+      }
+      if (req.method === "POST" && r === "onboarding") {
+        const body = parseBody(req);
+        if (body.version === undefined) {
+          res.status(400).json({ error: "version_required" });
+          return;
+        }
+        const id = String(body.oppId || "");
+        if (body.action === "save") return reply(await onboarding.saveOnboarding(id, body, body.version, session.username));
+        if (body.action === "create") return reply(await onboarding.createProjectForOpp(id, body, body.version, session.username));
+        if (body.action === "link") return reply(await onboarding.linkProjectToOpp(id, body.clientId, body.version, session.username));
+        res.status(400).json({ error: "invalid_action" });
+        return;
+      }
+    }
+
+    /* ------------------------------ Backfill ----------------------------- */
     if (r === "backfill") {
       if (session.role !== "owner") {
         res.status(403).json({ error: "forbidden" });

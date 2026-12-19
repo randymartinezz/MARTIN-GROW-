@@ -467,3 +467,122 @@ test("profile without Calendly configured says so instead of failing", async () 
   assert.equal(prof.status, 200);
   assert.equal(prof.data.meetingsStatus, "not_configured");
 });
+
+/* ------------------------- Phase D: onboarding ------------------------- */
+const clientsApi = require("../api/admin/clients");
+
+async function wonDeal(owner) {
+  const id = await contactFor();
+  const [opp] = await pipeline.listOppsForContact(id);
+  const r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "ganado" }, cookie: owner });
+  return r.data.opp;
+}
+
+function onb(owner, body) {
+  return call(crmApi, { method: "POST", query: { r: "onboarding" }, body, cookie: owner });
+}
+
+const READY = { scope: "Web + CRM, 14 días", agreedStartDate: "2027-01-11", scopeConfirmed: true, requirementsReceived: true };
+
+test("onboarding needs a won deal and confirmed scope + requirements before a project", async () => {
+  const owner = await staff("randy", "owner");
+  const id = await contactFor();
+  let [opp] = await pipeline.listOppsForContact(id);
+  let r = await onb(owner, Object.assign({ oppId: opp.id, version: opp.version, action: "save" }, READY));
+  assert.equal(r.data.error, "deal_not_won");
+  r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "ganado" }, cookie: owner });
+  opp = r.data.opp;
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "create", clientId: "cafe-sol" });
+  assert.equal(r.data.error, "onboarding_not_started");
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "save", scope: "Web", scopeConfirmed: true });
+  assert.equal(r.status, 200); assert.equal(r.data.opp.onboarding.status, "draft");
+  opp = r.data.opp;
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "create", clientId: "cafe-sol" });
+  assert.equal(r.data.error, "onboarding_requirements_missing");
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "save", agreedStartDate: "11/01/2027" });
+  assert.equal(r.data.error, "invalid_date");
+  assert.deepEqual(await store.listClientIds(), [], "nothing created yet");
+});
+
+test("create project from a won deal: draft roadmap, account, link, never twice", async () => {
+  const owner = await staff("randy", "owner");
+  let opp = await wonDeal(owner);
+  let r = await onb(owner, Object.assign({ oppId: opp.id, version: opp.version, action: "save" }, READY));
+  assert.equal(r.data.opp.onboarding.status, "ready");
+  opp = r.data.opp;
+  // Payment is recorded separately and doesn't touch the stage.
+  r = await call(crmApi, { method: "PATCH", query: { r: "payment" }, body: { id: opp.id, version: opp.version, status: "parcial", note: "50% adelanto" }, cookie: owner });
+  assert.equal(r.status, 200); assert.equal(r.data.opp.payment.status, "parcial"); assert.equal(r.data.opp.stage, "ganado");
+  opp = r.data.opp;
+  r = await call(crmApi, { method: "PATCH", query: { r: "payment" }, body: { id: opp.id, version: opp.version, status: "cobrado" }, cookie: owner });
+  assert.equal(r.status, 400);
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "create", clientId: "cafe-sol", template: "mg-standard-14d", username: "cafesol", password: "una-clave-larga" });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.project.roadmapDraft, true);
+  assert.equal(r.data.account, "cafesol");
+  const project = await store.getProject("cafe-sol");
+  assert.equal(project.crm.opportunityId, opp.id);
+  assert.equal(project.startDate, "2027-01-11");
+  assert.ok(project.roadmapDraft, "roadmap stays a draft until approved in Clientes");
+  assert.ok(!project.days || project.days.length === 0, "nothing published to the client");
+  assert.equal((await store.getClientUser("cafesol")).clientId, "cafe-sol");
+  opp = r.data.opp;
+  assert.equal(opp.projectClientId, "cafe-sol"); assert.equal(opp.onboarding.status, "linked");
+  // Second create / link on the same deal is refused.
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "create", clientId: "cafe-sol-2" });
+  assert.equal(r.status, 409); assert.equal(r.data.error, "onboarding_already_linked");
+  // The deal can't leave "ganado" once it has a project.
+  r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "perdido" }, cookie: owner });
+  assert.equal(r.data.error, "deal_has_project");
+  const act = (await crm.listActivity(opp.contactId)).map((a) => a.type);
+  for (const t of ["onboarding_started", "payment_status_changed", "project_created"]) assert.ok(act.includes(t), t);
+});
+
+test("create refuses an existing client id or username; link attaches without duplicating", async () => {
+  const owner = await staff("randy", "owner");
+  // An existing project + account made the old way (Clientes form) — regression check.
+  let r = await call(clientsApi, { method: "POST", body: { clientId: "existente", businessName: "Existente", username: "existente", password: "una-clave-larga" }, cookie: owner });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(await store.getProject("existente"));
+  r = await call(clientsApi, { method: "POST", body: { clientId: "roadmap-co", template: "mg-standard-14d", username: "roadmapco", password: "una-clave-larga" }, cookie: owner });
+  assert.equal(r.data.error, "start_date_required");
+
+  let opp = await wonDeal(owner);
+  opp = (await onb(owner, Object.assign({ oppId: opp.id, version: opp.version, action: "save" }, READY))).data.opp;
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "create", clientId: "existente" });
+  assert.equal(r.status, 409); assert.equal(r.data.error, "client_id_exists");
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "create", clientId: "nuevo", username: "existente", password: "una-clave-larga" });
+  assert.equal(r.data.error, "user_exists");
+  assert.equal(await store.getProject("nuevo"), null);
+  r = await call(crmApi, { method: "GET", query: { r: "onboarding" }, cookie: owner });
+  assert.deepEqual(r.data.projects.map((p) => p.clientId), ["existente"]);
+  r = await onb(owner, { oppId: opp.id, version: opp.version, action: "link", clientId: "existente" });
+  assert.equal(r.status, 200);
+  const p = await store.getProject("existente");
+  assert.equal(p.crm.opportunityId, opp.id); assert.equal(p.businessName, "Existente", "project data kept");
+  assert.deepEqual((await store.listClientIds()).sort(), ["existente"], "no new project");
+
+  // Another won deal can't take the same project.
+  await call(crmApi, { method: "POST", query: { r: "opp" }, body: { contactId: opp.contactId, title: "Fase 2" }, cookie: owner });
+  let other = (await pipeline.listOppsForContact(opp.contactId)).find(pipeline.isOpen);
+  other = (await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: other.id, version: other.version, stage: "ganado" }, cookie: owner })).data.opp;
+  other = (await onb(owner, Object.assign({ oppId: other.id, version: other.version, action: "save" }, READY))).data.opp;
+  r = await onb(owner, { oppId: other.id, version: other.version, action: "link", clientId: "existente" });
+  assert.equal(r.status, 409); assert.equal(r.data.error, "project_linked_to_other_deal");
+});
+
+test("sales reps can't record payments or onboard; clients can't reach the CRM", async () => {
+  const owner = await staff("randy", "owner");
+  const rep = await staff("vendedor", "sales");
+  const opp = await wonDeal(owner);
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, owner: "vendedor" }, cookie: owner });
+  let r = await onb(rep, Object.assign({ oppId: opp.id, version: opp.version + 1, action: "save" }, READY));
+  assert.equal(r.status, 403);
+  r = await call(crmApi, { method: "PATCH", query: { r: "payment" }, body: { id: opp.id, version: opp.version + 1, status: "pagado" }, cookie: rep });
+  assert.equal(r.status, 403);
+  r = await call(crmApi, { method: "GET", query: { r: "onboarding" }, cookie: rep });
+  assert.equal(r.status, 403);
+  await store.createSession("client-tok", { clientId: "x", username: "c" }, 3600);
+  r = await call(crmApi, { method: "GET", query: { r: "onboarding" }, cookie: "mg_client_session=client-tok" });
+  assert.equal(r.status, 401);
+});
