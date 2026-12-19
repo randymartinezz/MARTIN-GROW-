@@ -1338,3 +1338,20 @@ body.admin-body input[type="date"] { color-scheme: dark; }
 }
 .admin-kanban__card select option { background: #1a1510; }
 .admin-metrics[hidden], .admin-crm-kpis[hidden] { display: none; }
+
+/* ------------------------------ CRM (Phase C) ---------------------------- */
+@media (min-width: 760px) { .admin-crm-kpis { grid-template-columns: repeat(6, 1fr); } }
+.admin-crm-task { display: flex; align-items: flex-start; gap: 0.75rem; }
+.admin-crm-task__check {
+  flex-shrink: 0; width: 1.35rem; height: 1.35rem; margin-top: 0.05rem;
+  border-radius: 999px; border: 1px solid var(--adm-glass-border-strong); background: transparent;
+  color: var(--adm-text); font-size: 0.75rem; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.admin-crm-task__check:hover { background: var(--adm-glass-strong); }
+.admin-crm-task.is-done .admin-meeting-row__name { text-decoration: line-through; color: var(--adm-text-muted); }
+.admin-crm-due--late { color: #ffb3b3; }
+.admin-crm-due--today { color: #f3cf8a; }
+#meeting-form { margin-top: 0.4rem; }
+/* Any element hidden with the hidden attribute stays hidden, whatever its display rule. */
+body.admin-body [hidden] { display: none !important; }

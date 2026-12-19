@@ -339,3 +339,131 @@ test("backfill maps the old sales status to the pipeline stage, and gives Phase 
   assert.equal(await stageOf("x3@x.com"), "contacto_iniciado");
   assert.equal((await store.getLead("old-a")).salesStatus, "en_negociacion", "lead record untouched");
 });
+
+/* ------------------------------ Phase C ------------------------------ */
+const tasksLib = require("../api/_lib/crm-tasks");
+const calendarApi = require("../api/admin/calendar");
+
+// Calendly API stand-in layered over the Redis mock.
+function withCalendly(events) {
+  const redisFetch = global.fetch;
+  process.env.CALENDLY_API_TOKEN = "test";
+  global.fetch = async (url, opts) => {
+    if (typeof url === "string" && url.startsWith("https://api.calendly.com/")) {
+      const ok = (data) => ({ ok: true, status: 200, json: async () => data });
+      if (url.endsWith("/users/me")) return ok({ resource: { current_organization: "https://api.calendly.com/organizations/ORG" } });
+      const inv = url.match(/scheduled_events\/([^/]+)\/invitees/);
+      if (inv) {
+        const ev = events.find((e) => e.uuid === inv[1]);
+        return ok({ collection: ev ? [ev.invitee] : [] });
+      }
+      if (url.includes("/scheduled_events?")) {
+        const email = new URL(url).searchParams.get("invitee_email");
+        const list = events.filter((e) => !email || e.invitee.email.toLowerCase() === email.toLowerCase());
+        return ok({ collection: list.map((e) => ({ uri: "https://api.calendly.com/scheduled_events/" + e.uuid, name: "Llamada", status: e.status || "active", start_time: e.start, end_time: e.start, location: {} })), pagination: {} });
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+    return redisFetch(url, opts);
+  };
+  return () => { global.fetch = redisFetch; delete process.env.CALENDLY_API_TOKEN; };
+}
+
+test("tasks: create, complete, overdue view, activity, validation", async () => {
+  const owner = await staff("randy", "owner");
+  await staff("mgr", "manager");
+  const contactId = await contactFor();
+  const [opp] = await pipeline.listOppsForContact(contactId);
+  let r = await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "Enviar propuesta", dueDate: "2020-01-01", contactId, oppId: opp.id, owner: "mgr", notes: "Con precios" }, cookie: owner });
+  assert.equal(r.status, 200);
+  const t = r.data.task;
+  assert.equal(t.owner, "mgr");
+  await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "Sin fecha" }, cookie: owner });
+  assert.equal((await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "" }, cookie: owner })).status, 400);
+  assert.equal((await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "x", dueDate: "mañana" }, cookie: owner })).status, 400);
+  assert.equal((await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "x", owner: "ghost" }, cookie: owner })).status, 400);
+
+  r = await call(crmApi, { query: { r: "tasks", view: "overdue" }, cookie: owner });
+  assert.deepEqual(r.data.tasks.map((x) => x.id), [t.id]);
+  assert.ok(r.data.tasks[0].contactName);
+  const ov = await call(crmApi, { query: { r: "overview" }, cookie: owner });
+  assert.deepEqual(ov.data.tasks, { open: 2, overdue: 1, dueToday: 0 });
+
+  r = await call(crmApi, { method: "PATCH", query: { r: "task" }, body: { id: t.id, version: t.version, status: "done" }, cookie: owner });
+  assert.equal(r.data.task.status, "done"); assert.equal(r.data.task.completedBy, "randy");
+  assert.equal((await call(crmApi, { method: "PATCH", query: { r: "task" }, body: { id: t.id, version: t.version, status: "open" }, cookie: owner })).status, 409);
+  assert.equal((await call(crmApi, { query: { r: "tasks", view: "overdue" }, cookie: owner })).data.tasks.length, 0);
+  assert.equal((await call(crmApi, { query: { r: "tasks", view: "done" }, cookie: owner })).data.tasks.length, 1);
+  const profile = await call(crmApi, { query: { r: "contact", id: contactId }, cookie: owner });
+  assert.equal(profile.data.tasks.length, 1);
+  const types = profile.data.activity.map((a) => a.type);
+  assert.ok(types.includes("task_created") && types.includes("task_completed"));
+});
+
+test("tasks: sales reps see and change only their own, can't reassign or attach to others' contacts", async () => {
+  const owner = await staff("randy", "owner");
+  const rep = await staff("vendedor", "sales");
+  const mineC = await contactFor({ email: "m@x.com", phone: "" });
+  const otherC = await contactFor({ email: "o@x.com", phone: "" });
+  const [mo] = await pipeline.listOppsForContact(mineC);
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: mo.id, version: mo.version, owner: "vendedor" }, cookie: owner });
+  await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "De Randy" }, cookie: owner });
+  let r = await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "Mía", contactId: mineC, owner: "randy" }, cookie: rep });
+  assert.equal(r.data.task.owner, "vendedor", "owner forced to the rep");
+  const mine = r.data.task;
+  assert.equal((await call(crmApi, { method: "POST", query: { r: "task" }, body: { title: "x", contactId: otherC }, cookie: rep })).status, 404);
+  r = await call(crmApi, { query: { r: "tasks" }, cookie: rep });
+  assert.deepEqual(r.data.tasks.map((x) => x.title), ["Mía"]);
+  const randyTask = (await tasksLib.listOpenTasks()).find((x) => x.title === "De Randy");
+  assert.equal((await call(crmApi, { method: "PATCH", query: { r: "task" }, body: { id: randyTask.id, version: 1, status: "done" }, cookie: rep })).status, 404);
+  assert.equal((await call(crmApi, { method: "PATCH", query: { r: "task" }, body: { id: mine.id, version: mine.version, owner: "randy" }, cookie: rep })).status, 403);
+});
+
+test("calendar links meetings to contacts by lead id, then exact email; nothing else", async () => {
+  const owner = await staff("randy", "owner");
+  const a = await call(leadApi, { method: "POST", body: application({ email: "ana@x.com", phone: "" }) });
+  await contactFor({ name: "Luis", email: "luis@x.com", phone: "" });
+  const restore = withCalendly([
+    { uuid: "EVT-AAAA1", start: "2026-12-20T15:00:00Z", invitee: { status: "active", name: "Ana", email: "other@x.com", tracking: { utm_content: a.data.id } } },
+    { uuid: "EVT-BBBB2", start: "2026-12-21T15:00:00Z", invitee: { status: "active", name: "Luis", email: "LUIS@x.com", tracking: {} } },
+    { uuid: "EVT-CCCC3", start: "2026-12-22T15:00:00Z", invitee: { status: "active", name: "Ana", email: "stranger@x.com", tracking: {} } },
+  ]);
+  try {
+    const r = await call(calendarApi, { query: { start: "2026-12-01T00:00:00Z", end: "2027-01-01T00:00:00Z" }, cookie: owner });
+    const by = {};
+    r.data.events.forEach((e) => { by[e.uuid] = e; });
+    assert.equal(by["EVT-AAAA1"].matchedBy, "lead");
+    assert.equal(by["EVT-BBBB2"].matchedBy, "email");
+    assert.equal(by["EVT-CCCC3"].contactId, null, "same name is not a match");
+
+    // Notes: the contact comes from Calendly, not from the request.
+    let n = await call(crmApi, { method: "PATCH", query: { r: "meeting" }, body: { uuid: "EVT-BBBB2", notes: "Quiere propuesta", followUpStatus: "pendiente", contactId: "c-forged" }, cookie: owner });
+    assert.equal(n.status, 200);
+    assert.equal(n.data.meeting.contactId, by["EVT-BBBB2"].contactId);
+    n = await call(crmApi, { method: "PATCH", query: { r: "meeting" }, body: { uuid: "EVT-BBBB2", followUpStatus: "inventado" }, cookie: owner });
+    assert.equal(n.status, 400);
+    const again = await call(calendarApi, { query: { start: "2026-12-01T00:00:00Z", end: "2027-01-01T00:00:00Z" }, cookie: owner });
+    assert.equal(again.data.events.find((e) => e.uuid === "EVT-BBBB2").notes, "Quiere propuesta");
+
+    // Appointment history on the profile (exact email via Calendly's filter).
+    const prof = await call(crmApi, { query: { r: "contact", id: by["EVT-BBBB2"].contactId }, cookie: owner });
+    assert.equal(prof.data.meetingsStatus, "ok");
+    assert.deepEqual(prof.data.meetings.map((m) => m.uuid), ["EVT-BBBB2"]);
+    assert.equal(prof.data.meetings[0].notes, "Quiere propuesta");
+    assert.ok(prof.data.activity.some((x) => x.type === "meeting_updated"));
+
+    // A sales rep can't annotate a meeting of a contact that isn't theirs.
+    const rep = await staff("vendedor", "sales");
+    assert.equal((await call(crmApi, { method: "PATCH", query: { r: "meeting" }, body: { uuid: "EVT-AAAA1", notes: "x" }, cookie: rep })).status, 404);
+  } finally {
+    restore();
+  }
+});
+
+test("profile without Calendly configured says so instead of failing", async () => {
+  const owner = await staff("randy", "owner");
+  const id = await contactFor();
+  const prof = await call(crmApi, { query: { r: "contact", id }, cookie: owner });
+  assert.equal(prof.status, 200);
+  assert.equal(prof.data.meetingsStatus, "not_configured");
+});

@@ -29,6 +29,15 @@
                 expectedCloseDate?, lastContactAt?, nextFollowUpAt?,
                 lostReason?}
 
+   Follow-ups and meetings (Phase C)
+   GET   r=tasks&view=open|overdue|done   tasks (sales: only their own)
+   POST  r=task {title, notes?, owner?, dueDate?, contactId?, oppId?}
+   PATCH r=task {id, version, title?, notes?, owner?, dueDate?, status?}
+   PATCH r=meeting {uuid, notes?, followUpStatus?}   the meeting's contact
+                                     is resolved server-side from Calendly
+                                     (lead id, then exact email)
+   r=contact also returns the contact's tasks and Calendly meetings.
+
    Access, enforced here for every resource:
      owner, manager  everything above (backfill: owner only)
      sales           only contacts they own or that have a deal they own,
@@ -41,6 +50,9 @@ const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const crm = require("../_lib/crm");
 const pipeline = require("../_lib/crm-pipeline");
+const tasks = require("../_lib/crm-tasks");
+const meetings = require("../_lib/crm-meetings");
+const calendly = require("../_lib/calendly");
 
 const STAFF_ROLES = ["owner", "manager", "sales"];
 const BACKFILL_BATCH = 40;
@@ -92,6 +104,54 @@ function scopeOpps(session, opps) {
   return isSales(session) ? opps.filter((o) => o.owner === session.username) : opps;
 }
 
+// The contact's Calendly meetings (exact invitee email), with our notes.
+// Never fails the profile: reports why meetings are missing instead.
+async function contactMeetings(contact) {
+  if (!contact.email) return { status: "no_email", events: [] };
+  if (!calendly.token()) return { status: "not_configured", events: [] };
+  try {
+    const r = await calendly.eventsForInviteeEmail(contact.email);
+    const notes = await meetings.getMeetings(r.events.map((e) => e.uuid));
+    return {
+      status: "ok",
+      events: r.events.map((e, i) => Object.assign({}, e, {
+        notes: notes[i] ? notes[i].notes : "",
+        followUpStatus: notes[i] ? notes[i].followUpStatus : null,
+      })),
+    };
+  } catch (err) {
+    return { status: "unavailable", events: [] };
+  }
+}
+
+// Resolves which contact a Calendly meeting belongs to, from Calendly
+// itself (never from what the browser says).
+async function meetingContact(uuid) {
+  const apiToken = calendly.token();
+  if (!apiToken) return { error: "calendly_not_configured" };
+  const data = await calendly.calendlyFetch("https://api.calendly.com/scheduled_events/" + encodeURIComponent(uuid) + "/invitees?count=5", apiToken);
+  const list = data.collection || [];
+  const inv = list.find((x) => x.status === "active") || list[0] || null;
+  if (!inv) return { contactId: null };
+  const utm = inv.tracking && typeof inv.tracking.utm_content === "string" ? inv.tracking.utm_content.trim() : "";
+  return meetings.resolveContact(utm, inv.email);
+}
+
+function taskView(t, names) {
+  return Object.assign({}, t, { contactName: t.contactId ? names[t.contactId] || "" : "" });
+}
+
+async function contactNames(ids) {
+  const names = {};
+  await Promise.all(
+    Array.from(new Set(ids.filter(Boolean))).map(async (id) => {
+      const c = await crm.getContact(id);
+      if (c) names[id] = c.name || c.email || c.company || "";
+    })
+  );
+  return names;
+}
+
 function deny(res) {
   // 404, not 403: a rep shouldn't learn which other records exist.
   res.status(404).json({ error: "not_found" });
@@ -127,11 +187,13 @@ module.exports = async (req, res) => {
       const contact = await crm.getContact(String(req.query.id || ""));
       const opps = contact ? await pipeline.listOppsForContact(contact.id) : [];
       if (!contact || !(await canSeeContact(session, contact, opps))) return deny(res);
-      const [company, leads, activity, duplicates] = await Promise.all([
+      const [company, leads, activity, duplicates, contactTasks, booked] = await Promise.all([
         contact.companyId ? crm.getCompany(contact.companyId) : null,
         store.getLeadsByIds(contact.leadIds || []),
         crm.listActivity(contact.id, 100),
         isSales(session) ? [] : Promise.all((contact.possibleDuplicateOf || []).map((id) => crm.getContact(id))),
+        tasks.listTasksForContact(contact.id),
+        contactMeetings(contact),
       ]);
       res.status(200).json({
         contact,
@@ -140,6 +202,9 @@ module.exports = async (req, res) => {
         // expired ones remain in contact.qualification.
         leads,
         opportunities: opps,
+        tasks: contactTasks,
+        meetings: booked.events,
+        meetingsStatus: booked.status,
         activity,
         duplicates: duplicates.filter(Boolean).map(summary),
       });
@@ -225,9 +290,12 @@ module.exports = async (req, res) => {
           if (c) names[id] = c.name || c.email || c.company || "";
         })
       );
+      let open = await tasks.listOpenTasks();
+      if (isSales(session)) open = open.filter((t) => t.owner === session.username);
       res.status(200).json({
         scope: isSales(session) ? "mine" : "all",
         summary: pipeline.summarize(opps),
+        tasks: tasks.taskSummary(open, tasks.localToday()),
         activity: activity.map((a) => Object.assign({}, a, { contactName: names[a.contactId] || "" })),
       });
       return;
@@ -275,6 +343,100 @@ module.exports = async (req, res) => {
         return;
       }
       res.status(200).json({ opp: result.opp, unchanged: !!result.unchanged });
+      return;
+    }
+
+    /* ----------------------------- Follow-ups ---------------------------- */
+    if (req.method === "GET" && r === "tasks") {
+      const view = String(req.query.view || "open");
+      let list = view === "done" ? await tasks.listDoneTasks(tasks.DONE_LIST_CAP) : await tasks.listOpenTasks();
+      if (isSales(session)) list = list.filter((t) => t.owner === session.username);
+      if (view === "overdue") {
+        const today = tasks.localToday();
+        list = list.filter((t) => t.dueDate && t.dueDate < today);
+      }
+      const names = await contactNames(list.map((t) => t.contactId));
+      res.status(200).json({ tasks: list.map((t) => taskView(t, names)), today: tasks.localToday() });
+      return;
+    }
+
+    if (req.method === "POST" && r === "task") {
+      const body = parseBody(req);
+      if (body.contactId) {
+        const contact = await crm.getContact(String(body.contactId));
+        if (!contact || !(await canSeeContact(session, contact))) return deny(res);
+      }
+      if (body.oppId) {
+        const opp = await pipeline.getOpp(String(body.oppId));
+        if (!opp || (isSales(session) && opp.owner !== session.username)) return deny(res);
+      }
+      if (isSales(session)) body.owner = session.username;
+      else if (body.owner) {
+        const owners = await staffUsernames();
+        body.owner = String(body.owner).toLowerCase();
+        if (owners.indexOf(body.owner) === -1) {
+          res.status(400).json({ error: "invalid_owner" });
+          return;
+        }
+      } else body.owner = session.username;
+      const result = await tasks.createTask(body, session.username);
+      if (result.error) {
+        res.status(/not_found/.test(result.error) ? 404 : 400).json({ error: result.error });
+        return;
+      }
+      res.status(200).json({ task: result.task });
+      return;
+    }
+
+    if (req.method === "PATCH" && r === "task") {
+      const body = parseBody(req);
+      if (body.version === undefined) {
+        res.status(400).json({ error: "version_required" });
+        return;
+      }
+      const task = await tasks.getTask(String(body.id || ""));
+      if (!task || (isSales(session) && task.owner !== session.username)) return deny(res);
+      if (isSales(session) && body.owner !== undefined && (body.owner || null) !== task.owner) {
+        res.status(403).json({ error: "owner_change_forbidden" });
+        return;
+      }
+      const owners = body.owner !== undefined ? await staffUsernames() : [];
+      const result = await tasks.updateTask(task.id, body, body.version, session.username, owners);
+      if (result.error) {
+        res.status(result.error === "version_conflict" ? 409 : 400).json({ error: result.error, task: result.error === "version_conflict" ? result.task : undefined });
+        return;
+      }
+      res.status(200).json({ task: result.task, unchanged: !!result.unchanged });
+      return;
+    }
+
+    if (req.method === "PATCH" && r === "meeting") {
+      const body = parseBody(req);
+      const uuid = String(body.uuid || "");
+      if (!/^[A-Za-z0-9-]{8,64}$/.test(uuid)) {
+        res.status(400).json({ error: "invalid_meeting" });
+        return;
+      }
+      const existing = await meetings.getMeeting(uuid);
+      let contactId = existing && existing.contactId;
+      if (!contactId) {
+        const resolved = await meetingContact(uuid);
+        if (resolved.error) {
+          res.status(503).json({ error: resolved.error });
+          return;
+        }
+        contactId = resolved.contactId;
+      }
+      if (isSales(session)) {
+        const contact = contactId ? await crm.getContact(contactId) : null;
+        if (!contact || !(await canSeeContact(session, contact))) return deny(res);
+      }
+      const result = await meetings.saveMeetingNotes(uuid, contactId, body, session.username);
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.status(200).json({ meeting: result.meeting });
       return;
     }
 

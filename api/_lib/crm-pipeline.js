@@ -241,8 +241,13 @@ async function updateOpp(id, fields, expectedVersion, by, validOwners) {
 
 /* ------------------------------- Summary ----------------------------- */
 
+// "Today" in the agency's time zone (dates are calendar dates, not instants).
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
+  } catch (err) {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 // Real counts only. Value totals are reported per currency together with

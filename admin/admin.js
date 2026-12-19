@@ -104,6 +104,7 @@
       hide(document.getElementById("view-leads"));
       hide(document.getElementById("view-contacts"));
       hide(document.getElementById("view-pipeline"));
+      hide(document.getElementById("view-tasks"));
       hide(document.getElementById("view-clients"));
       hide(document.getElementById("view-users"));
       show(document.getElementById("view-" + tab));
@@ -111,6 +112,7 @@
       if (tab === "clients") loadClients();
       if (tab === "contacts") loadContacts();
       if (tab === "pipeline") loadPipeline();
+      if (tab === "tasks") loadTasks();
     });
   });
 
@@ -300,6 +302,7 @@
   var contactForm = document.getElementById("contact-form");
   var contactFormError = document.getElementById("contact-form-error");
   var currentContact = null;
+  var currentContactOpps = [];
 
   var ACTIVITY_LABELS = {
     contact_created: "Contacto creado desde una solicitud",
@@ -534,7 +537,10 @@
       renderQualification(c);
       renderContactLeads(res.data.leads || []);
       renderActivity(res.data.activity || []);
-      renderContactOpps(res.data.opportunities || []);
+      currentContactOpps = res.data.opportunities || [];
+      renderContactOpps(currentContactOpps);
+      renderContactTasks(res.data.tasks || []);
+      renderContactMeetings(res.data.meetings || [], res.data.meetingsStatus);
       document.getElementById("contact-note").value = "";
       show(contactModal);
     });
@@ -686,6 +692,7 @@
       document.getElementById("crm-kpi-won").textContent = s.won;
       document.getElementById("crm-kpi-lost").textContent = s.lost;
       document.getElementById("crm-kpi-followups").textContent = s.overdueFollowUps;
+      document.getElementById("crm-kpi-tasks").textContent = res.data.tasks ? res.data.tasks.overdue : "—";
       var max = 1;
       STAGES.forEach(function (st) { max = Math.max(max, s.stages[st].count); });
       var bar = document.getElementById("crm-stage-summary");
@@ -940,6 +947,197 @@
       loadOverview();
     });
   });
+
+  /* ---------------------------- Follow-ups (CRM) --------------------------- */
+  var tasksList = document.getElementById("tasks-list");
+  var tasksView = document.getElementById("tasks-view");
+  var tasksOwner = document.getElementById("tasks-owner");
+  var taskModal = document.getElementById("task-modal-backdrop");
+  var taskForm = document.getElementById("task-form");
+  var taskFormError = document.getElementById("task-form-error");
+  var currentTask = null; // null = creating
+  var newTaskContext = null; // { contactId, contactName, oppId }
+
+  ACTIVITY_LABELS.task_created = "Tarea creada";
+  ACTIVITY_LABELS.task_completed = "Tarea completada";
+  ACTIVITY_LABELS.task_reopened = "Tarea reabierta";
+  ACTIVITY_LABELS.task_updated = "Tarea actualizada";
+  ACTIVITY_LABELS.task_owner_changed = "Responsable de la tarea cambiado";
+  ACTIVITY_LABELS.meeting_updated = "Notas de reunión actualizadas";
+  var FOLLOW_UP_LABELS = { pendiente: "Seguimiento pendiente", hecho: "Seguimiento hecho", no_requiere: "No requiere seguimiento" };
+
+  function taskDueHtml(t, today) {
+    if (!t.dueDate) return "Sin fecha";
+    var cls = t.status === "open" ? (t.dueDate < today ? "admin-crm-due--late" : t.dueDate === today ? "admin-crm-due--today" : "") : "";
+    var label = t.status === "open" && t.dueDate < today ? "Vencida: " : t.dueDate === today && t.status === "open" ? "Hoy: " : "";
+    return '<span class="' + cls + '">' + escapeHtml(label + fmtDay(t.dueDate)) + "</span>";
+  }
+
+  function taskRow(t, today, onChange) {
+    var row = document.createElement("div");
+    row.className = "admin-meeting-row admin-crm-task" + (t.status === "done" ? " is-done" : "");
+    var check = document.createElement("button");
+    check.type = "button";
+    check.className = "admin-crm-task__check";
+    check.setAttribute("aria-label", t.status === "done" ? "Reabrir tarea" : "Marcar completada");
+    check.textContent = t.status === "done" ? "✓" : "";
+    check.addEventListener("click", function (e) {
+      e.stopPropagation();
+      check.disabled = true;
+      api("/api/admin/crm?r=task", { method: "PATCH", body: JSON.stringify({ id: t.id, version: t.version, status: t.status === "done" ? "open" : "done" }) }).then(function () {
+        onChange();
+        loadOverview();
+      });
+    });
+    var main = document.createElement("div");
+    main.className = "admin-meeting-row__main";
+    main.innerHTML = '<div class="admin-meeting-row__name">' + escapeHtml(t.title) + "</div>" +
+      '<div class="admin-meeting-row__sub">' + taskDueHtml(t, today) +
+      (t.contactName ? " · " + escapeHtml(t.contactName) : "") + " · " + escapeHtml(t.owner || "Sin asignar") + "</div>";
+    row.appendChild(check);
+    row.appendChild(main);
+    row.addEventListener("click", function () { openTask(t); });
+    return row;
+  }
+
+  function loadTasks() {
+    if (currentUser.role === "sales") hide(tasksOwner);
+    api("/api/admin/crm?r=tasks&view=" + encodeURIComponent(tasksView.value)).then(function (res) {
+      if (!res.ok) return;
+      var list = (res.data.tasks || []).filter(function (t) {
+        return tasksOwner.value !== "__me" || t.owner === currentUser.username;
+      });
+      tasksList.innerHTML = "";
+      list.forEach(function (t) { tasksList.appendChild(taskRow(t, res.data.today, loadTasks)); });
+      document.getElementById("tasks-empty").hidden = list.length > 0;
+    });
+  }
+  tasksView.addEventListener("change", loadTasks);
+  tasksOwner.addEventListener("change", loadTasks);
+
+  function fillTaskOwners(selected) {
+    var sel = document.getElementById("tk-owner");
+    var names = crmOwners.slice();
+    if (selected && names.indexOf(selected) === -1) names.push(selected);
+    sel.innerHTML = names.map(function (n) { return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + "</option>"; }).join("");
+    sel.value = selected || currentUser.username;
+    sel.disabled = currentUser.role === "sales";
+  }
+
+  function openTask(t, context) {
+    hide(taskFormError);
+    currentTask = t || null;
+    newTaskContext = t ? null : context || null;
+    ensureOwners().then(function () {
+      document.getElementById("task-modal-title").textContent = t ? "Tarea" : "Nueva tarea";
+      var link = document.getElementById("task-modal-contact");
+      var contactId = t ? t.contactId : newTaskContext && newTaskContext.contactId;
+      var contactName = t ? t.contactName : newTaskContext && newTaskContext.contactName;
+      link.textContent = contactId ? contactName || "Ver contacto" : "";
+      link.onclick = function (e) { e.preventDefault(); if (contactId) { hide(taskModal); openContact(contactId); } };
+      document.getElementById("tk-title").value = t ? t.title : "";
+      document.getElementById("tk-due").value = t ? t.dueDate || "" : "";
+      document.getElementById("tk-notes").value = t ? t.notes || "" : "";
+      fillTaskOwners(t ? t.owner : currentUser.username);
+      var toggle = document.getElementById("tk-toggle");
+      toggle.hidden = !t;
+      if (t) toggle.textContent = t.status === "done" ? "Reabrir" : "Marcar completada";
+      hide(contactModal);
+      show(taskModal);
+    });
+  }
+
+  function afterTaskChange() {
+    hide(taskModal);
+    loadOverview();
+    if (!document.getElementById("view-tasks").hidden) loadTasks();
+    var ctx = (currentTask && currentTask.contactId) || (newTaskContext && newTaskContext.contactId);
+    if (ctx && document.getElementById("view-tasks").hidden) openContact(ctx);
+  }
+
+  taskForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    hide(taskFormError);
+    var btn = taskForm.querySelector("button[type=submit]");
+    btn.disabled = true;
+    var fields = {
+      title: document.getElementById("tk-title").value,
+      dueDate: document.getElementById("tk-due").value,
+      notes: document.getElementById("tk-notes").value,
+    };
+    if (currentUser.role !== "sales") fields.owner = document.getElementById("tk-owner").value;
+    var req = currentTask
+      ? api("/api/admin/crm?r=task", { method: "PATCH", body: JSON.stringify(Object.assign({ id: currentTask.id, version: currentTask.version }, fields)) })
+      : api("/api/admin/crm?r=task", { method: "POST", body: JSON.stringify(Object.assign({
+          contactId: newTaskContext && newTaskContext.contactId, oppId: newTaskContext && newTaskContext.oppId }, fields)) });
+    req.then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        taskFormError.textContent = {
+          invalid_title: "Escribe la tarea.", invalid_date: "Revisa la fecha.", invalid_owner: "Ese responsable no tiene una cuenta activa.",
+          version_conflict: "Otra persona cambió esta tarea. Ciérrala y vuelve a abrirla.", owner_change_forbidden: "Solo un Owner o Manager puede reasignar.",
+        }[res.data && res.data.error] || "No se pudo guardar.";
+        show(taskFormError);
+        return;
+      }
+      afterTaskChange();
+    });
+  });
+
+  document.getElementById("tk-toggle").addEventListener("click", function () {
+    if (!currentTask) return;
+    api("/api/admin/crm?r=task", { method: "PATCH", body: JSON.stringify({ id: currentTask.id, version: currentTask.version, status: currentTask.status === "done" ? "open" : "done" }) }).then(function (res) {
+      if (!res.ok) { taskFormError.textContent = "No se pudo actualizar."; show(taskFormError); return; }
+      afterTaskChange();
+    });
+  });
+
+  document.getElementById("tasks-new").addEventListener("click", function () { openTask(null, null); });
+  document.getElementById("task-modal-close").addEventListener("click", function () { hide(taskModal); });
+  taskModal.addEventListener("click", function (e) { if (e.target === taskModal) hide(taskModal); });
+
+  /* Tasks + meetings inside the contact profile */
+  function renderContactTasks(list) {
+    var wrap = document.getElementById("contact-tasks");
+    wrap.innerHTML = "";
+    var today = todayStr();
+    (list || []).forEach(function (t) {
+      t.contactName = currentContact ? currentContact.name : "";
+      wrap.appendChild(taskRow(t, today, function () { openContact(currentContact.id); }));
+    });
+    if (!(list || []).length) wrap.innerHTML = '<p class="admin-empty">Sin tareas.</p>';
+  }
+
+  document.getElementById("contact-new-task").addEventListener("click", function () {
+    var open = (currentContactOpps || []).find(function (o) { return o.stage !== "ganado" && o.stage !== "perdido"; });
+    openTask(null, { contactId: currentContact.id, contactName: currentContact.name, oppId: open ? open.id : null });
+  });
+
+  var MEETINGS_STATUS_TEXT = {
+    no_email: "Este contacto no tiene email; las reuniones se vinculan por email.",
+    not_configured: "Calendly no está conectado en este entorno, así que no se pueden leer las reuniones.",
+    unavailable: "Calendly no respondió. Intenta de nuevo más tarde.",
+  };
+
+  function renderContactMeetings(list, status) {
+    var wrap = document.getElementById("contact-meetings");
+    wrap.innerHTML = "";
+    if (status && status !== "ok") { wrap.innerHTML = '<p class="admin-empty">' + escapeHtml(MEETINGS_STATUS_TEXT[status] || "") + "</p>"; return; }
+    (list || []).forEach(function (m) {
+      var row = document.createElement("div");
+      row.className = "admin-meeting-row";
+      row.innerHTML =
+        '<div class="admin-meeting-row__main"><div class="admin-meeting-row__name">' + escapeHtml(fmtDateTime(m.startTime)) + "</div>" +
+        '<div class="admin-meeting-row__sub">' + escapeHtml([m.followUpStatus ? FOLLOW_UP_LABELS[m.followUpStatus] : "", m.notes ? "Con notas" : "Sin notas"].filter(Boolean).join(" · ")) + "</div></div>" +
+        '<span class="admin-pill admin-pill--' + (m.status === "canceled" ? "canceled" : "active") + '">' + (m.status === "canceled" ? "Cancelada" : "Agendada") + "</span>";
+      row.addEventListener("click", function () {
+        hide(contactModal);
+        openMeetingDetail(Object.assign({ inviteeName: currentContact.name, inviteeEmail: currentContact.email, contactId: currentContact.id, contactName: currentContact.name, matchedBy: "email", _fromContact: true }, m));
+      });
+      wrap.appendChild(row);
+    });
+    if (!(list || []).length) wrap.innerHTML = '<p class="admin-empty">Sin reuniones en Calendly con este email.</p>';
+  }
 
   /* -------------------------------- Users (Owner) -------------------------- */
   var usersList = document.getElementById("users-list");
@@ -1332,11 +1530,7 @@
     row.appendChild(pill);
 
     row.addEventListener("click", function () {
-      if (ev.leadId) {
-        openLead(ev.leadId);
-      } else {
-        openMeetingDetail(ev);
-      }
+      openMeetingDetail(ev);
     });
     return row;
   }
@@ -1358,8 +1552,54 @@
     ];
     if (ev.canceledReason) rows.push(["Motivo de cancelación", escapeHtml(ev.canceledReason)]);
     rows.forEach(function (r) { meetingDetailGrid.appendChild(detailItem(r[0], r[1])); });
+    currentMeeting = ev;
+    var hint = document.getElementById("meeting-link-hint");
+    var actions = document.getElementById("meeting-link-actions");
+    actions.innerHTML = "";
+    if (ev.contactId) {
+      hint.textContent = "Vinculada a " + (ev.contactName || "un contacto") + (ev.matchedBy === "lead" ? " (por la solicitud del sitio)." : " (por email exacto).");
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "admin-btn admin-btn--ghost admin-btn--xs"; b.textContent = "Abrir contacto";
+      b.addEventListener("click", function () { hide(meetingModal); openContact(ev.contactId); });
+      actions.appendChild(b);
+    } else {
+      hint.textContent = "No vinculada a un contacto: no hay solicitud del sitio ni un contacto con el mismo email.";
+    }
+    if (ev.leadId) {
+      var lb = document.createElement("button");
+      lb.type = "button"; lb.className = "admin-btn admin-btn--ghost admin-btn--xs"; lb.textContent = "Abrir prospecto";
+      lb.addEventListener("click", function () { hide(meetingModal); openLead(ev.leadId); });
+      actions.appendChild(lb);
+    }
+    document.getElementById("meeting-followup").value = ev.followUpStatus || "pendiente";
+    document.getElementById("meeting-notes").value = ev.notes || "";
+    hide(document.getElementById("meeting-form-error"));
     show(meetingModal);
   }
+
+  var currentMeeting = null;
+  document.getElementById("meeting-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = document.getElementById("meeting-form-error");
+    hide(err);
+    var btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    api("/api/admin/crm?r=meeting", { method: "PATCH", body: JSON.stringify({
+      uuid: currentMeeting.uuid,
+      notes: document.getElementById("meeting-notes").value,
+      followUpStatus: document.getElementById("meeting-followup").value,
+    }) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        err.textContent = res.data && res.data.error === "calendly_not_configured" ? "Calendly no está conectado en este entorno." : "No se pudo guardar.";
+        show(err);
+        return;
+      }
+      hide(meetingModal);
+      if (currentMeeting._fromContact && currentMeeting.contactId) openContact(currentMeeting.contactId);
+      if (typeof loadUpcoming === "function" && currentUser.role !== "sales") { loadCalendarGrid(); loadUpcoming(); }
+    });
+  });
   document.getElementById("meeting-modal-close").addEventListener("click", function () { hide(meetingModal); });
   meetingModal.addEventListener("click", function (e) {
     if (e.target === meetingModal) hide(meetingModal);

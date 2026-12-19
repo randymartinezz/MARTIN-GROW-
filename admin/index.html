@@ -40,6 +40,7 @@
               <button type="button" data-view-tab="leads" class="is-active" id="nav-leads-btn">Prospectos</button>
               <button type="button" data-view-tab="pipeline">Pipeline</button>
               <button type="button" data-view-tab="contacts">Contactos</button>
+              <button type="button" data-view-tab="tasks">Seguimientos</button>
               <button type="button" data-view-tab="clients" id="nav-clients-btn">Clientes</button>
               <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
             </nav>
@@ -81,7 +82,8 @@
             <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-open">—</div><div class="admin-metric__label">Oportunidades abiertas</div></div>
             <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-won">—</div><div class="admin-metric__label">Ganados</div></div>
             <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-lost">—</div><div class="admin-metric__label">Perdidos</div></div>
-            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-followups">—</div><div class="admin-metric__label">Seguimientos vencidos</div></div>
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-tasks">—</div><div class="admin-metric__label">Tareas vencidas</div></div>
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-followups">—</div><div class="admin-metric__label">Próximo contacto vencido</div></div>
           </div>
           <div class="admin-crm-overview">
             <div>
@@ -182,6 +184,26 @@
           <p class="admin-hint admin-crm-dnd-hint">Arrastra una tarjeta a otra columna para cambiar su etapa.</p>
           <div class="admin-kanban" id="pipeline-board"></div>
           <p class="admin-empty" id="pipeline-empty" hidden>No hay oportunidades.</p>
+        </section>
+
+        <section class="admin-section admin-card" id="view-tasks" hidden>
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Seguimientos</h2>
+            <div class="admin-filters">
+              <select id="tasks-view">
+                <option value="open">Abiertas</option>
+                <option value="overdue">Vencidas</option>
+                <option value="done">Completadas</option>
+              </select>
+              <select id="tasks-owner">
+                <option value="__me">Mis tareas</option>
+                <option value="">Todo el equipo</option>
+              </select>
+              <button type="button" class="admin-btn admin-btn--ghost" id="tasks-new">+ Nueva tarea</button>
+            </div>
+          </div>
+          <div class="admin-meeting-list admin-crm-tasklist" id="tasks-list"></div>
+          <p class="admin-empty" id="tasks-empty" hidden>No hay tareas en esta vista.</p>
         </section>
 
         <section class="admin-section admin-card" id="view-contacts" hidden>
@@ -300,8 +322,25 @@
           <div class="admin-modal__title" id="meeting-modal-title">Reunión</div>
           <button type="button" class="admin-modal__close" id="meeting-modal-close" aria-label="Cerrar">✕</button>
         </div>
-        <p class="admin-hint" style="margin-bottom:1rem;">Esta reunión no está vinculada a un prospecto del sitio (se creó directamente en Calendly).</p>
+        <p class="admin-hint" id="meeting-link-hint" style="margin-bottom:1rem;"></p>
+        <div class="admin-btn-row" id="meeting-link-actions" style="margin-bottom:1rem;"></div>
         <dl class="admin-detail-grid" id="meeting-detail-grid"></dl>
+        <form id="meeting-form">
+          <div class="admin-field">
+            <label for="meeting-followup">Estado del seguimiento</label>
+            <select id="meeting-followup">
+              <option value="pendiente">Pendiente</option>
+              <option value="hecho">Hecho</option>
+              <option value="no_requiere">No requiere</option>
+            </select>
+          </div>
+          <div class="admin-field">
+            <label for="meeting-notes">Notas de la reunión</label>
+            <textarea id="meeting-notes" maxlength="4000" placeholder="Qué se habló, próximos pasos…"></textarea>
+          </div>
+          <button type="submit" class="admin-btn">Guardar notas</button>
+          <p class="admin-error-text" id="meeting-form-error" hidden></p>
+        </form>
       </div>
     </div>
 
@@ -551,6 +590,15 @@
         <div id="contact-opps" class="admin-meeting-list"></div>
         <p class="admin-error-text" id="contact-opp-error" hidden></p>
 
+        <div class="admin-crm-h-row">
+          <h3 class="admin-crm-h">Seguimientos</h3>
+          <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="contact-new-task">+ Tarea</button>
+        </div>
+        <div id="contact-tasks" class="admin-meeting-list admin-crm-tasklist"></div>
+
+        <h3 class="admin-crm-h">Reuniones (Calendly)</h3>
+        <div id="contact-meetings" class="admin-meeting-list"></div>
+
         <h3 class="admin-crm-h">Respuestas de calificación</h3>
         <div id="contact-qualification" class="admin-meeting-list"></div>
 
@@ -599,6 +647,29 @@
         </form>
         <h3 class="admin-crm-h">Historial de la oportunidad</h3>
         <ol class="admin-crm-timeline" id="opp-activity"></ol>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="task-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="task-modal-title">Tarea</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;"><a href="#" id="task-modal-contact"></a></p>
+          </div>
+          <button type="button" class="admin-modal__close" id="task-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="task-form" class="admin-crm-form">
+          <div class="admin-field" style="grid-column:1/-1;"><label for="tk-title">Tarea</label><input id="tk-title" type="text" maxlength="200" required placeholder="Ej. Llamar para confirmar propuesta" /></div>
+          <div class="admin-field"><label for="tk-due">Fecha límite</label><input id="tk-due" type="date" /></div>
+          <div class="admin-field"><label for="tk-owner">Responsable</label><select id="tk-owner"></select></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="tk-notes">Notas</label><textarea id="tk-notes" maxlength="4000"></textarea></div>
+          <div class="admin-crm-form__actions admin-btn-row">
+            <button type="submit" class="admin-btn">Guardar tarea</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="tk-toggle" hidden>Marcar completada</button>
+            <p class="admin-error-text" id="task-form-error" hidden></p>
+          </div>
+        </form>
       </div>
     </div>
 
