@@ -53,6 +53,8 @@ async function connect(username) {
   const page = await raw(authorize, { query: q });
   assert.equal(page.status, 200);
   assert.equal(page.headers["x-frame-options"], "DENY");
+  // The form's redirect back to ChatGPT must not be blocked by the page's own CSP.
+  assert.match(page.headers["content-security-policy"], /form-action 'self' https:\/\/chatgpt\.com/);
   const post = await raw(authorize, { method: "POST", body: Object.assign({}, q, { username, password: "clave-segura-1", decision: "allow" }) });
   assert.equal(post.status, 302, String(post.data).slice(0, 200));
   const loc = new URL(post.headers.location);

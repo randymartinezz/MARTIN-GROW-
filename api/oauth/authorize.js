@@ -28,7 +28,10 @@ function esc(s) {
 function secure(res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  // form-action also governs where the form's response may redirect: after
+  // sign-in the browser is sent back to ChatGPT, so its hosts are allowed.
+  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' " +
+    mcp.REDIRECT_HOSTS.map((h) => "https://" + h).join(" ") + "; frame-ancestors 'none'; base-uri 'none'");
   res.setHeader("Referrer-Policy", "no-referrer");
 }
 
