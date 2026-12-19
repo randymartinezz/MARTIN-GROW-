@@ -1976,8 +1976,10 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 .fin-row__actions { display: flex; gap: 0.4rem; }
 .fin-row__amount.is-neg { color: #f0a7a0; }
 @media (max-width: 640px) {
-  .fin-row--static { grid-template-areas: "date pill" "main main" "amount amount" "actions actions"; }
-  .fin-row__actions { grid-area: actions; }
+  .fin-row--static { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "date pill" "main main" "amount amount" "actions actions"; }
+  .fin-row__actions { grid-area: actions; flex-wrap: wrap; }
+  .fin-stripe .fin-row__actions select { flex: 1 1 100%; max-width: none; }
+  .fin-stripe .fin-row__main small { white-space: normal; }
 }
 .fin-table { margin-top: 0.25rem; }
 .fin-table td { font-variant-numeric: tabular-nums; }
@@ -2047,6 +2049,13 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 .fin-register__steps li { margin: 0.2rem 0; }
 .fin-register__steps b { color: var(--adm-text); font-weight: 500; }
 #opp-fin { margin-bottom: 1.4rem; }
+.fin-stripe { margin: 0 0 1.2rem; padding: 1rem 1.15rem; border-radius: 1rem; border: 1px solid var(--adm-line); background: rgba(255, 255, 255, 0.04); }
+.fin-stripe__head { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; justify-content: space-between; }
+.fin-stripe__head small { display: block; margin-top: 0.25rem; color: var(--adm-text-muted); font-size: 0.8rem; }
+.fin-stripe__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.fin-stripe__from { font-size: 0.8rem; color: var(--adm-text-muted); display: flex; gap: 0.4rem; align-items: center; }
+.fin-stripe .fin-row__actions select { max-width: 12rem; }
+.fin-warn-inline { color: #f0b37e; }
 @media (max-width: 640px) {
   .cfin-head { grid-template-columns: 1fr; }
   .cfin-facts { grid-template-columns: 1fr; }

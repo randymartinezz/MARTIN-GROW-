@@ -57,6 +57,13 @@
                                       idempotent
                                       registration of an existing client
 
+   Stripe (read-only import, see _lib/finance-stripe.js)
+   GET   r=stripe                     key status, last sync, items to
+                                      assign, recent imports  ver|ingresos
+   POST  r=stripe {action:"sync", from?} import new transactions ingresos
+   POST  r=stripe {action:"assign", txnId, oppId, type?}        ingresos
+   POST  r=stripe {action:"ignore", txnId, ignored}             ingresos
+
    Access, enforced here on every call:
      owner      everything
      others     only what the owner granted (user.finance):
@@ -71,6 +78,7 @@ const fin = require("../_lib/finance");
 const rev = require("../_lib/finance-revenue");
 const commercial = require("../_lib/finance-commercial");
 const register = require("../_lib/finance-register");
+const stripe = require("../_lib/finance-stripe");
 
 const STATUS_FOR = {
   not_found: 404,
@@ -265,6 +273,29 @@ module.exports = async (req, res) => {
       }
       res.status(200).json(result);
       return;
+    }
+
+    if (r === "stripe") {
+      if (req.method === "GET") {
+        if (!can.ver && !can.ingresos) return deny();
+        res.status(200).json(await stripe.overview());
+        return;
+      }
+      if (req.method === "POST") {
+        if (!can.ingresos) return deny();
+        let result;
+        if (body.action === "sync") result = await stripe.sync(by, body.from);
+        else if (body.action === "assign") result = await stripe.assign(body.txnId, body.oppId, body.type, by);
+        else if (body.action === "ignore") result = await stripe.ignore(body.txnId, body.ignored !== false, by);
+        else result = { error: "invalid_action" };
+        if (result.error) {
+          const code = { not_found: 404, sync_in_progress: 409, already_settled: 409, duplicate_reference: 409, stripe_not_configured: 503, live_key_outside_production: 403 }[result.error] || 400;
+          res.status(code).json({ error: result.error, balanceUsdCents: result.balanceUsdCents });
+          return;
+        }
+        res.status(200).json(result);
+        return;
+      }
     }
 
     if (r === "undated" && req.method === "GET") {

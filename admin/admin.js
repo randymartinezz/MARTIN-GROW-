@@ -4267,6 +4267,7 @@
     pl.innerHTML = '<p class="admin-empty">Cargando…</p>';
     ["fin-inc-collected", "fin-inc-refunds", "fin-inc-receivable"].forEach(function (id) { document.getElementById(id).classList.add("is-loading"); });
     loadFinUndated();
+    loadFinStripe();
     if (finMeta && finMeta.permissions.ingresos && finMeta.permissions.planificar) loadFinRegister();
     Promise.all([
       api("/api/admin/finance?r=payments&month=" + month),
@@ -4306,6 +4307,121 @@
       box.innerHTML = "";
       list.forEach(function (p) { box.appendChild(payRow(p)); });
     });
+  }
+
+  /* Stripe: read-only import (see api/_lib/finance-stripe.js). Shown only
+     once a key is set; the Integraciones card explains how otherwise. */
+  Object.assign(FIN_ERRORS, {
+    stripe_not_configured: "Stripe aún no está conectado.",
+    live_key_outside_production: "La clave real de Stripe solo funciona en Producción.",
+    stripe_unauthorized: "Stripe rechazó la clave. Revísala en Vercel.",
+    stripe_permission_missing: "A la clave le falta el permiso de lectura de Balance o Charges.",
+    stripe_unreachable: "No se pudo contactar con Stripe. Intenta de nuevo.",
+    stripe_error: "Stripe devolvió un error. Intenta de nuevo.",
+    sync_in_progress: "Ya hay una sincronización en curso.",
+    too_many_transactions: "Hay demasiados movimientos desde esa fecha. Elige una fecha más reciente.",
+    already_settled: "Ese movimiento ya está registrado.",
+    currency: "Solo se importan cobros en USD.",
+  });
+  var STRIPE_REASONS = {
+    no_match: "No se encontró el cliente (sin metadatos ni email conocido).",
+    several_deals: "El cliente tiene varias ventas con saldo: elige cuál.",
+    no_open_deal: "El cliente no tiene ventas ganadas con saldo.",
+    original_not_assigned: "Reembolso de un cobro aún sin asignar.",
+    possible_duplicate: "Ya hay un pago manual igual en esa venta. ¿Es el mismo?",
+    exceeds_balance: "El importe supera el saldo de la venta.",
+    duplicate_reference: "Ese cobro ya está registrado a mano con la misma referencia.",
+    currency: "Cobro en otra moneda: regístralo a mano.",
+  };
+  function loadFinStripe() {
+    var box = document.getElementById("fin-stripe");
+    api("/api/admin/finance?r=stripe").then(function (res) {
+      if (!res.ok || !res.data.status.configured) { box.hidden = true; return; }
+      var d = res.data, st = d.status, state = d.state;
+      var canWrite = finMeta && finMeta.permissions.ingresos;
+      box.hidden = false;
+      var h = '<div class="fin-stripe__head"><div><b>Stripe' + (st.mode === "test" ? ' <em class="fin-tag">Modo prueba</em>' : "") + "</b><small>" +
+        (st.blocked ? "La clave real solo funciona en Producción." :
+          state.lastSyncAt ? "Última sincronización: " + escapeHtml(fmtDateTime(state.lastSyncAt)) : "Aún no se ha sincronizado.") +
+        (state.lastError ? ' · <span class="fin-warn-inline">' + escapeHtml(FIN_ERRORS[state.lastError] || state.lastError) + "</span>" : "") +
+        "</small></div>";
+      if (canWrite && !st.blocked) {
+        h += '<div class="fin-stripe__actions">' +
+          (state.cursor ? "" : '<label class="fin-stripe__from">Importar desde <input type="date" id="fin-stripe-from" value="' + finMonth + '-01"></label>') +
+          '<button type="button" class="admin-btn" id="fin-stripe-sync">Sincronizar</button></div>';
+      }
+      h += "</div>";
+      if (d.pending.length) {
+        h += '<p class="admin-hint" style="margin:0.6rem 0 0.4rem;">' + d.pending.length + (d.pending.length === 1 ? " movimiento" : " movimientos") +
+          " de Stripe por asignar. No cuentan como cobrado hasta que se asignen a una venta.</p>";
+      }
+      box.innerHTML = h;
+      var list = document.createElement("div");
+      list.className = "fin-list";
+      d.pending.forEach(function (it) { list.appendChild(stripeRow(it, canWrite)); });
+      box.appendChild(list);
+      var btn = document.getElementById("fin-stripe-sync");
+      if (btn) btn.addEventListener("click", function () {
+        btn.disabled = true;
+        btn.textContent = "Sincronizando…";
+        var from = document.getElementById("fin-stripe-from");
+        api("/api/admin/finance?r=stripe", { method: "POST", body: JSON.stringify({ action: "sync", from: from ? from.value : undefined }) }).then(function (r) {
+          if (!r.ok) { toast(finErr(r), "error"); loadFinStripe(); return; }
+          var c = r.data.counts;
+          toast(c.imported ? c.imported + " nuevos · " + c.recorded + " registrados · " + c.pending + " por asignar" : "Sin movimientos nuevos.");
+          loadFinIncome();
+        });
+      });
+    });
+  }
+  function stripeRow(it, canWrite) {
+    var row = document.createElement("div");
+    row.className = "fin-row fin-row--static";
+    var date = document.createElement("span"); date.className = "fin-row__date"; date.textContent = fmtDay(it.date);
+    var main = document.createElement("span"); main.className = "fin-row__main";
+    var b = document.createElement("b"); b.textContent = (it.kind === "refund" ? "Reembolso · " : "") + (it.payerName || it.payerEmail || it.description || it.chargeId || "Cobro de Stripe");
+    var sm = document.createElement("small"); sm.textContent = [it.payerEmail, STRIPE_REASONS[it.reason] || "", it.feeCents ? "comisión " + usd(it.feeCents) : ""].filter(Boolean).join(" · ");
+    main.appendChild(b); main.appendChild(sm);
+    var amt = document.createElement("span"); amt.className = "fin-row__amount" + (it.kind === "refund" ? " is-neg" : "");
+    amt.textContent = (it.kind === "refund" ? "−" : "") + usd(it.amountCents);
+    var pill = document.createElement("span"); pill.className = "admin-pill fin-pill fin-pill--pendiente"; pill.textContent = "Por asignar";
+    row.appendChild(date); row.appendChild(main); row.appendChild(pill); row.appendChild(amt);
+    if (canWrite && it.currency === "usd") {
+      var actions = document.createElement("span"); actions.className = "fin-row__actions";
+      var sel = document.createElement("select");
+      sel.setAttribute("aria-label", "Venta");
+      sel.innerHTML = '<option value="">Elegir venta…</option>';
+      api("/api/admin/finance?r=deals").then(function (r) {
+        (r.ok ? r.data.deals : []).filter(function (x) { return x.stage === "ganado"; }).forEach(function (x) {
+          var o = document.createElement("option"); o.value = x.oppId; o.textContent = x.client || x.title;
+          if (x.oppId === it.suggestedOppId) o.selected = true;
+          sel.appendChild(o);
+        });
+      });
+      var ok = document.createElement("button"); ok.type = "button"; ok.className = "admin-btn fin-small-btn"; ok.textContent = "Asignar";
+      ok.addEventListener("click", function () {
+        if (!sel.value) { toast("Elige la venta.", "error"); return; }
+        ok.disabled = true;
+        api("/api/admin/finance?r=stripe", { method: "POST", body: JSON.stringify({ action: "assign", txnId: it.txnId, oppId: sel.value }) }).then(function (r) {
+          ok.disabled = false;
+          if (!r.ok) { toast(STRIPE_REASONS[r.data && r.data.error] || finErr(r), "error"); return; }
+          toast("Pago de Stripe registrado.");
+          loadFinIncome();
+        });
+      });
+      var ig = document.createElement("button"); ig.type = "button"; ig.className = "admin-btn admin-btn--ghost fin-small-btn"; ig.textContent = "No es de un cliente";
+      ig.addEventListener("click", function () {
+        ig.disabled = true;
+        api("/api/admin/finance?r=stripe", { method: "POST", body: JSON.stringify({ action: "ignore", txnId: it.txnId }) }).then(function (r) {
+          ig.disabled = false;
+          if (!r.ok) { toast(finErr(r), "error"); return; }
+          loadFinIncome();
+        });
+      });
+      actions.appendChild(sel); actions.appendChild(ok); actions.appendChild(ig);
+      row.appendChild(actions);
+    }
+    return row;
   }
 
   /* Owner: registration of existing clients (dry run first). */
