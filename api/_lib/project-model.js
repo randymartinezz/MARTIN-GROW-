@@ -34,12 +34,75 @@ function addDaysIso(iso, n) {
   return new Date(t).toISOString().slice(0, 10);
 }
 
-// A 14-day template project always ends on day 14 (start + 14), whatever
-// delivery date was typed, so the board can never lose or gain a day.
+// ---- Schedule -----------------------------------------------------------
+// A project counts its days either as calendar days (default) or as
+// business days (Mon-Fri, minus the project's own holidays). Day 0 is the
+// start date in both cases; every date below comes from dayDate().
+const SCHEDULE_TYPES = ["calendar", "business"];
+
+function scheduleOf(project) {
+  return project && project.schedule === "business" ? "business" : "calendar";
+}
+
+function holidaysOf(project) {
+  return Array.isArray(project.holidays) ? project.holidays.filter((d) => isDate(d)) : [];
+}
+
+function isWorkday(project, iso) {
+  const dow = new Date(iso + "T00:00:00Z").getUTCDay();
+  return dow !== 0 && dow !== 6 && holidaysOf(project).indexOf(iso) === -1;
+}
+
+// Date of day n (0 = start date).
+function dayDate(project, n) {
+  if (!isDate(project.startDate) || !Number.isInteger(n) || n < 0) return null;
+  if (scheduleOf(project) === "calendar") return addDaysIso(project.startDate, n);
+  let d = project.startDate;
+  for (let i = 0; i < n; ) {
+    d = addDaysIso(d, 1);
+    if (isWorkday(project, d)) i++;
+  }
+  return d;
+}
+
+// A 14-day template project always ends on day 14, whatever delivery
+// date was typed, so the board can never lose or gain a day.
+function fixedDaysOf(project) {
+  return project.template ? templates.getTemplateFixedDays(project.template) : null;
+}
+
 function deliveryDateOf(project) {
-  const fixed = project.template ? templates.getTemplateFixedDays(project.template) : null;
-  if (fixed && model_isDate(project.startDate)) return addDaysIso(project.startDate, fixed);
+  const fixed = fixedDaysOf(project);
+  if (fixed && model_isDate(project.startDate)) return dayDate(project, fixed);
   return project.deliveryDate;
+}
+
+function totalDaysOf(project) {
+  const fixed = fixedDaysOf(project);
+  if (fixed && isDate(project.startDate)) return fixed;
+  if (!isDate(project.startDate) || !isDate(project.deliveryDate)) return null;
+  if (scheduleOf(project) === "calendar") return daysBetween(project.startDate, project.deliveryDate);
+  let n = 0;
+  for (let d = project.startDate; d < project.deliveryDate && n < 400; ) {
+    d = addDaysIso(d, 1);
+    if (isWorkday(project, d)) n++;
+  }
+  return n;
+}
+
+function dayDatesOf(project, total) {
+  const out = [];
+  if (total == null || total < 0) return out;
+  for (let i = 0; i <= total; i++) out.push(dayDate(project, i));
+  return out;
+}
+
+// Index of the project day a date falls in: the last day whose date is on
+// or before it (a weekend in a business schedule belongs to Friday).
+function dayIndexOf(dates, iso) {
+  let idx = -1;
+  for (let i = 0; i < dates.length; i++) if (dates[i] && dates[i] <= iso) idx = i;
+  return idx;
 }
 
 // Stored day records, or the template's plan when the project predates
@@ -55,20 +118,31 @@ function daysOf(project) {
 // whatever was stored, so planned work can never read as done. A
 // scheduled day that has started (today or earlier) shows as in progress
 // until the agency sets its real status.
+// Client-facing day list, enforced here rather than in the browser:
+//  - past days and today: title, summary, true status and activities;
+//    a past day stored as "scheduled" shows "in_progress", never "done";
+//  - future days: LOCKED. Only the day number, its date and the approved
+//    title are sent; summary, status detail and activities stay on the
+//    server until the day arrives in the project's own timezone.
 function publicDays(project, metrics) {
   const today = metrics.calendarDay;
   const state = metrics.calendarState;
+  const dates = metrics.dayDates || [];
   return daysOf(project)
-    .filter((d) => d && Number.isInteger(d.day))
+    .filter((d) => d && Number.isInteger(d.day) && (metrics.totalDays == null || d.day <= metrics.totalDays))
     .map((d) => {
-      const isFuture = state === "not_started" || (state === "active" && d.day > today);
+      const isFuture = state === "not_started" || state === "unknown" || (state === "active" && d.day > today);
+      const date = dates[d.day] || (model_isDate(project.startDate) ? addDaysIso(project.startDate, d.day) : null);
+      if (isFuture) {
+        return { day: d.day, date, title: d.title || "", locked: true, status: "scheduled", summary: "", activities: [] };
+      }
       let status = DAY_STATUSES.indexOf(d.status) !== -1 ? d.status : "scheduled";
-      if (isFuture) status = "scheduled";
-      else if (status === "scheduled") status = "in_progress";
+      if (status === "scheduled") status = "in_progress";
       return {
         day: d.day,
-        date: model_isDate(project.startDate) ? addDaysIso(project.startDate, d.day) : null,
+        date,
         title: d.title || "",
+        locked: false,
         summary: d.summary || "",
         status,
         // "internal" activities belong to the agency's own layer and never
@@ -76,7 +150,7 @@ function publicDays(project, metrics) {
         activities: (Array.isArray(d.activities) ? d.activities : []).filter((a) => a && a.category !== "internal").map((a) => ({
           category: ACTIVITY_CATEGORIES.indexOf(a.category) !== -1 ? a.category : "internal",
           text: a.text || "",
-          status: isFuture ? "scheduled" : DAY_STATUSES.indexOf(a.status) !== -1 ? a.status : "scheduled",
+          status: DAY_STATUSES.indexOf(a.status) !== -1 ? a.status : "scheduled",
         })),
       };
     })
@@ -139,17 +213,18 @@ function normalizeUpdates(list) {
 
 function computeMetrics(project, now) {
   const today = todayIn(project.timezone, now);
-  const totalDays = daysBetween(project.startDate, deliveryDateOf(project));
-  const elapsed = daysBetween(project.startDate, today);
+  const totalDays = totalDaysOf(project);
+  const dayDates = dayDatesOf(project, totalDays);
 
   let calendarDay = null;
   let calendarState = "unknown";
-  if (totalDays != null && totalDays > 0 && elapsed != null) {
-    if (elapsed < 0) calendarState = "not_started";
-    else if (elapsed > totalDays) calendarState = "past_deadline";
+  if (totalDays != null && totalDays > 0 && dayDates.length) {
+    if (today < dayDates[0]) calendarState = "not_started";
+    else if (today > dayDates[totalDays]) calendarState = "past_deadline";
     else calendarState = "active";
-    calendarDay = Math.max(0, Math.min(elapsed, totalDays));
+    calendarDay = calendarState === "not_started" ? 0 : calendarState === "past_deadline" ? totalDays : dayIndexOf(dayDates, today);
   }
+  const elapsed = calendarState === "not_started" ? -1 : calendarDay;
 
   const published = normalizeUpdates(project.dailyUpdates).filter((u) => u.status === "published" && isDate(u.date) && u.date <= today);
   const workdayDates = Array.from(new Set(published.map((u) => u.date))).sort();
@@ -158,7 +233,7 @@ function computeMetrics(project, now) {
   const done = milestones.filter((m) => m.status === "done").length;
   const total = milestones.length;
 
-  const documentedDays = workdayDates.map((d) => daysBetween(project.startDate, d)).filter((n) => n != null);
+  const documentedDays = Array.from(new Set(workdayDates.map((d) => dayIndexOf(dayDates, d)).filter((n) => n >= 0))).sort((a, b) => a - b);
   // A day counts as completed only once the agency marked it "done" and the
   // day has actually arrived; a future day can never show as completed.
   const lastStarted = calendarState === "past_deadline" ? totalDays : calendarState === "active" ? calendarDay : -1;
@@ -178,6 +253,8 @@ function computeMetrics(project, now) {
     documentedDays,
     launchDay: totalDays,
     daysRemaining: totalDays != null && elapsed != null ? Math.max(0, totalDays - Math.max(elapsed, 0)) : null,
+    schedule: scheduleOf(project),
+    dayDates,
     documentedWorkdays: workdayDates.length,
     documentedDates: documentedDays,
     milestonesDone: done,
@@ -243,6 +320,8 @@ module.exports = {
   ACTIVITY_CATEGORIES,
   daysOf,
   deliveryDateOf,
+  dayDate,
+  SCHEDULE_TYPES,
   DEFAULT_TIMEZONE,
   isDate,
   todayIn,

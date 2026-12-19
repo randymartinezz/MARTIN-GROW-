@@ -248,8 +248,12 @@
 
     var cells = [];
     for (var d = 1; d <= total; d++) {
-      var iso = addDays(p.startDate, d);
+      var iso = dateOfDay(p, m, d);
       var when = dayState(m, d);
+      var rec = dayRecord(p, d);
+      // Future days arrive from the server already locked (title only);
+      // they open on their own date in the project's timezone.
+      var locked = when === "future" || !!(rec && rec.locked);
       var isToday = currentDay === d;
       var isDone = !isToday && when === "past" && completed[d];
       var cls = "client-day";
@@ -258,13 +262,18 @@
       else if (when === "past") cls += " is-elapsed";
       if (isToday && completed[d]) cls += " is-documented";
       if (d === launchDay) cls += " is-launch";
+      if (locked) cls += " is-locked";
       var label =
         "Día " + d + " de " + total + ", " + weekday(iso) + " " + fmtDate(iso, false) +
-        (isToday ? ", hoy, en ejecución" : isDone ? ", completado" : when === "past" ? ", transcurrido" : ", programado") +
+        (rec && rec.title ? ", " + rec.title : "") +
+        (isToday ? ", hoy, en ejecución" : isDone ? ", completado" : when === "past" ? ", transcurrido" : ", bloqueado hasta su fecha") +
         (d === launchDay ? ", día de lanzamiento" : "");
       cells.push(
-        '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false" aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '">' +
-        '<span class="client-day__bar" aria-hidden="true">' + (d === launchDay ? '<span class="client-day__star">★</span>' : "") + "</span>" +
+        '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false"' + (locked ? ' aria-disabled="true" tabindex="-1"' : "") + ' aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '">' +
+        '<span class="client-day__bar" aria-hidden="true">' +
+        (d === launchDay ? '<span class="client-day__star">★</span>' : "") +
+        (locked ? LOCK_SVG : "") +
+        "</span>" +
         '<span class="client-day__num" aria-hidden="true">' + d + "</span>" +
         "</button>"
       );
@@ -294,13 +303,35 @@
     }
 
     var initial = timelineState.selected;
-    if (initial == null || initial < 1 || initial > total) {
-      initial = m.calendarState === "past_deadline" ? total : m.calendarState === "active" ? Math.max(1, m.calendarDay) : 1;
+    if (initial == null || initial < 1 || initial > total || isLockedDay(initial)) {
+      initial = m.calendarState === "past_deadline" ? total : m.calendarState === "active" ? Math.max(1, m.calendarDay) : null;
+    }
+    if (initial == null || isLockedDay(initial)) {
+      timelineState.selected = null;
+      document.getElementById("day-panel").innerHTML =
+        '<p class="client-empty client-daypanel__empty">Tu plan comienza el ' + escapeHtml(fmtDate(dateOfDay(p, m, 1), true)) + ". Cada día se abre en su fecha.</p>";
+      return;
     }
     selectDay(initial);
   }
 
+  var LOCK_SVG =
+    '<svg class="client-day__lock" viewBox="0 0 12 14" width="9" height="10" aria-hidden="true" focusable="false">' +
+    '<path d="M3.5 6V4.5a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
+    '<rect x="1.5" y="6" width="9" height="7" rx="1.6" fill="currentColor"/></svg>';
+
+  function dateOfDay(p, m, d) {
+    return (m && m.dayDates && m.dayDates[d]) || addDays(p.startDate, d);
+  }
+
+  function isLockedDay(d) {
+    var m = timelineState.m;
+    var rec = dayRecord(timelineState.p, d);
+    return dayState(m, d) === "future" || !!(rec && rec.locked);
+  }
+
   function selectDay(d) {
+    if (isLockedDay(d)) return;
     timelineState.selected = d;
     var buttons = document.querySelectorAll("#timeline .client-day");
     Array.prototype.forEach.call(buttons, function (b) {
@@ -335,7 +366,7 @@
     var m = timelineState.m;
     var el = document.getElementById("day-panel");
     if (!p || !m) return;
-    var iso = addDays(p.startDate, d);
+    var iso = dateOfDay(p, m, d);
     var when = d === 0 ? (m.calendarState === "not_started" ? "future" : m.calendarDay === 0 ? "today" : "past") : dayState(m, d);
     var rec = dayRecord(p, d) || { title: "", summary: "", status: "scheduled", activities: [] };
     var ph = phaseForDay(p, d);

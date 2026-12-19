@@ -256,6 +256,13 @@
           <div class="admin-field">
             <label for="nc-start-date">Fecha de inicio (preparación)</label>
             <input id="nc-start-date" type="date" />
+          </div>
+          <div class="admin-field">
+            <label for="nc-schedule">Calendario</label>
+            <select id="nc-schedule">
+              <option value="calendar">Días naturales</option>
+              <option value="business">Días hábiles (lunes a viernes)</option>
+            </select>
             <p class="admin-hint" style="margin-top:0.35rem;">Con la plantilla estándar, el Día 1 es el día siguiente y el Día 14 (entrega) se calcula solo. La hoja de ruta queda en borrador hasta que la apruebes.</p>
           </div>
           <div class="admin-field">
@@ -304,6 +311,18 @@
           <div class="admin-field">
             <label for="pr-delivery-date">Fecha de entrega</label>
             <input id="pr-delivery-date" type="date" />
+          </div>
+          <div class="admin-field">
+            <label for="pr-schedule">Calendario del proyecto</label>
+            <select id="pr-schedule">
+              <option value="calendar">Días naturales (todos los días)</option>
+              <option value="business">Días hábiles (lunes a viernes)</option>
+            </select>
+          </div>
+          <div class="admin-field">
+            <label for="pr-holidays">Feriados (solo días hábiles)</label>
+            <input id="pr-holidays" type="text" placeholder="2026-12-25, 2027-01-01" />
+            <p class="admin-hint" style="margin-top:0.35rem;">Cada día se desbloquea para el cliente en su fecha, según la zona horaria del proyecto. Tú siempre ves el plan completo.</p>
           </div>
           <div class="admin-field">
             <label for="pr-phase">Fase actual</label>
