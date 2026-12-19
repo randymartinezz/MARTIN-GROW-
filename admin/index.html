@@ -37,9 +37,10 @@
           <div class="admin-topbar__brand">MARTIN GROW® <small>Panel</small></div>
           <div class="admin-topbar__right">
             <nav class="admin-nav">
-              <button type="button" data-view-tab="leads" class="is-active">Prospectos</button>
+              <button type="button" data-view-tab="leads" class="is-active" id="nav-leads-btn">Prospectos</button>
+              <button type="button" data-view-tab="pipeline">Pipeline</button>
               <button type="button" data-view-tab="contacts">Contactos</button>
-              <button type="button" data-view-tab="clients">Clientes</button>
+              <button type="button" data-view-tab="clients" id="nav-clients-btn">Clientes</button>
               <button type="button" data-view-tab="users" id="nav-users-btn" hidden>Usuarios</button>
             </nav>
             <div class="admin-user">
@@ -51,7 +52,7 @@
           </div>
         </div>
 
-        <div class="admin-metrics">
+        <div class="admin-metrics" id="lead-metrics">
           <div class="admin-metric admin-card">
             <div class="admin-metric__value" id="metric-total">—</div>
             <div class="admin-metric__label">Total de prospectos</div>
@@ -69,6 +70,30 @@
             <div class="admin-metric__label">Nuevos (últimos 7 días)</div>
           </div>
         </div>
+
+        <!-- CRM summary: real counts from the pipeline only. -->
+        <section class="admin-section admin-card" id="crm-overview">
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Resumen comercial <small class="admin-count" id="crm-overview-scope"></small></h2>
+          </div>
+          <div class="admin-crm-kpis">
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-active">—</div><div class="admin-metric__label">Leads activos</div></div>
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-open">—</div><div class="admin-metric__label">Oportunidades abiertas</div></div>
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-won">—</div><div class="admin-metric__label">Ganados</div></div>
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-lost">—</div><div class="admin-metric__label">Perdidos</div></div>
+            <div class="admin-crm-kpi"><div class="admin-metric__value" id="crm-kpi-followups">—</div><div class="admin-metric__label">Seguimientos vencidos</div></div>
+          </div>
+          <div class="admin-crm-overview">
+            <div>
+              <h3 class="admin-crm-h" style="margin-top:0;">Pipeline</h3>
+              <div class="admin-crm-stagebar" id="crm-stage-summary"></div>
+            </div>
+            <div>
+              <h3 class="admin-crm-h" style="margin-top:0;">Actividad reciente</h3>
+              <ol class="admin-crm-timeline" id="crm-recent-activity"></ol>
+            </div>
+          </div>
+        </section>
 
         <!-- Calendar: always visible on the main dashboard, below the KPIs. -->
         <section class="admin-section admin-card" id="view-calendar">
@@ -140,6 +165,25 @@
           <p class="admin-empty" id="leads-empty" hidden>No hay prospectos que coincidan con la búsqueda.</p>
         </section>
 
+        <section class="admin-section admin-card" id="view-pipeline" hidden>
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Pipeline</h2>
+            <div class="admin-filters">
+              <input type="search" id="pipeline-search" placeholder="Buscar oportunidad…" />
+              <select id="pipeline-owner">
+                <option value="">Responsable — todos</option>
+                <option value="__me">Mis oportunidades</option>
+                <option value="__none">Sin asignar</option>
+              </select>
+              <select id="pipeline-stage-mobile" aria-label="Etapa">
+              </select>
+            </div>
+          </div>
+          <p class="admin-hint admin-crm-dnd-hint">Arrastra una tarjeta a otra columna para cambiar su etapa.</p>
+          <div class="admin-kanban" id="pipeline-board"></div>
+          <p class="admin-empty" id="pipeline-empty" hidden>No hay oportunidades.</p>
+        </section>
+
         <section class="admin-section admin-card" id="view-contacts" hidden>
           <div class="admin-section__head">
             <h2 class="admin-section__title">Contactos <small class="admin-count" id="contacts-count"></small></h2>
@@ -196,7 +240,7 @@
             <h2 class="admin-section__title">Usuarios</h2>
           </div>
           <div class="admin-users-list" id="users-list"></div>
-          <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Crear cuenta de Manager</h3>
+          <h3 style="font-size:0.95rem;margin-bottom:0.75rem;">Crear cuenta del equipo</h3>
           <form id="create-user-form">
             <div class="admin-field">
               <label for="new-user-username">Usuario</label>
@@ -206,7 +250,14 @@
               <label for="new-user-password">Contraseña temporal</label>
               <input id="new-user-password" type="password" minlength="10" required />
             </div>
-            <button type="submit" class="admin-btn">Crear manager</button>
+            <div class="admin-field">
+              <label for="new-user-role">Rol</label>
+              <select id="new-user-role">
+                <option value="manager">Manager — ventas y clientes</option>
+                <option value="sales">Ventas — solo sus contactos y oportunidades</option>
+              </select>
+            </div>
+            <button type="submit" class="admin-btn">Crear cuenta</button>
             <p class="admin-error-text" id="create-user-error" hidden></p>
           </form>
         </section>
@@ -223,6 +274,7 @@
         <form id="lead-update-form">
           <div class="admin-field">
             <label for="lead-sales-status">Estado de venta</label>
+            <p class="admin-hint" id="lead-sales-crm-hint" hidden style="margin:0 0 0.4rem;"></p>
             <select id="lead-sales-status">
               <option value="nuevo">Nuevo</option>
               <option value="agendado">Agendado</option>
@@ -492,6 +544,13 @@
           </div>
         </form>
 
+        <div class="admin-crm-h-row">
+          <h3 class="admin-crm-h">Oportunidades</h3>
+          <button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" id="contact-new-opp">+ Nueva oportunidad</button>
+        </div>
+        <div id="contact-opps" class="admin-meeting-list"></div>
+        <p class="admin-error-text" id="contact-opp-error" hidden></p>
+
         <h3 class="admin-crm-h">Respuestas de calificación</h3>
         <div id="contact-qualification" class="admin-meeting-list"></div>
 
@@ -510,6 +569,36 @@
 
         <h3 class="admin-crm-h">Historial</h3>
         <ol class="admin-crm-timeline" id="contact-activity"></ol>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="opp-modal-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="opp-modal-title">Oportunidad</div>
+            <p class="admin-hint" style="margin:0.25rem 0 0;"><a href="#" id="opp-modal-contact"></a></p>
+          </div>
+          <button type="button" class="admin-modal__close" id="opp-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="opp-form" class="admin-crm-form">
+          <div class="admin-field" style="grid-column:1/-1;"><label for="op-title">Título</label><input id="op-title" type="text" maxlength="160" required /></div>
+          <div class="admin-field"><label for="op-stage">Etapa de venta</label><select id="op-stage"></select></div>
+          <div class="admin-field"><label for="op-owner">Responsable</label><select id="op-owner"></select></div>
+          <div class="admin-field"><label for="op-value">Valor</label><input id="op-value" type="text" inputmode="decimal" placeholder="Sin definir" /></div>
+          <div class="admin-field"><label for="op-currency">Moneda</label><select id="op-currency"><option value="USD">USD</option><option value="DOP">DOP</option></select></div>
+          <div class="admin-field"><label for="op-close">Cierre esperado</label><input id="op-close" type="date" /></div>
+          <div class="admin-field"><label for="op-last">Último contacto</label><input id="op-last" type="date" /></div>
+          <div class="admin-field"><label for="op-next">Próximo seguimiento</label><input id="op-next" type="date" /></div>
+          <div class="admin-field" id="op-lost-wrap" hidden><label for="op-lost">Motivo de pérdida</label><input id="op-lost" type="text" maxlength="300" /></div>
+          <div class="admin-crm-form__actions">
+            <p class="admin-hint" style="margin:0 0 0.8rem;">La etapa de venta es independiente de la cita, del pago y de la entrega del proyecto. Ganado no significa pagado.</p>
+            <button type="submit" class="admin-btn">Guardar oportunidad</button>
+            <p class="admin-error-text" id="opp-form-error" hidden></p>
+          </div>
+        </form>
+        <h3 class="admin-crm-h">Historial de la oportunidad</h3>
+        <ol class="admin-crm-timeline" id="opp-activity"></ol>
       </div>
     </div>
 

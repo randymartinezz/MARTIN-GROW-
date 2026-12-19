@@ -17,7 +17,7 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const session = await auth.requireRole(req, res, ["owner", "manager"]);
+  const session = await auth.requireRole(req, res, ["owner", "manager", "sales"]);
   if (!session) return;
 
   if (!store.isConfigured()) {

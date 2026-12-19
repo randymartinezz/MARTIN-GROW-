@@ -80,7 +80,7 @@ test("same email applying twice links to the same contact (no duplicate)", async
   assert.equal(c.qualification[1].timeline, "Próximo mes");
   assert.equal(await crm.countContacts(), 1);
   const act = await crm.listActivity(ca);
-  assert.deepEqual(act.map((x) => x.type), ["application", "contact_created"]);
+  assert.deepEqual(act.map((x) => x.type), ["application", "opp_created", "contact_created"]);
 });
 
 test("same phone with a different email is flagged, never merged", async () => {
@@ -188,4 +188,154 @@ test("access control: no session, client session, disabled staff", async () => {
   await store.saveUser("mgr", { username: "mgr", role: "manager", passwordHash: "x", disabled: true });
   assert.equal((await call(crmApi, { query: { r: "contacts" }, cookie })).status, 401, "disabled user's open session is cut off");
   assert.equal((await call(meApi, { cookie })).status, 401);
+});
+
+/* ------------------------------ Phase B ------------------------------ */
+const pipeline = require("../api/_lib/crm-pipeline");
+const usersApi = require("../api/admin/users");
+
+async function contactFor(over) {
+  const r = await call(leadApi, { method: "POST", body: application(over) });
+  return crm.contactIdForLead(r.data.id);
+}
+
+test("a new application opens one 'Nuevo lead' opportunity; a repeat application doesn't add a second", async () => {
+  const id = await contactFor();
+  await contactFor({ timeline: "otra" });
+  const opps = await pipeline.listOppsForContact(id);
+  assert.equal(opps.length, 1);
+  assert.equal(opps[0].stage, "nuevo_lead");
+  assert.equal(opps[0].value, null, "no invented value");
+});
+
+test("stage changes: history, version lock, one open deal per contact, won/lost reopen rules", async () => {
+  const owner = await staff("randy", "owner");
+  const id = await contactFor();
+  let [opp] = await pipeline.listOppsForContact(id);
+  let r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "propuesta_enviada", value: "1,500", expectedCloseDate: "2027-01-15" }, cookie: owner });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.opp.value, 1500);
+  r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "ganado" }, cookie: owner });
+  assert.equal(r.status, 409, "stale version refused");
+  opp = r.data.opp;
+  // Second open deal for the same contact is refused.
+  r = await call(crmApi, { method: "POST", query: { r: "opp" }, body: { contactId: id, title: "Otra" }, cookie: owner });
+  assert.equal(r.status, 409); assert.equal(r.data.error, "open_opportunity_exists");
+  // Win it; now a new deal can be opened, and the won one can't reopen while that's open.
+  r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "ganado" }, cookie: owner });
+  assert.equal(r.data.opp.stage, "ganado"); assert.ok(r.data.opp.closedAt);
+  const won = r.data.opp;
+  r = await call(crmApi, { method: "POST", query: { r: "opp" }, body: { contactId: id, title: "Fase 2" }, cookie: owner });
+  assert.equal(r.status, 200);
+  r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: won.id, version: won.version, stage: "negociacion" }, cookie: owner });
+  assert.equal(r.data.error, "open_opportunity_exists");
+  const act = (await crm.listActivity(id)).map((a) => a.type);
+  assert.ok(act.includes("stage_changed") && act.includes("opp_created") && act.includes("opp_updated"));
+  // Invalid input is rejected server-side.
+  const fresh = (await pipeline.listOppsForContact(id)).find(pipeline.isOpen);
+  for (const bad of [{ stage: "pagado" }, { value: -5 }, { value: "abc" }, { nextFollowUpAt: "15/01/2027" }, { currency: "EUR" }, { owner: "ghost" }]) {
+    r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: Object.assign({ id: fresh.id, version: fresh.version }, bad), cookie: owner });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+});
+
+test("won is not paid: no payment or project is created by winning", async () => {
+  const owner = await staff("randy", "owner");
+  const id = await contactFor();
+  const [opp] = await pipeline.listOppsForContact(id);
+  const r = await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: opp.id, version: opp.version, stage: "ganado" }, cookie: owner });
+  assert.equal(r.data.opp.projectClientId, null);
+  assert.equal(r.data.opp.payment, undefined);
+  assert.deepEqual(await store.listClientIds(), []);
+});
+
+test("sales role: sees and edits only own deals/contacts, can't reassign, no legacy admin endpoints", async () => {
+  const owner = await staff("randy", "owner");
+  const rep = await staff("vendedor", "sales");
+  await staff("otro", "sales");
+  const mineC = await contactFor({ email: "mio@x.com", phone: "" });
+  const theirsC = await contactFor({ email: "suyo@x.com", phone: "" });
+  const [mine] = await pipeline.listOppsForContact(mineC);
+  const [theirs] = await pipeline.listOppsForContact(theirsC);
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: mine.id, version: mine.version, owner: "vendedor" }, cookie: owner });
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: theirs.id, version: theirs.version, owner: "otro" }, cookie: owner });
+
+  let r = await call(crmApi, { query: { r: "pipeline" }, cookie: rep });
+  assert.deepEqual(r.data.opportunities.map((o) => o.id), [mine.id]);
+  r = await call(crmApi, { query: { r: "contacts" }, cookie: rep });
+  assert.deepEqual(r.data.contacts.map((c) => c.id), [mineC]);
+  assert.equal((await call(crmApi, { query: { r: "contact", id: theirsC }, cookie: rep })).status, 404);
+  assert.equal((await call(crmApi, { query: { r: "contact", id: mineC }, cookie: rep })).status, 200);
+  const t = await pipeline.getOpp(theirs.id);
+  assert.equal((await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: t.id, version: t.version, stage: "perdido" }, cookie: rep })).status, 404);
+  const m = await pipeline.getOpp(mine.id);
+  assert.equal((await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: m.id, version: m.version, owner: "otro" }, cookie: rep })).status, 403);
+  assert.equal((await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: m.id, version: m.version, stage: "contacto_iniciado" }, cookie: rep })).status, 200);
+  assert.equal((await call(crmApi, { method: "POST", query: { r: "note" }, body: { contactId: theirsC, text: "x" }, cookie: rep })).status, 404);
+  assert.equal((await call(crmApi, { query: { r: "review" }, cookie: rep })).status, 404);
+  assert.equal((await call(crmApi, { query: { r: "backfill" }, cookie: rep })).status, 403);
+  const ov = await call(crmApi, { query: { r: "overview" }, cookie: rep });
+  assert.equal(ov.data.scope, "mine");
+  assert.equal(ov.data.summary.openOpportunities, 1);
+  assert.ok(ov.data.activity.every((a) => a.contactId === mineC));
+  // Legacy owner/manager endpoints stay closed to sales.
+  for (const h of ["leads", "lead", "metrics", "calendar", "clients", "project", "users"]) {
+    const res = await call(require("../api/admin/" + h), { query: { id: "x", start: "2026-01-01", end: "2026-02-01" }, cookie: rep });
+    assert.equal(res.status, 403, h);
+  }
+  assert.equal((await call(meApi, { cookie: rep })).data.role, "sales");
+});
+
+test("owner can create a sales account; managers can't create accounts", async () => {
+  const owner = await staff("randy", "owner");
+  const manager = await staff("mgr", "manager");
+  let r = await call(usersApi, { method: "POST", body: { username: "rep1", password: "long-enough-1", role: "sales" }, cookie: owner });
+  assert.equal(r.data.role, "sales");
+  r = await call(usersApi, { method: "POST", body: { username: "rep2", password: "long-enough-1", role: "sales" }, cookie: manager });
+  assert.equal(r.status, 403);
+});
+
+test("overview counts are real: values only summed where set, per currency", async () => {
+  const owner = await staff("randy", "owner");
+  const a = await contactFor({ email: "a@x.com", phone: "" });
+  const b = await contactFor({ email: "b@x.com", phone: "" });
+  await contactFor({ email: "c@x.com", phone: "" });
+  const [oa] = await pipeline.listOppsForContact(a);
+  const [ob] = await pipeline.listOppsForContact(b);
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: oa.id, version: oa.version, value: 2400, nextFollowUpAt: "2020-01-01" }, cookie: owner });
+  await call(crmApi, { method: "PATCH", query: { r: "opp" }, body: { id: ob.id, version: ob.version, stage: "perdido", lostReason: "Presupuesto" }, cookie: owner });
+  const s = (await call(crmApi, { query: { r: "overview" }, cookie: owner })).data.summary;
+  assert.equal(s.openOpportunities, 2);
+  assert.equal(s.lost, 1);
+  assert.equal(s.won, 0);
+  assert.equal(s.overdueFollowUps, 1);
+  assert.deepEqual(s.stages.nuevo_lead, { count: 2, valued: 1, totals: { USD: 2400 } });
+});
+
+test("backfill maps the old sales status to the pipeline stage, and gives Phase A contacts their deal", async () => {
+  const owner = await staff("randy", "owner");
+  await store.saveLead("old-a", application({ email: "x1@x.com", phone: "", salesStatus: "en_negociacion" }), 400);
+  await store.addLeadToIndex("old-a", Date.now() - 1000);
+  await store.saveLead("old-b", application({ email: "x2@x.com", phone: "", salesStatus: "ganado" }), 400);
+  await store.addLeadToIndex("old-b", Date.now() - 500);
+  // A contact linked before Phase B (no opportunity yet).
+  const lead = await store.getLead("old-a");
+  await store.saveLead("pre-b", application({ email: "x3@x.com", phone: "", salesStatus: "contactado" }), 400);
+  await store.addLeadToIndex("pre-b", Date.now() - 200);
+  const preId = "c-pre";
+  await store.cmd(["set", "crm:contact:" + preId, JSON.stringify({ id: preId, name: "Pre", email: "x3@x.com", leadIds: ["pre-b"], qualification: [], possibleDuplicateOf: [], version: 1 })]);
+  await store.cmd(["zadd", "crm:contacts", "1", preId]);
+  await store.cmd(["set", "crm:lead:pre-b", preId]);
+  await store.cmd(["set", "crm:email:x3@x.com", preId]);
+  assert.ok(lead);
+
+  const plan = (await call(crmApi, { query: { r: "backfill" }, cookie: owner })).data.plan;
+  assert.equal(plan.contactsWithoutOpportunity, 1);
+  const run = (await call(crmApi, { method: "POST", query: { r: "backfill" }, body: { confirm: "VINCULAR" }, cookie: owner })).data.result;
+  assert.equal(run.remaining, 0);
+  const stageOf = async (email) => (await pipeline.listOppsForContact(await crm.contactIdForEmail(email)))[0].stage;
+  assert.equal(await stageOf("x1@x.com"), "negociacion");
+  assert.equal(await stageOf("x2@x.com"), "ganado");
+  assert.equal(await stageOf("x3@x.com"), "contacto_iniciado");
+  assert.equal((await store.getLead("old-a")).salesStatus, "en_negociacion", "lead record untouched");
 });

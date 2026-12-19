@@ -39,6 +39,18 @@ function cmd(parts) {
   return store.cmd(parts);
 }
 
+// Loaded lazily: crm-pipeline.js itself requires this module.
+function pipeline() {
+  return require("./crm-pipeline");
+}
+
+// Contacts that have no opportunity at all (linked before Phase B).
+async function contactsWithoutOpportunity() {
+  const ids = (await cmd(["zrange", "crm:contacts", "0", "-1"])) || [];
+  const counts = await Promise.all(ids.map((id) => cmd(["scard", "crm:contact:" + id + ":opps"])));
+  return ids.filter((id, i) => Number(counts[i] || 0) === 0);
+}
+
 function genId(prefix) {
   return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
@@ -266,6 +278,7 @@ async function linkLead(leadId, lead, by, attempt) {
       await cmd(["set", "crm:lead:" + leadId, contactId]);
       if (phone && !(await cmd(["get", "crm:phone:" + phone]))) await cmd(["set", "crm:phone:" + phone, contactId]);
       await logActivity(contactId, "application", by, { leadId, receivedAt: lead.receivedAt || null });
+      await pipeline().ensureOpenOppForApplication(contactId, lead, by);
       return { contactId, created: false, linked: true, flagged: false };
     }
   }
@@ -298,6 +311,7 @@ async function linkLead(leadId, lead, by, attempt) {
   await touchContact(contactId, receivedMs);
   if (contact.possibleDuplicateOf.length) await cmd(["sadd", "crm:review", contactId]);
   await logActivity(contactId, "contact_created", by, { leadId, receivedAt: lead.receivedAt || null });
+  await pipeline().ensureOpenOppForApplication(contactId, lead, by);
   return { contactId, created: true, linked: true, flagged: contact.possibleDuplicateOf.length > 0 };
 }
 
@@ -352,6 +366,9 @@ async function backfillPlan() {
     contactsToCreate: newContacts,
     applicationsLinkedToExistingContact: linkedToExisting,
     companiesReferenced: Object.keys(companies).length,
+    // Contacts already linked (Phase A) that still need their pipeline
+    // opportunity; new contacts above get one as they are created.
+    contactsWithoutOpportunity: (await contactsWithoutOpportunity()).length,
     flaggedForReview: flagged,
   };
 }
@@ -383,7 +400,19 @@ async function backfillRun(by, limit) {
     else if (r.linked) linked++;
     if (r.flagged) flagged++;
   }
-  return { processed, created, linkedToExisting: linked, flagged, skipped, remaining: Math.max(0, pending.length - processed) };
+  let opportunities = 0;
+  if (processed < limit) {
+    for (const contactId of (await contactsWithoutOpportunity()).slice(0, limit - processed)) {
+      const contact = await getContact(contactId);
+      const leads = contact ? await store.getLeadsByIds(contact.leadIds || []) : [];
+      const latest = leads.sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1))[0] || {};
+      if (await pipeline().ensureOpenOppForApplication(contactId, latest, by)) opportunities++;
+      processed++;
+    }
+  }
+  const leadsLeft = (await Promise.all(pending.map((id) => contactIdForLead(id)))).filter((c) => !c).length;
+  const remaining = leadsLeft + (await contactsWithoutOpportunity()).length;
+  return { processed, created, linkedToExisting: linked, flagged, skipped, opportunities, remaining };
 }
 
 /* ------------------------------- Queries ----------------------------- */

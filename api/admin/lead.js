@@ -8,6 +8,7 @@
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const crm = require("../_lib/crm");
+const pipeline = require("../_lib/crm-pipeline");
 
 const SALES_STATUSES = ["nuevo", "agendado", "contactado", "en_negociacion", "ganado", "perdido"];
 const ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
@@ -37,7 +38,21 @@ module.exports = async (req, res) => {
       res.status(404).json({ error: "not_found" });
       return;
     }
-    res.status(200).json({ lead: Object.assign({ id }, lead) });
+    // Once the lead's contact has a pipeline opportunity, the sales stage
+    // lives there (Growth CRM); the dashboard shows it instead of the
+    // legacy salesStatus select.
+    let crmInfo = null;
+    try {
+      const contactId = await crm.contactIdForLead(id);
+      if (contactId) {
+        const opps = await pipeline.listOppsForContact(contactId);
+        const opp = opps.find(pipeline.isOpen) || opps[0] || null;
+        crmInfo = { contactId, oppId: opp ? opp.id : null, stage: opp ? opp.stage : null };
+      }
+    } catch (err) {
+      crmInfo = null;
+    }
+    res.status(200).json({ lead: Object.assign({ id }, lead), crm: crmInfo });
     return;
   }
 
