@@ -456,6 +456,7 @@
     contact_created: "Contacto creado desde una solicitud",
     application: "Nueva solicitud del mismo contacto",
     note: "Nota",
+    whatsapp_followup: "Seguimiento por WhatsApp",
     owner_changed: "Responsable cambiado",
     contact_updated: "Datos del contacto actualizados",
     sales_status: "Estado de venta cambiado",
@@ -690,6 +691,10 @@
       renderContactTasks(res.data.tasks || []);
       renderContactMeetings(res.data.meetings || [], res.data.meetingsStatus);
       renderContactAppointments(res.data.appointments || []);
+      renderComms(document.getElementById("contact-comms"), {
+        contact: c, wa: res.data.whatsapp, links: res.data.links || {},
+        save: function (fields) { return api("/api/admin/crm?r=links", { method: "PATCH", body: JSON.stringify(Object.assign({ contactId: c.id }, fields)) }); },
+      });
       document.getElementById("contact-note").value = "";
       show(contactModal);
     });
@@ -828,6 +833,7 @@
     if (a.type === "opp_owner_changed" || a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
     if (a.type === "opp_updated" && d.fields) text += " (" + d.fields.map(function (f) { return OPP_FIELD_LABELS[f] || f; }).join(", ") + ")";
     if (a.type === "opp_created" && d.title) text += ": " + d.title;
+    if (a.type === "whatsapp_followup" && d.template) text += ": " + d.template;
     return text;
   }
 
@@ -2777,6 +2783,7 @@
       var p = res.data.project;
       currentProjectClientId = clientId;
       document.getElementById("project-modal-title").textContent = p.businessName || clientId;
+      renderProjectComms(document.getElementById("project-comms"), clientId);
       document.getElementById("pr-business-name").value = p.businessName || "";
       document.getElementById("pr-project-name").value = p.projectName || "";
       document.getElementById("pr-start-date").value = p.startDate || "";
@@ -4360,6 +4367,33 @@
       list.className = "fin-list";
       d.pending.forEach(function (it) { list.appendChild(stripeRow(it, canWrite)); });
       box.appendChild(list);
+      if ((d.ignored || []).length) {
+        var ig = document.createElement("details");
+        ig.className = "fin-stripe__ignored";
+        ig.innerHTML = "<summary>Marcados como “No es de un cliente” (" + d.ignored.length + ")</summary>";
+        var il = document.createElement("div"); il.className = "fin-list";
+        d.ignored.forEach(function (it) {
+          var row = stripeRow(it, false);
+          row.querySelector(".fin-pill").textContent = "No es de un cliente";
+          if (canWrite) {
+            var acts = document.createElement("span"); acts.className = "fin-row__actions";
+            var rb = document.createElement("button"); rb.type = "button"; rb.className = "admin-btn admin-btn--ghost fin-small-btn"; rb.textContent = "Restaurar";
+            rb.addEventListener("click", function () {
+              rb.disabled = true;
+              api("/api/admin/finance?r=stripe", { method: "POST", body: JSON.stringify({ action: "ignore", txnId: it.txnId, ignored: false }) }).then(function (r) {
+                rb.disabled = false;
+                if (!r.ok) { toast(finErr(r), "error"); return; }
+                toast(r.data.item.status === "registrado" ? "Pago restaurado y registrado en su venta." : "Pago restaurado: queda por asignar.");
+                loadFinIncome();
+              });
+            });
+            acts.appendChild(rb); row.appendChild(acts);
+          }
+          il.appendChild(row);
+        });
+        ig.appendChild(il);
+        box.appendChild(ig);
+      }
       var btn = document.getElementById("fin-stripe-sync");
       if (btn) btn.addEventListener("click", function () {
         btn.disabled = true;
@@ -5083,10 +5117,229 @@
     var st = currentUser.store || {};
     document.getElementById("integrations-list").innerHTML =
       statusRow("Base de datos", !!st.configured, st.database === "production" ? "Producción" : "Vista previa (aislada de producción)") +
-      statusRow("Calendly: reuniones", !!i.calendlyApi, "Lee las reuniones para el Calendario y los perfiles de contacto.") +
-      statusRow("Calendly: confirmación de citas", !!i.calendlyWebhook, "Marca la cita como confirmada cuando alguien reserva.") +
-      statusRow("Google Calendar", !!i.calendlyApi, "Disponibilidad gestionada a través de Calendly; el panel no se conecta directamente.") +
       statusRow("Email de avisos", !!i.leadEmail, "Envía un aviso al equipo por cada nueva solicitud.");
+    if (currentUser.role === "sales") return;
+    loadIntegrationCenter();
+  }
+
+  /* Configuración → Integraciones (Integraciones V1.0). Status comes from
+     /api/admin/integrations?r=center: booleans and dates only. */
+  var INT_KIND = { api: "API", feed: "Suscripción", link: "Enlaces" };
+  var INT_ACTIONS = {
+    feed_created: "creó su enlace de calendario", feed_regenerated: "regeneró su enlace de calendario", feed_revoked: "desactivó su enlace de calendario",
+    link_set: "guardó un enlace", link_removed: "quitó un enlace", template_created: "creó una plantilla", template_updated: "editó una plantilla",
+    template_archived: "archivó una plantilla", template_restored: "restauró una plantilla", connection_approved: "conectó ChatGPT",
+    connection_revoked: "desconectó ChatGPT", tool_called: "consultó desde ChatGPT",
+  };
+  var INT_SERVICES = { google_calendar: "Google Calendar", whatsapp: "WhatsApp", dropbox: "Dropbox", chatgpt: "ChatGPT", stripe: "Stripe" };
+  function logoSvg(key) {
+    var l = (window.MGIntegrationLogos || {})[key];
+    if (!l) return "";
+    return '<span class="mg-int-logo" style="--logo:' + l.hex + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + l.path + '"/></svg></span>';
+  }
+  function intCard(o) {
+    var card = document.createElement("article");
+    card.className = "mg-int-card";
+    card.innerHTML =
+      '<header class="mg-int-card__head">' + logoSvg(o.logo) +
+      '<div class="mg-int-card__name"><b>' + escapeHtml(o.name) + '</b><span class="mg-kind-tag mg-kind-tag--' + o.kind + '"><i class="mg-kind mg-kind--' + o.kind + '"></i>' + INT_KIND[o.kind] + "</span></div>" +
+      '<span class="mg-status ' + (o.state === "on" ? "is-on" : o.state === "warn" ? "is-warn" : "") + '">' + escapeHtml(o.stateText) + "</span></header>" +
+      '<p class="mg-int-card__desc">' + escapeHtml(o.desc) + "</p>" +
+      (o.facts && o.facts.length ? '<ul class="mg-int-card__facts">' + o.facts.map(function (f) { return "<li>" + f + "</li>"; }).join("") + "</ul>" : "") +
+      (o.action ? '<p class="mg-int-card__action">' + o.action + "</p>" : "");
+    var body = document.createElement("div");
+    body.className = "mg-int-card__body";
+    card.appendChild(body);
+    return { card: card, body: body };
+  }
+  function lastText(e) {
+    if (!e) return "";
+    return escapeHtml(fmtDateTime(e.at)) + " · " + escapeHtml(e.by) + " " + escapeHtml(INT_ACTIONS[e.action] || e.action);
+  }
+  function copyButton(text) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "admin-btn admin-btn--ghost admin-btn--xs"; b.textContent = "Copiar";
+    b.addEventListener("click", function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast("Copiado."); }, function () { toast("No se pudo copiar: selecciónalo y cópialo a mano.", "error"); });
+    });
+    return b;
+  }
+  function loadIntegrationCenter() {
+    var grid = document.getElementById("int-cards");
+    api("/api/admin/integrations?r=center").then(function (res) {
+      if (!res.ok) { grid.innerHTML = '<p class="admin-error-text">No se pudo cargar el estado de las integraciones.</p>'; return; }
+      var d = res.data;
+      document.getElementById("int-legend").hidden = false;
+      grid.innerHTML = "";
+
+      // Calendly: existing, operational, not reconfigured here.
+      var cal = d.calendly;
+      var calOn = cal.api && cal.eventUrl;
+      grid.appendChild(intCard({
+        logo: "calendly", name: "Calendly", kind: "api",
+        state: calOn ? "on" : "warn", stateText: calOn ? "Operativo" : "Revisar",
+        desc: "Integración existente: agenda pública, confirmación de reservas y lectura de reuniones para el Calendario. No requiere reconfiguración.",
+        facts: [
+          (cal.eventUrl ? "✓" : "✕") + " Página de reservas en la web",
+          (cal.api ? "✓" : "✕") + " Lectura de reuniones (Calendario y perfiles)",
+          (cal.webhook ? "✓" : "–") + " Confirmación automática de reservas" + (cal.webhook ? "" : (d.environment === "production" ? " (sin registrar)" : " (solo en Producción)")),
+        ],
+      }).card);
+
+      // Google Calendar: through Calendly + private subscription feed.
+      var gc = d.googleCalendar;
+      var g = intCard({
+        logo: "googleCalendar", name: "Google Calendar", kind: "feed",
+        state: gc.myFeed.active ? "on" : gc.viaCalendly ? "on" : "", stateText: gc.myFeed.active ? "Suscrito" : gc.viaCalendly ? "Vía Calendly" : "Pendiente",
+        desc: "Las reservas de Calendly ya llegan a Google Calendar a través de Calendly. Además, cada cuenta puede suscribirse a un calendario privado con las citas internas, los seguimientos y las entregas del CRM (sin duplicar Calendly).",
+        facts: [
+          gc.myFeed.active ? "Tu enlace se creó el " + escapeHtml(fmtDateTime(gc.myFeed.createdAt)) + (gc.myFeed.lastFetchAt ? " · Google lo leyó por última vez el " + escapeHtml(fmtDateTime(gc.myFeed.lastFetchAt)) : " · Google aún no lo ha leído") : "Aún no has creado tu enlace privado.",
+          "Google actualiza los calendarios suscritos cada pocas horas (no al instante).",
+        ],
+      });
+      var gBtns = document.createElement("div"); gBtns.className = "mg-int-card__btns";
+      var gen = document.createElement("button"); gen.type = "button"; gen.className = "admin-btn admin-btn--xs";
+      gen.textContent = gc.myFeed.active ? "Regenerar enlace" : "Crear mi enlace privado";
+      var out = document.createElement("div"); out.className = "mg-int-secret"; out.hidden = true;
+      gen.addEventListener("click", function () {
+        if (gc.myFeed.active && !window.confirm("El enlace actual dejará de funcionar y tendrás que volver a añadir el nuevo en Google Calendar. ¿Continuar?")) return;
+        gen.disabled = true;
+        api("/api/admin/calendar-feed", { method: "POST" }).then(function (r) {
+          gen.disabled = false;
+          if (!r.ok) { toast("No se pudo crear el enlace.", "error"); return; }
+          out.hidden = false;
+          out.innerHTML = '<p><b>Tu enlace privado</b> (solo se muestra ahora; no lo compartas):</p><code>' + escapeHtml(r.data.url) + "</code>" +
+            '<ol><li>Abre Google Calendar en el ordenador.</li><li>Junto a “Otros calendarios”, pulsa <b>+</b> → <b>Desde URL</b>.</li><li>Pega el enlace y pulsa <b>Añadir calendario</b>.</li></ol>';
+          out.insertBefore(copyButton(r.data.url), out.querySelector("ol"));
+        });
+      });
+      gBtns.appendChild(gen);
+      if (gc.myFeed.active) {
+        var off = document.createElement("button"); off.type = "button"; off.className = "admin-btn admin-btn--ghost admin-btn--xs"; off.textContent = "Desactivar";
+        off.addEventListener("click", function () {
+          if (!window.confirm("El calendario suscrito dejará de actualizarse. ¿Desactivar el enlace?")) return;
+          api("/api/admin/calendar-feed", { method: "DELETE" }).then(function (r) { if (r.ok) { toast("Enlace desactivado."); loadIntegrationCenter(); } });
+        });
+        gBtns.appendChild(off);
+      }
+      g.body.appendChild(gBtns); g.body.appendChild(out);
+      grid.appendChild(g.card);
+
+      // Stripe
+      var sp = d.stripe;
+      var spState = !sp.configured ? "" : sp.blocked || sp.lastError ? "warn" : "on";
+      var spText = !sp.configured ? "Pendiente de configuración" : sp.blocked ? "Solo en Producción" : sp.lastError ? "Error" : sp.mode === "test" ? "Modo prueba" : "Activo";
+      grid.appendChild(intCard({
+        logo: "stripe", name: "Stripe", kind: "api", state: spState, stateText: spText,
+        desc: "Importa pagos, reembolsos y comisiones de la cuenta de Stripe de MARTIN GROW® con una clave de solo lectura. Lo dudoso queda por asignar en Finanzas → Ingresos.",
+        facts: sp.configured ? [
+          sp.lastSyncAt ? "Última sincronización: " + escapeHtml(fmtDateTime(sp.lastSyncAt)) : "Aún no se ha sincronizado.",
+          sp.lastError ? '<span class="fin-warn-inline">' + escapeHtml(FIN_ERRORS[sp.lastError] || sp.lastError) + "</span>" : "Sin errores.",
+        ] : ["Falta la clave restringida de solo lectura en Vercel (STRIPE_RESTRICTED_KEY)."],
+      }).card);
+
+      // WhatsApp
+      var wa = d.whatsapp;
+      var w = intCard({
+        logo: "whatsapp", name: "WhatsApp Business", kind: "link", state: "on", stateText: "Activo",
+        desc: "Botones de WhatsApp en contactos y prospectos, plantillas reutilizables, enlace al grupo de cada cliente y registro manual de seguimientos. Sin API ni envíos automáticos.",
+        facts: [wa.templates + (wa.templates === 1 ? " plantilla activa" : " plantillas activas"), wa.last ? "Último cambio: " + lastText(wa.last) : ""].filter(Boolean),
+      });
+      var manage = document.createElement("button"); manage.type = "button"; manage.className = "admin-btn admin-btn--ghost admin-btn--xs"; manage.textContent = "Gestionar plantillas";
+      var tplBox = document.createElement("div"); tplBox.className = "mg-int-templates"; tplBox.hidden = true;
+      manage.addEventListener("click", function () {
+        tplBox.hidden = !tplBox.hidden;
+        w.card.classList.toggle("is-wide", !tplBox.hidden);
+        if (!tplBox.hidden) renderTemplateManager(tplBox);
+      });
+      var wb = document.createElement("div"); wb.className = "mg-int-card__btns"; wb.appendChild(manage);
+      w.body.appendChild(wb); w.body.appendChild(tplBox);
+      grid.appendChild(w.card);
+
+      // ChatGPT
+      var gpt = d.chatgpt;
+      var mcpUrl = location.origin + "/api/mcp";
+      var c = intCard({
+        logo: "chatgpt", name: "ChatGPT", kind: "api",
+        state: gpt.connections ? "on" : "", stateText: gpt.connections ? "Conectado" : "Disponible",
+        desc: "Conector de solo lectura (MCP) para consultar ventas, cobros, gastos, saldos, seguimientos y proyectos desde ChatGPT, con tu usuario y tus permisos. No puede cambiar nada.",
+        facts: gpt.connections ? gpt.grants.map(function (gr) { return escapeHtml(gr.clientName) + " · conectado el " + escapeHtml(fmtDateTime(gr.createdAt)) + (gr.lastUsedAt ? " · último uso " + escapeHtml(fmtDateTime(gr.lastUsedAt)) : ""); }) : ["No hay ninguna conexión con tu cuenta."],
+      });
+      var how = document.createElement("details"); how.className = "mg-int-how";
+      how.innerHTML = "<summary>Cómo conectarlo (ChatGPT Plus)</summary><ol>" +
+        "<li>En ChatGPT: <b>Ajustes → Aplicaciones y conectores → Configuración avanzada</b> y activa el <b>Modo desarrollador</b>.</li>" +
+        "<li>Vuelve a <b>Aplicaciones y conectores</b> → <b>Crear</b>. Nombre: <i>MARTIN GROW CRM</i>.</li>" +
+        "<li>URL del servidor MCP: <code>" + escapeHtml(mcpUrl) + "</code>. Autenticación: <b>OAuth</b>.</li>" +
+        "<li>ChatGPT abrirá una página de MARTIN GROW®: entra con tu usuario del panel y pulsa <b>Permitir acceso</b>.</li></ol>" +
+        '<p class="admin-hint">Sin coste adicional con tu plan. Las respuestas pasan por OpenAI.</p>';
+      how.querySelector("ol").after(copyButton(mcpUrl));
+      c.body.appendChild(how);
+      (gpt.grants || []).forEach(function (gr) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "admin-btn admin-btn--ghost admin-btn--xs"; b.textContent = "Desconectar " + gr.clientName;
+        b.addEventListener("click", function () {
+          if (!window.confirm("ChatGPT dejará de tener acceso al CRM con tu cuenta. ¿Desconectar?")) return;
+          api("/api/admin/integrations?r=chatgpt", { method: "POST", body: JSON.stringify({ action: "revoke", grantId: gr.id }) }).then(function (r) { if (r.ok) { toast("ChatGPT desconectado."); loadIntegrationCenter(); } });
+        });
+        c.body.appendChild(b);
+      });
+      grid.appendChild(c.card);
+
+      // Dropbox
+      grid.appendChild(intCard({
+        logo: "dropbox", name: "Dropbox", kind: "link", state: "on", stateText: "Enlaces",
+        desc: "Cada cliente, proyecto y contacto puede tener su carpeta de Dropbox con un botón “Documentación”. Se abre en Dropbox con sus permisos de siempre; no es una conexión por API y no se copia nada al CRM.",
+        facts: [d.dropbox.last ? "Último cambio: " + lastText(d.dropbox.last) : "Añade la carpeta desde el perfil del cliente o del proyecto."],
+      }).card);
+
+      loadIntegrationHistory();
+    });
+  }
+  function loadIntegrationHistory() {
+    api("/api/admin/integrations?r=audit").then(function (res) {
+      var box = document.getElementById("int-history");
+      var list = res.ok ? res.data.entries : [];
+      box.hidden = !list.length;
+      document.getElementById("int-history-list").innerHTML = list.slice(0, 60).map(function (e) {
+        var extra = e.detail && e.detail.tool ? " (" + escapeHtml(e.detail.tool) + ")" : e.detail && e.detail.name ? " (" + escapeHtml(e.detail.name) + ")" : "";
+        return "<li><span>" + escapeHtml(fmtDateTime(e.at)) + "</span> <b>" + escapeHtml(INT_SERVICES[e.service] || e.service) + "</b> · " + escapeHtml(e.by) + " " + escapeHtml(INT_ACTIONS[e.action] || e.action) + extra + "</li>";
+      }).join("");
+    });
+  }
+  function renderTemplateManager(box) {
+    box.innerHTML = '<p class="admin-empty">Cargando…</p>';
+    loadWaTemplates(true).then(function (t) {
+      box.innerHTML = '<p class="admin-hint" style="margin:0 0 0.6rem;">Variables: {nombre}, {empresa}, {mi_nombre}. Se rellenan al abrir WhatsApp; tú revisas y envías.</p>';
+      var list = document.createElement("div"); list.className = "mg-int-tpl-list";
+      t.templates.forEach(function (x) { list.appendChild(templateEditor(x, t, box)); });
+      box.appendChild(list);
+      box.appendChild(templateEditor(null, t, box));
+    });
+  }
+  function templateEditor(x, t, box) {
+    var f = document.createElement("form");
+    f.className = "mg-int-tpl" + (x && x.archived ? " is-archived" : "") + (x ? "" : " is-new");
+    var cats = (t.categories || Object.keys(WA_CATEGORIES)).map(function (c) { return '<option value="' + c + '">' + escapeHtml(WA_CATEGORIES[c] || c) + "</option>"; }).join("");
+    f.innerHTML = (x ? "" : "<b>Nueva plantilla</b>") +
+      '<div class="mg-int-tpl__row"><input name="name" maxlength="80" placeholder="Nombre" required><select name="category">' + cats + "</select></div>" +
+      '<textarea name="body" maxlength="1500" rows="3" placeholder="Mensaje" required></textarea>' +
+      '<div class="mg-int-tpl__row"><button type="submit" class="admin-btn admin-btn--xs">' + (x ? "Guardar" : "Crear plantilla") + "</button>" +
+      (x ? '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-archive>' + (x.archived ? "Restaurar" : "Archivar") + "</button>" : "") + "</div>";
+    if (x) { f.elements.name.value = x.name; f.elements.category.value = x.category; f.elements.body.value = x.body; }
+    else f.elements.category.value = "seguimiento";
+    function send(payload) {
+      api("/api/admin/integrations?r=templates", { method: "POST", body: JSON.stringify(Object.assign({ version: t.version }, payload)) }).then(function (r) {
+        if (!r.ok) { toast(r.status === 409 ? "Otra persona cambió las plantillas. Se recargaron." : "Revisa el nombre y el mensaje.", "error"); renderTemplateManager(box); return; }
+        toast("Plantillas actualizadas.");
+        renderTemplateManager(box);
+      });
+    }
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      send({ action: x ? "update" : "create", id: x ? x.id : undefined, name: f.elements.name.value, category: f.elements.category.value, body: f.elements.body.value });
+    });
+    var ar = f.querySelector("[data-archive]");
+    if (ar) ar.addEventListener("click", function () { send({ action: "archive", id: x.id, archived: !x.archived }); });
+    return f;
   }
   function renderNotifications() {
     var i = currentUser.integrations || {};
@@ -5095,6 +5348,137 @@
       (staff ? statusRow("Nueva solicitud del formulario", !!i.leadEmail, "Email al buzón del equipo configurado en Vercel.") : "") +
       statusRow("Seguimientos vencidos", true, "Se muestran en Resumen y en Seguimientos (dentro del panel, sin email).") +
       statusRow("Próximo contacto vencido", true, "Se muestra en Resumen a partir de las fechas del Pipeline.");
+  }
+
+  /* ------------------- WhatsApp and Dropbox (links only) ------------------- */
+  // Nothing is sent from the panel: WhatsApp opens with the message
+  // prefilled and the person sends it; a follow-up is then registered by
+  // hand. Dropbox folders open in a new tab with their own permissions.
+  var waTemplates = null;
+  var WA_CATEGORIES = { prospeccion: "Prospección", seguimiento: "Seguimiento", onboarding: "Onboarding", cobro: "Cobro", otro: "Otro" };
+  var LINK_ERRORS = { invalid_dropbox_url: "Pega un enlace https de una carpeta de Dropbox.", invalid_whatsapp_group_url: "Pega un enlace de invitación https://chat.whatsapp.com/…" };
+  function loadWaTemplates(force) {
+    if (waTemplates && !force) return Promise.resolve(waTemplates);
+    return api("/api/admin/integrations?r=templates").then(function (res) {
+      waTemplates = res.ok ? res.data : { templates: [], version: 0, categories: [] };
+      return waTemplates;
+    });
+  }
+  function canEditLinks() { return currentUser && currentUser.role !== "sales"; }
+  function fillTemplate(body, contact) {
+    var first = String((contact && contact.name) || "").trim().split(/\s+/)[0] || "";
+    var mine = String((currentUser.profile && currentUser.profile.displayName) || currentUser.username || "").trim();
+    return body.replace(/\{nombre\}/g, first).replace(/\{empresa\}/g, (contact && contact.company) || "tu negocio").replace(/\{mi_nombre\}/g, mine);
+  }
+  function openTab(url) {
+    var w = window.open(url, "_blank", "noopener");
+    if (w) w.opener = null;
+  }
+  function linkButton(label, url) {
+    var a = document.createElement("a");
+    a.className = "admin-btn admin-btn--ghost admin-btn--xs";
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.textContent = label;
+    return a;
+  }
+  // opts: {contact?, wa?, links, save(fields) -> api promise}
+  function renderComms(box, opts) {
+    box.innerHTML = "";
+    var links = opts.links || {};
+    var row = document.createElement("div");
+    row.className = "mg-comms__row";
+    if (opts.contact) {
+      if (opts.wa) {
+        var waBtn = document.createElement("button");
+        waBtn.type = "button"; waBtn.className = "admin-btn admin-btn--xs mg-comms__wa"; waBtn.textContent = "WhatsApp";
+        waBtn.addEventListener("click", function () { openTab("https://wa.me/" + opts.wa); askLog(null); });
+        row.appendChild(waBtn);
+        var sel = document.createElement("select");
+        sel.className = "mg-comms__tpl"; sel.setAttribute("aria-label", "Plantilla de WhatsApp");
+        sel.innerHTML = '<option value="">Mensaje con plantilla…</option>';
+        loadWaTemplates().then(function (t) {
+          var groups = {};
+          t.templates.filter(function (x) { return !x.archived; }).forEach(function (x) { (groups[x.category] = groups[x.category] || []).push(x); });
+          Object.keys(groups).forEach(function (cat) {
+            var og = document.createElement("optgroup"); og.label = WA_CATEGORIES[cat] || cat;
+            groups[cat].forEach(function (x) { var o = document.createElement("option"); o.value = x.id; o.textContent = x.name; og.appendChild(o); });
+            sel.appendChild(og);
+          });
+        });
+        sel.addEventListener("change", function () {
+          var tpl = waTemplates && waTemplates.templates.find(function (x) { return x.id === sel.value; });
+          sel.value = "";
+          if (!tpl) return;
+          openTab("https://wa.me/" + opts.wa + "?text=" + encodeURIComponent(fillTemplate(tpl.body, opts.contact)));
+          askLog(tpl);
+        });
+        row.appendChild(sel);
+      } else {
+        var none = document.createElement("span"); none.className = "mg-comms__none"; none.textContent = "Sin WhatsApp válido";
+        row.appendChild(none);
+      }
+    }
+    if (links.whatsappGroupUrl) row.appendChild(linkButton("Grupo de WhatsApp", links.whatsappGroupUrl));
+    if (links.dropboxUrl) row.appendChild(linkButton("Documentación", links.dropboxUrl));
+    if (canEditLinks()) {
+      var edit = document.createElement("button");
+      edit.type = "button"; edit.className = "admin-btn admin-btn--ghost admin-btn--xs"; edit.textContent = links.whatsappGroupUrl || links.dropboxUrl ? "Editar enlaces" : "+ Enlaces";
+      edit.addEventListener("click", function () { form.hidden = !form.hidden; });
+      row.appendChild(edit);
+    }
+    box.appendChild(row);
+    var logBox = document.createElement("div"); logBox.className = "mg-comms__log"; logBox.hidden = true;
+    box.appendChild(logBox);
+    function askLog(tpl) {
+      if (!opts.contact) return;
+      logBox.hidden = false;
+      logBox.innerHTML = '<span>¿Enviaste el mensaje?</span>';
+      var yes = document.createElement("button"); yes.type = "button"; yes.className = "admin-btn admin-btn--xs"; yes.textContent = "Registrar seguimiento";
+      var no = document.createElement("button"); no.type = "button"; no.className = "admin-btn admin-btn--ghost admin-btn--xs"; no.textContent = "No";
+      no.addEventListener("click", function () { logBox.hidden = true; });
+      yes.addEventListener("click", function () {
+        yes.disabled = true;
+        api("/api/admin/crm?r=whatsapp", { method: "POST", body: JSON.stringify({ contactId: opts.contact.id, templateId: tpl ? tpl.id : null }) }).then(function (r) {
+          logBox.hidden = true;
+          if (!r.ok) { toast("No se pudo registrar el seguimiento.", "error"); return; }
+          toast("Seguimiento por WhatsApp registrado.");
+          if (typeof opts.onLogged === "function") opts.onLogged(r.data.entry);
+          else if (currentContact && currentContact.id === opts.contact.id) openContact(opts.contact.id);
+        });
+      });
+      logBox.appendChild(yes); logBox.appendChild(no);
+    }
+    var form = document.createElement("form");
+    form.className = "mg-comms__form"; form.hidden = true;
+    form.innerHTML =
+      '<div class="admin-field"><label>Grupo de WhatsApp</label><input type="url" name="whatsappGroupUrl" placeholder="https://chat.whatsapp.com/…" maxlength="500"></div>' +
+      '<div class="admin-field"><label>Carpeta de Dropbox</label><input type="url" name="dropboxUrl" placeholder="https://www.dropbox.com/…" maxlength="500"></div>' +
+      '<p class="admin-hint" style="margin:0;">Los permisos de la carpeta no cambian: solo quien ya tiene acceso en Dropbox podrá abrirla. Estos enlaces no se muestran en el portal del cliente.</p>' +
+      '<div class="mg-comms__form-actions"><button type="submit" class="admin-btn admin-btn--xs">Guardar enlaces</button><span class="admin-error-text" hidden></span></div>';
+    form.elements.whatsappGroupUrl.value = links.whatsappGroupUrl || "";
+    form.elements.dropboxUrl.value = links.dropboxUrl || "";
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var err = form.querySelector(".admin-error-text"); err.hidden = true;
+      opts.save({ whatsappGroupUrl: form.elements.whatsappGroupUrl.value.trim(), dropboxUrl: form.elements.dropboxUrl.value.trim() }).then(function (r) {
+        if (!r.ok) { err.textContent = LINK_ERRORS[r.data && r.data.error] || "No se pudieron guardar los enlaces."; err.hidden = false; return; }
+        toast("Enlaces guardados.");
+        opts.links = r.data.links;
+        renderComms(box, opts);
+      });
+    });
+    if (canEditLinks()) box.appendChild(form);
+  }
+  function renderProjectComms(box, clientId) {
+    box.innerHTML = "";
+    if (!canEditLinks()) return;
+    api("/api/admin/integrations?r=links&type=project&id=" + encodeURIComponent(clientId)).then(function (res) {
+      if (!res.ok) return;
+      renderComms(box, {
+        links: res.data.links,
+        save: function (fields) { return api("/api/admin/integrations?r=links", { method: "PATCH", body: JSON.stringify(Object.assign({ type: "project", id: clientId }, fields)) }); },
+      });
+    });
   }
 
   /* ------------------------------ Clients ------------------------------- */
@@ -5264,6 +5648,7 @@
     if (!fa) box.innerHTML = '<p class="admin-hint">El resumen financiero solo es visible con acceso a Finanzas.</p>';
     else if (!f) box.innerHTML = '<p class="admin-hint">Este cliente aún no tiene una venta ganada vinculada. Vincúlala desde la oportunidad (onboarding) para ver su resumen financiero.</p>';
     else renderClientFin(box, f.oppId, loadClientDirectory);
+    renderProjectComms(document.getElementById("cprof-comms"), c.clientId);
     show(cprofModal);
   }
   document.getElementById("cprof-open-project").addEventListener("click", function () {

@@ -309,6 +309,11 @@ function itemFrom(txn) {
     description: String((charge && charge.description) || txn.description || "").slice(0, 200),
     payerEmail: payer.email,
     payerName: payer.name,
+    // Kept so the item can be matched again later (e.g. after a restore).
+    chargeMeta: charge && charge.metadata ? {
+      opp_id: charge.metadata.opp_id ? String(charge.metadata.opp_id).slice(0, 64) : null,
+      client_no: charge.metadata.client_no ? String(charge.metadata.client_no).slice(0, 12) : null,
+    } : null,
     status: "por_asignar",
     reason: null,
     oppId: null,
@@ -447,8 +452,17 @@ async function ignore(txnId, ignored, by) {
   if (item.status === "registrado") return { error: "already_settled" };
   item.status = ignored ? "ignorado" : "por_asignar";
   item.ignoredBy = ignored ? by : null;
+  if (!ignored) {
+    // Restored: try the same matching as on import. What can't be tied
+    // to exactly one deal stays "por asignar".
+    const md = item.chargeMeta || {};
+    item._charge = { metadata: { opp_id: md.opp_id || undefined, client_no: md.client_no || undefined }, billing_details: { email: item.payerEmail || null } };
+    item.reason = null;
+    await settle(item, by);
+    delete item._charge;
+  }
   await saveItem(item);
-  await fin.audit(by, ignored ? "stripe_ignored" : "stripe_unignored", "stripe", txnId, null);
+  await fin.audit(by, ignored ? "stripe_ignored" : "stripe_unignored", "stripe", txnId, item.paymentId ? { paymentId: [null, item.paymentId] } : null);
   return { item };
 }
 
@@ -458,6 +472,7 @@ async function overview() {
     status: status(),
     state: await getState(),
     pending: items.filter((i) => i.status === "por_asignar"),
+    ignored: items.filter((i) => i.status === "ignorado"),
     recent: items.slice(0, 50),
   };
 }

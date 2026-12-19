@@ -74,6 +74,7 @@
      clients         never (separate cookie, see _lib/auth.js)
    ==================================================================== */
 
+const comms = require("../_lib/int-comms");
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const crm = require("../_lib/crm");
@@ -234,7 +235,7 @@ module.exports = async (req, res) => {
       const contact = await crm.getContact(String(req.query.id || ""));
       const opps = contact ? await pipeline.listOppsForContact(contact.id) : [];
       if (!contact || !(await canSeeContact(session, contact, opps))) return deny(res);
-      const [company, leads, activity, duplicates, contactTasks, booked, manual] = await Promise.all([
+      const [company, leads, activity, duplicates, contactTasks, booked, manual, links] = await Promise.all([
         contact.companyId ? crm.getCompany(contact.companyId) : null,
         store.getLeadsByIds(contact.leadIds || []),
         crm.listActivity(contact.id, 100),
@@ -242,6 +243,7 @@ module.exports = async (req, res) => {
         tasks.listTasksForContact(contact.id),
         contactMeetings(contact),
         isSales(session) ? [] : appointments.listForContact(contact.id),
+        comms.getLinks("contact", contact.id),
       ]);
       res.status(200).json({
         contact,
@@ -256,7 +258,39 @@ module.exports = async (req, res) => {
         appointments: manual,
         activity,
         duplicates: duplicates.filter(Boolean).map(summary),
+        // WhatsApp (wa.me number) and the contact's group / Dropbox links.
+        whatsapp: comms.waNumber(contact.phone),
+        links,
       });
+      return;
+    }
+
+    /* ---------------- WhatsApp follow-ups and links ------------------- */
+    // A follow-up sent from the person's own WhatsApp, registered by hand
+    // (nothing is sent from here).
+    if (req.method === "POST" && r === "whatsapp") {
+      const body = parseBody(req);
+      const contact = await crm.getContact(String(body.contactId || ""));
+      if (!contact || !(await canSeeContact(session, contact))) return deny(res);
+      const templates = await comms.getTemplates();
+      const tpl = body.templateId ? templates.list.find((t) => t.id === body.templateId) : null;
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : "";
+      const entry = await crm.logActivity(contact.id, "whatsapp_followup", session.username, { template: tpl ? tpl.name : null, category: tpl ? tpl.category : null, note });
+      res.status(200).json({ entry });
+      return;
+    }
+
+    if (req.method === "PATCH" && r === "links") {
+      if (isSales(session)) return deny(res);
+      const body = parseBody(req);
+      const contact = await crm.getContact(String(body.contactId || ""));
+      if (!contact) return deny(res);
+      const result = await comms.setLinks("contact", contact.id, body, session.username);
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.status(200).json({ links: result.links });
       return;
     }
 
