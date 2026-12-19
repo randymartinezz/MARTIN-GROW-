@@ -14,7 +14,7 @@
 
     <div id="view-login" class="client-auth-wrap" hidden>
       <div class="client-auth-card client-card">
-        <h1>MARTIN GROW®</h1>
+        <h1 class="client-auth-logo"><img src="/assets/logos/logo-martin-grow.png" alt="MARTIN GROW®" width="963" height="119" /></h1>
         <p class="client-hint">Portal privado de cliente — inicia sesión</p>
         <form id="login-form" autocomplete="on">
           <div class="client-field">
@@ -35,7 +35,8 @@
       <div class="client-shell">
         <header class="client-topbar client-card">
           <div class="client-topbar__brand">
-            MARTIN GROW® <small>Portal de cliente · solo lectura</small>
+            <img class="client-topbar__logo" src="/assets/logos/logo-martin-grow.png" alt="MARTIN GROW®" width="963" height="119" />
+            <small>Socio de transformación</small>
           </div>
           <button type="button" class="client-logout" id="logout-btn">Salir</button>
         </header>
@@ -44,9 +45,11 @@
 
         <section class="client-card client-hero" aria-labelledby="business-name">
           <div class="client-hero__head">
-            <div>
-              <div class="client-eyebrow" id="project-name">—</div>
+            <div class="client-hero__brand">
+              <div class="client-eyebrow">Proyecto del cliente</div>
+              <img class="client-hero__logo" id="client-logo" alt="" hidden />
               <h1 class="client-hero__title" id="business-name">—</h1>
+              <div class="client-hero__project" id="project-name">—</div>
             </div>
             <span class="client-pill" id="project-status">—</span>
           </div>

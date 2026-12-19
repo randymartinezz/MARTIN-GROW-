@@ -135,6 +135,18 @@
   function renderProject(p) {
     var m = p.metrics || {};
     setText("business-name", p.businessName || "—");
+    var logo = document.getElementById("client-logo");
+    var title = document.getElementById("business-name");
+    if (p.logoUrl) {
+      logo.src = p.logoUrl;
+      logo.alt = p.businessName || "";
+      logo.hidden = false;
+      // Name stays in the h1 for screen readers; the logo carries it visually.
+      title.classList.add("client-visually-hidden");
+    } else {
+      logo.hidden = true;
+      title.classList.remove("client-visually-hidden");
+    }
     setText("project-name", p.projectName || "Proyecto");
     var statusEl = document.getElementById("project-status");
     statusEl.textContent = STATUS_LABELS[p.status] || "En curso";

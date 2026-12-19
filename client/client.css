@@ -8,6 +8,8 @@
    ================================================================== */
 
 body.client-body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   --cl-bg: #15110d;
   --cl-text: #f6f1e7;
   --cl-text-muted: rgba(246, 241, 231, 0.72);
@@ -19,13 +21,16 @@ body.client-body {
   --cl-sand: #ffffff;
   --cl-accent: #9fe6b4;
   --cl-link: #bcd6ff;
+  /* Helvetica-first neutral sans: Helvetica Neue on Apple devices,
+     system UI elsewhere — no webfont download. */
+  --cl-font: "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 
   position: relative;
   isolation: isolate;
   min-height: 100vh;
   background-color: var(--cl-bg);
   color: var(--cl-text);
-  font-family: var(--font-sans);
+  font-family: var(--cl-font);
 }
 
 body.client-body::before {
@@ -99,7 +104,9 @@ body.client-body::after {
   pointer-events: none;
 }
 .client-card h2 {
-  font-family: var(--font-serif);
+  font-family: var(--cl-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-size: 1.15rem;
   margin: 0 0 0.9rem;
   color: var(--cl-text);
@@ -122,7 +129,9 @@ body.client-body::after {
   padding: 2.25rem 2rem;
 }
 .client-auth-card h1 {
-  font-family: var(--font-serif);
+  font-family: var(--cl-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-size: 1.6rem;
   margin: 0 0 0.35rem;
   color: var(--cl-text);
@@ -231,13 +240,15 @@ body.client-body::after {
   padding: 1.1rem 1.4rem;
 }
 .client-topbar__brand {
-  font-family: var(--font-serif);
+  font-family: var(--cl-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-size: 1.2rem;
   letter-spacing: 0.01em;
 }
 .client-topbar__brand small {
   display: block;
-  font-family: var(--font-sans);
+  font-family: var(--cl-font);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -377,7 +388,9 @@ body.client-body::after {
   margin-top: 0.1rem;
 }
 .client-hero__title {
-  font-family: var(--font-serif);
+  font-family: var(--cl-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-size: clamp(1.9rem, 8vw, 2.6rem);
   line-height: 1.02;
   margin: 0;
@@ -594,7 +607,9 @@ body.client-body::after {
   color: var(--cl-text);
 }
 .client-phase__name {
-  font-family: var(--font-serif);
+  font-family: var(--cl-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-size: 1.25rem;
   margin-top: 0.15rem;
 }
@@ -707,4 +722,80 @@ p.client-error-text.client-card {
 .client-list-item.is-upcoming .client-list-item__title {
   font-weight: 500;
   color: var(--cl-text-muted);
+}
+
+/* ------------------------------ Branding -------------------------------- */
+.client-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.client-topbar__logo {
+  display: block;
+  height: 1rem;
+  width: auto;
+}
+.client-topbar__brand small {
+  margin-top: 0.45rem;
+  font-size: 0.6rem;
+}
+.client-auth-logo {
+  margin: 0 0 0.9rem;
+}
+.client-auth-logo img {
+  display: block;
+  height: 1.35rem;
+  width: auto;
+}
+.client-hero__brand {
+  min-width: 0;
+}
+.client-hero__logo {
+  display: block;
+  width: clamp(8.5rem, 42vw, 11rem);
+  height: auto;
+  margin: 0.55rem 0 0.15rem;
+}
+.client-hero__project {
+  font-size: 0.82rem;
+  color: var(--cl-text-muted);
+  margin-top: 0.6rem;
+  letter-spacing: -0.005em;
+}
+.client-hero__title {
+  font-size: clamp(1.7rem, 7vw, 2.3rem);
+  letter-spacing: -0.03em;
+  margin-top: 0.2rem;
+}
+.client-card h2 {
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+.client-phase__name {
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+}
+.client-metric__value {
+  letter-spacing: -0.03em;
+}
+.client-topbar {
+  flex-wrap: nowrap;
+}
+.client-topbar__brand {
+  min-width: 0;
+}
+.client-topbar__brand small {
+  line-height: 1.35;
+}
+.client-logout {
+  flex: none;
+}
+.client-hero__logo {
+  width: clamp(7.5rem, 36vw, 10rem);
 }

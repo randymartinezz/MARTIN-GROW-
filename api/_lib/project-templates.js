@@ -12,6 +12,10 @@
 const TEMPLATES = {
   "verano-desert-14d": {
     label: "VERANO DESERT® — Transformación digital 14 días",
+    // Client brand mark shown in the portal (white, for the dark UI).
+    // Looked up by the project's `template` key, so it isn't stored in
+    // the project record itself.
+    logo: "/assets/clients/verano-desert/logo-white.png",
     project: {
       businessName: "VERANO DESERT®",
       projectName: "Transformación digital — 14 días",
@@ -62,6 +66,11 @@ const TEMPLATES = {
   },
 };
 
+function getTemplateLogo(key) {
+  const t = TEMPLATES[key];
+  return t && t.logo ? t.logo : null;
+}
+
 function listTemplates() {
   return Object.keys(TEMPLATES).map((key) => ({ key, label: TEMPLATES[key].label }));
 }
@@ -72,4 +81,4 @@ function getTemplate(key) {
   return t ? JSON.parse(JSON.stringify(t.project)) : null;
 }
 
-module.exports = { listTemplates, getTemplate };
+module.exports = { listTemplates, getTemplate, getTemplateLogo };

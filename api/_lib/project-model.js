@@ -13,6 +13,8 @@
    no free-typed percentage anywhere, so it can't drift from reality.
    ==================================================================== */
 
+const templates = require("./project-templates");
+
 const DEFAULT_PHASES = [
   { key: "discover", label: "Discover" },
   { key: "build", label: "Build" },
@@ -122,6 +124,7 @@ function publicView(project, now) {
 
   return {
     businessName: project.businessName,
+    logoUrl: project.template ? templates.getTemplateLogo(project.template) : null,
     projectName: project.projectName || "",
     status: PROJECT_STATUSES.indexOf(project.status) !== -1 ? project.status : "in_progress",
     startDate: project.startDate,
