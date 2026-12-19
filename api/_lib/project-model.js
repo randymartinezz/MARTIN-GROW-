@@ -125,6 +125,7 @@ function publicView(project, now) {
   return {
     businessName: project.businessName,
     logoUrl: project.template ? templates.getTemplateLogo(project.template) : null,
+    dailyPlan: project.template ? templates.getTemplateDailyPlan(project.template) : [],
     projectName: project.projectName || "",
     status: PROJECT_STATUSES.indexOf(project.status) !== -1 ? project.status : "in_progress",
     startDate: project.startDate,
@@ -146,6 +147,7 @@ function publicView(project, now) {
       title: a.title,
       description: a.description || "",
       requestedAt: a.requestedAt || null,
+      decidedAt: a.status !== "pending" ? a.decidedAt || null : null,
       status: a.status,
     })),
     dailyUpdates: updates,

@@ -16,6 +16,26 @@ const TEMPLATES = {
     // Looked up by the project's `template` key, so it isn't stored in
     // the project record itself.
     logo: "/assets/clients/verano-desert/logo-white.png",
+    // Planned focus per calendar day (index = day number, 0 = kickoff),
+    // from the agency's schedule. Shown to the client only as
+    // "Programado" — never as completed work.
+    dailyPlan: [
+      "Inicio del proyecto: revisión de la propuesta, auditoría inicial y alcance.",
+      "Auditoría técnica de solo lectura (código, hosting y pagos) · línea base de rendimiento y SEO · elegibilidad de Google Business Profile.",
+      "Análisis de brechas por entregable · arquitectura de las nuevas secciones · brief de la gorra.",
+      "Aprobaciones: experiencia móvil, plan técnico, correos de socios y diseño de gorra · solicitud de métricas.",
+      "Optimización de las páginas existentes y de la experiencia móvil · estructura de eventos.",
+      "Sección de patrocinadores y formulario APLICAR · archivo de marca.",
+      "Diseño final de la gorra e imágenes de lanzamiento · correos corporativos de socios.",
+      "Día de reserva (festivo).",
+      "Tienda y página de producto (pagos en modo prueba) · analítica y formularios.",
+      "SEO técnico · estructura de métricas · QA completo.",
+      "Revisión del cliente y publicación en producción · migración del correo corporativo.",
+      "Verificación posterior al lanzamiento · venta de la gorra en vivo · Google Business Profile y Search Console.",
+      "Monitoreo · preparación de los documentos de entrega.",
+      "Recorrido de entrega con los socios.",
+      "Entrega final y aprobación.",
+    ],
     project: {
       businessName: "VERANO DESERT®",
       projectName: "Transformación digital — 14 días",
@@ -71,6 +91,11 @@ function getTemplateLogo(key) {
   return t && t.logo ? t.logo : null;
 }
 
+function getTemplateDailyPlan(key) {
+  const t = TEMPLATES[key];
+  return t && Array.isArray(t.dailyPlan) ? t.dailyPlan.slice() : [];
+}
+
 function listTemplates() {
   return Object.keys(TEMPLATES).map((key) => ({ key, label: TEMPLATES[key].label }));
 }
@@ -81,4 +106,4 @@ function getTemplate(key) {
   return t ? JSON.parse(JSON.stringify(t.project)) : null;
 }
 
-module.exports = { listTemplates, getTemplate, getTemplateLogo };
+module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDailyPlan };

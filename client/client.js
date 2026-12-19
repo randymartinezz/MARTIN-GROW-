@@ -153,14 +153,21 @@
     statusEl.className = "client-pill client-pill--status-" + (p.status || "in_progress");
 
     var deadline = "Entrega: " + fmtDate(p.deliveryDate, true);
-    if (m.calendarState === "active" && m.daysRemaining != null) {
-      deadline += m.daysRemaining === 0 ? " · hoy" : " · faltan " + m.daysRemaining + (m.daysRemaining === 1 ? " día" : " días");
+    if (m.calendarState === "active" && m.calendarDay === 0) {
+      deadline += " · hoy es el inicio del proyecto";
+    } else if (m.calendarState === "active" && m.totalDays) {
+      // Count today as a working day: on Day 1 of 14 there are 14 days
+      // left including today; on the delivery day, 1.
+      var left = m.totalDays - m.calendarDay + 1;
+      deadline += m.calendarDay === m.totalDays ? " · hoy es el día de entrega" : " · " + left + " días restantes, incluido hoy";
     } else if (m.calendarState === "not_started") {
       deadline += " · inicia el " + fmtDate(p.startDate, false);
     }
     setText("deadline-label", deadline);
 
-    if (m.calendarDay != null && m.totalDays) {
+    if (m.calendarDay === 0 && m.calendarState === "active") {
+      setText("metric-day", "Inicio");
+    } else if (m.calendarDay != null && m.totalDays) {
       document.getElementById("metric-day").innerHTML = m.calendarDay + '<small>/' + m.totalDays + "</small>";
     } else {
       setText("metric-day", "—");
@@ -181,56 +188,202 @@
     renderUpdates(p, p.dailyUpdates || []);
   }
 
+  var WEEKDAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  var timelineState = { p: null, m: null, selected: null };
+
+  function pad2(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+
+  function weekday(iso) {
+    return WEEKDAYS[new Date(iso + "T00:00:00Z").getUTCDay()];
+  }
+
+  function phaseForDay(p, d) {
+    var found = null;
+    (p.phases || []).forEach(function (ph) {
+      if (ph.startDay != null && ph.endDay != null && d >= ph.startDay && d <= ph.endDay) found = ph;
+    });
+    return found;
+  }
+
+  // "past" | "today" | "future", relative to the project's own calendar.
+  function dayState(m, d) {
+    if (m.calendarState === "past_deadline") return "past";
+    if (m.calendarState === "not_started") return "future";
+    if (m.calendarDay == null) return "future";
+    if (d < m.calendarDay) return "past";
+    if (d === m.calendarDay) return "today";
+    return "future";
+  }
+
   function renderTimeline(p, m) {
     var el = document.getElementById("timeline");
     var phasesEl = document.getElementById("timeline-phases");
+    var kickoff = document.getElementById("kickoff-btn");
     var total = m.totalDays;
-    if (!total || total < 1) {
+    if (!total || total < 1 || !p.startDate) {
       el.innerHTML = '<p class="client-empty">Fechas del proyecto por definir.</p>';
       phasesEl.innerHTML = "";
+      kickoff.hidden = true;
       return;
     }
+    timelineState.p = p;
+    timelineState.m = m;
     setText("timeline-total", String(total));
     var documented = {};
     (m.documentedDates || []).forEach(function (d) { documented[d] = true; });
+
+    kickoff.hidden = false;
+    kickoff.textContent = "Inicio · " + fmtDate(p.startDate, false);
+    kickoff.classList.toggle("is-documented", !!documented[0]);
+
     var cells = [];
-    for (var d = 0; d <= total; d++) {
-      var cls = "client-day";
-      var today = m.calendarState === "active" && d === m.calendarDay;
-      if (m.calendarState === "past_deadline" || (m.calendarState === "active" && d < m.calendarDay)) cls += " is-elapsed";
-      if (today) cls += " is-today";
+    for (var d = 1; d <= total; d++) {
+      var iso = addDays(p.startDate, d);
+      var state = dayState(m, d);
+      var cls = "client-day is-" + state;
       if (documented[d]) cls += " is-documented";
       if (d === total) cls += " is-delivery";
-      var iso = addDays(p.startDate, d);
-      var label = "Día " + d + " · " + fmtDate(iso, false) + (today ? " · hoy" : "") + (documented[d] ? " · jornada documentada" : "") + (d === total ? " · entrega" : "");
+      var label =
+        "Día " + d + ", " + weekday(iso) + " " + fmtDate(iso, false) +
+        (state === "today" ? ", hoy" : state === "future" ? ", programado" : ", transcurrido") +
+        (documented[d] ? ", jornada documentada" : "") +
+        (d === total ? ", entrega" : "");
       cells.push(
-        '<div class="' + cls + '" title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '">' +
-        '<span class="client-day__bar"></span>' +
-        '<span class="client-day__num">' + (d === total ? "★" : d) + "</span>" +
-        "</div>"
+        '<button type="button" class="' + cls + '" data-day="' + d + '" aria-pressed="false" aria-label="' + escapeHtml(label) + '">' +
+        '<span class="client-day__label">Día</span>' +
+        '<span class="client-day__num">' + pad2(d) + "</span>" +
+        '<span class="client-day__date">' + (d === total ? "Entrega" : weekday(iso) + " " + Number(iso.slice(8, 10))) + "</span>" +
+        '<span class="client-day__dot" aria-hidden="true"></span>' +
+        "</button>"
       );
     }
-    el.style.setProperty("--days", String(total + 1));
     el.innerHTML = cells.join("");
 
-    var phases = p.phases || [];
-    var hasRanges = phases.every(function (ph) { return ph.startDay != null && ph.endDay != null; });
-    if (!hasRanges) {
-      phasesEl.innerHTML = "";
-      return;
-    }
-    phasesEl.style.setProperty("--days", String(total + 1));
-    phasesEl.innerHTML = phases
-      .map(function (ph) {
-        var cls = "client-tphase";
-        if (ph.key === p.phase) cls += " is-current";
+    phasesEl.innerHTML = (p.phases || [])
+      .map(function (ph, i) {
+        var range = ph.startDay != null && ph.endDay != null
+          ? (ph.startDay === 0 ? "Inicio–" + pad2(ph.endDay) : pad2(ph.startDay) + "–" + pad2(ph.endDay))
+          : "";
         return (
-          '<div class="' + cls + '" style="grid-column:' + (ph.startDay + 1) + " / " + (ph.endDay + 2) + '">' +
-          escapeHtml(ph.label) +
+          '<div class="client-cphase' + (ph.key === p.phase ? " is-current" : "") + '" data-phase="' + escapeHtml(ph.key) + '">' +
+          '<span class="client-cphase__num">' + (i + 1) + "</span>" +
+          '<span class="client-cphase__name">' + escapeHtml(ph.label) + "</span>" +
+          (range ? '<span class="client-cphase__range">' + range + "</span>" : "") +
           "</div>"
         );
       })
-      .join("");
+      .join('<span class="client-cphase__arrow" aria-hidden="true">→</span>');
+
+    var initial = timelineState.selected;
+    if (initial == null || initial > total) {
+      initial = m.calendarState === "active" ? m.calendarDay : m.calendarState === "past_deadline" ? total : 0;
+    }
+    selectDay(initial, false);
+  }
+
+  function selectDay(d, focus) {
+    timelineState.selected = d;
+    var buttons = document.querySelectorAll("#timeline .client-day");
+    Array.prototype.forEach.call(buttons, function (b) {
+      var on = Number(b.getAttribute("data-day")) === d;
+      b.classList.toggle("is-selected", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var kickoff = document.getElementById("kickoff-btn");
+    kickoff.classList.toggle("is-selected", d === 0);
+    kickoff.setAttribute("aria-pressed", d === 0 ? "true" : "false");
+    var ph = phaseForDay(timelineState.p, d);
+    Array.prototype.forEach.call(document.querySelectorAll("#timeline-phases .client-cphase"), function (c) {
+      c.classList.toggle("is-selected", !!ph && c.getAttribute("data-phase") === ph.key);
+    });
+    renderDayPanel(d);
+    if (focus) document.getElementById("day-panel").focus({ preventScroll: true });
+  }
+
+  document.getElementById("timeline").addEventListener("click", function (e) {
+    var btn = e.target.closest(".client-day");
+    if (btn) selectDay(Number(btn.getAttribute("data-day")), false);
+  });
+  document.getElementById("kickoff-btn").addEventListener("click", function () {
+    selectDay(0, false);
+  });
+
+  function panelList(title, items, cls) {
+    if (!items.length) return "";
+    return (
+      '<div class="client-daypanel__group' + (cls ? " " + cls : "") + '">' +
+      '<div class="client-daypanel__label">' + title + "</div>" +
+      '<ul class="client-daypanel__list">' + items.join("") + "</ul>" +
+      "</div>"
+    );
+  }
+
+  function renderDayPanel(d) {
+    var p = timelineState.p;
+    var m = timelineState.m;
+    var el = document.getElementById("day-panel");
+    if (!p || !m) return;
+    var iso = addDays(p.startDate, d);
+    var state = d === 0 && m.calendarState !== "not_started" ? (m.calendarDay === 0 ? "today" : "past") : dayState(m, d);
+    var ph = phaseForDay(p, d);
+
+    var stateLabel = state === "today" ? "Hoy" : state === "future" ? "Programado" : "Transcurrido";
+    var title = d === 0 ? "Inicio del proyecto" : "Día " + pad2(d) + (d === m.totalDays ? " · Entrega" : "");
+
+    var updates = (p.dailyUpdates || []).filter(function (u) { return u.date === iso; }).map(function (u) {
+      return "<li><strong>" + escapeHtml(u.title || u.summary) + "</strong>" + (u.title && u.summary ? "<span>" + escapeHtml(u.summary) + "</span>" : "") + "</li>";
+    });
+    var completed = (p.milestones || []).filter(function (ms) { return ms.status === "done" && ms.completedAt === iso; }).map(function (ms) {
+      return "<li><strong>" + escapeHtml(ms.title) + "</strong><span>Hito aprobado y verificado</span></li>";
+    });
+    var approvals = (p.pendingApprovals || []).filter(function (a) {
+      return (state === "today" && a.status === "pending") || a.requestedAt === iso || a.decidedAt === iso;
+    }).map(function (a) {
+      var what = a.status === "pending"
+        ? (a.requestedAt === iso ? "Aprobación solicitada" : "Pendiente de tu aprobación")
+        : a.decidedAt === iso ? (a.status === "approved" ? "Aprobada" : "Rechazada") : "Aprobación solicitada";
+      return "<li><strong>" + escapeHtml(a.title) + "</strong><span>" + what + "</span></li>";
+    });
+
+    var body = "";
+    if (state === "future") {
+      var plan = (p.dailyPlan || [])[d];
+      body =
+        '<div class="client-daypanel__group is-scheduled">' +
+        '<div class="client-daypanel__label">Trabajo programado</div>' +
+        (plan ? '<p class="client-daypanel__plan">' + escapeHtml(plan) + "</p>" : '<p class="client-empty">Sin plan detallado para este día.</p>') +
+        '<p class="client-daypanel__note">Planificado, no completado. Solo se marca como hecho cuando está aprobado y verificado.</p>' +
+        "</div>";
+    } else {
+      body += panelList("Actividad verificada", updates);
+      body += panelList("Hitos completados", completed, "is-done");
+      if (state === "today" && p.currentActivity) {
+        body += '<div class="client-daypanel__group"><div class="client-daypanel__label">Trabajo en curso</div><p class="client-daypanel__plan">' + escapeHtml(p.currentActivity) + "</p></div>";
+      }
+      body += panelList("Aprobaciones", approvals, "is-approval");
+      if (!updates.length && !completed.length && !approvals.length && !(state === "today" && p.currentActivity)) {
+        body = '<p class="client-empty client-daypanel__empty">' +
+          (state === "today" ? "Aún no hay actividad publicada hoy." : "No hay actividad documentada para este día.") +
+          "</p>";
+      }
+      if (state === "today" && (p.dailyPlan || [])[d]) {
+        body += '<div class="client-daypanel__group is-scheduled"><div class="client-daypanel__label">Programado para hoy</div><p class="client-daypanel__plan">' + escapeHtml(p.dailyPlan[d]) + "</p></div>";
+      }
+    }
+
+    el.innerHTML =
+      '<div class="client-daypanel__inner">' +
+      '<div class="client-daypanel__head">' +
+      "<div>" +
+      '<div class="client-daypanel__title">' + title + "</div>" +
+      '<div class="client-daypanel__sub">' + weekday(iso) + " " + fmtDate(iso, true) + (ph ? " · " + escapeHtml(ph.label) : "") + "</div>" +
+      "</div>" +
+      '<span class="client-pill client-pill--day-' + state + '">' + stateLabel + "</span>" +
+      "</div>" +
+      body +
+      "</div>";
   }
 
   function milestoneHtml(ms) {
