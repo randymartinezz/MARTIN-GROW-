@@ -3,7 +3,7 @@
    like the iPhone's Color Tint accessibility filter set to intense red.
 
    Not a theme: the existing interface is rendered unchanged and then
-   passed through one SVG color matrix on the root element, so images,
+   passed through two click-through layers on top of it, so images,
    text, icons, charts, glass, modals and toasts are all filtered while
    luminance, shadows and contrast are kept.
 
@@ -12,12 +12,8 @@
        G' = (1 - t)·G
        B' = (1 - t)·B
    so at 100 % green and blue are suppressed, red carries the luminance
-   and black stays black. Turning it off removes the filter entirely:
+   and black stays black. Turning it off removes the layers entirely:
    the page is exactly as before.
-
-   The filter is set on <html>. A filter on the root element does not
-   become the containing block of fixed elements, so fixed positioning,
-   scrolling, dialogs and drag-and-drop behave as without it.
 
    Used only by /admin (the internal CRM). The public site and the
    Client Portal never load this file.
@@ -25,10 +21,11 @@
 (function (root) {
   "use strict";
 
-  var FILTER_ID = "mg-night-filter";
-  var SVG_NS = "http://www.w3.org/2000/svg";
-  var matrixEl = null;
+  var LAYER_GRAY = "mg-night-gray";
+  var LAYER_RED = "mg-night-red";
 
+  // The same transform, written as the color matrix it is equivalent to
+  // (used by the tests and as documentation).
   function matrix(t) {
     var k = 1 - t;
     var r = function (n) { return Math.round(n * 10000) / 10000; };
@@ -40,23 +37,24 @@
     ].join(" ");
   }
 
-  function ensureFilter() {
-    if (matrixEl) return matrixEl;
-    var svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    svg.setAttribute("width", "0");
-    svg.setAttribute("height", "0");
-    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;";
-    var filter = document.createElementNS(SVG_NS, "filter");
-    filter.setAttribute("id", FILTER_ID);
-    filter.setAttribute("color-interpolation-filters", "sRGB");
-    matrixEl = document.createElementNS(SVG_NS, "feColorMatrix");
-    matrixEl.setAttribute("type", "matrix");
-    filter.appendChild(matrixEl);
-    svg.appendChild(filter);
-    document.body.appendChild(svg);
-    return matrixEl;
+  // Two fixed, click-through layers above everything:
+  //   1. backdrop-filter: grayscale(t)  -> luminance (Rec. 709 weights)
+  //   2. multiply by rgb(255, 255(1-t), 255(1-t)) -> keeps red, removes
+  //      green and blue in proportion to t; black stays black.
+  // Nothing is set on the page itself, so fixed positioning, scrolling,
+  // dialogs and drag-and-drop are untouched, and removing the layers
+  // restores the exact original rendering. Works in Safari and Chrome
+  // (SVG url() filters on the root element are ignored by Safari).
+  function layer(id, css) {
+    var el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement("div");
+      el.id = id;
+      el.setAttribute("aria-hidden", "true");
+      el.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647;" + css;
+      document.documentElement.appendChild(el);
+    }
+    return el;
   }
 
   function clampIntensity(v) {
@@ -70,13 +68,21 @@
     var html = document.documentElement;
     var t = clampIntensity(intensity) / 100;
     if (!on || t === 0) {
-      html.style.removeProperty("filter");
-      html.classList.remove("mg-night");
+      [LAYER_GRAY, LAYER_RED].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.parentNode.removeChild(el);
+      });
+      html.classList.remove("mg-night-on");
       return;
     }
-    ensureFilter().setAttribute("values", matrix(t));
-    html.style.setProperty("filter", "url(#" + FILTER_ID + ")");
-    html.classList.add("mg-night");
+    var gray = layer(LAYER_GRAY, "background:transparent;");
+    var f = "grayscale(" + t + ")";
+    gray.style.setProperty("-webkit-backdrop-filter", f);
+    gray.style.setProperty("backdrop-filter", f);
+    var red = layer(LAYER_RED, "mix-blend-mode:multiply;");
+    var gb = Math.round(255 * (1 - t));
+    red.style.backgroundColor = "rgb(255," + gb + "," + gb + ")";
+    html.classList.add("mg-night-on");
   }
 
   var api = { apply: apply, matrix: matrix, clampIntensity: clampIntensity };
