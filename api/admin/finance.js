@@ -18,8 +18,30 @@
                       name, amount, currency, ..., kind, category}
    PATCH r=recurring {id, version, from?, ...fields, endMonth?, archived?}
    GET   r=projects                  client projects, for linking
-   PATCH r=categories {version, categories:[{id?, name, archived?}]}  owner
+   GET   r=concepts                  concepts (expense names) already used
+   PATCH r=categories {version, categories:[{id?, name, archived?}]}  gastos
    GET   r=audit                     owner
+
+   Phase 2 — revenue and summary
+   GET   r=summary&month=             8 figures + 6-month history       ver
+   GET   r=payments&month=            payments of the month        ver|ingresos
+   GET   r=receivables                won deals: contract, collected,
+                                      balance                      ver|ingresos
+   GET   r=deals                      deals a payment can go to        ingresos
+   POST  r=payment {oppId, type, amount, currency, fxRate?, fxDate?, date,
+                    method, reference?, notes?}                       ingresos
+   PATCH r=payment {id, version, ...fields} or {id, version, archived}
+   PATCH r=contract {oppId, fxRate, fxDate}  rate of a DOP contract  ingresos
+
+   Phase 3 — budget and projections
+   GET   r=budget&month=              planned vs actual per category
+                                                         ver|proyecciones
+   PATCH r=budget {month, version, amounts:{category: amount}}       owner
+   GET   r=projections&month=         break-even inputs, targets,
+                                      month-end estimate         proyecciones
+   PATCH r=target {month, revenue, profit}                             owner
+   PATCH r=rates {commissionPct, processingPct}                        owner
+   GET   r=profitability              per project              ver|proyecciones
 
    Access, enforced here on every call:
      owner      everything
@@ -32,6 +54,7 @@
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const fin = require("../_lib/finance");
+const rev = require("../_lib/finance-revenue");
 
 const STATUS_FOR = {
   not_found: 404,
@@ -92,6 +115,8 @@ module.exports = async (req, res) => {
         permissions: { owner: !!can.owner, ver: !!can.ver, gastos: !!can.gastos, ingresos: !!can.ingresos, proyecciones: !!can.proyecciones },
         categories: settings.categories,
         settingsVersion: settings.version,
+        commissionPct: settings.commissionPct,
+        processingPct: settings.processingPct,
         currentMonth: fin.currentMonth(),
       });
       return;
@@ -163,11 +188,117 @@ module.exports = async (req, res) => {
       return;
     }
 
+    if (r === "concepts" && req.method === "GET") {
+      if (!can.ver && !can.gastos) return deny();
+      res.status(200).json({ concepts: await fin.listConcepts() });
+      return;
+    }
+
     if (r === "categories" && req.method === "PATCH") {
-      if (!can.owner) return deny();
+      if (!can.gastos) return deny();
       const result = await fin.updateCategories(body.categories, body.version, by);
       if (result.error) return fail(res, result);
       res.status(200).json({ categories: result.settings.categories, settingsVersion: result.settings.version });
+      return;
+    }
+
+    const month = (req.query && req.query.month) || fin.currentMonth();
+    const needMonth = () => {
+      if (fin.isMonth(month)) return true;
+      res.status(400).json({ error: "invalid_month" });
+      return false;
+    };
+
+    if (r === "summary" && req.method === "GET") {
+      if (!can.ver) return deny();
+      if (!needMonth()) return;
+      res.status(200).json(await rev.summary(month, by));
+      return;
+    }
+
+    if (r === "payments" && req.method === "GET") {
+      if (!can.ver && !can.ingresos) return deny();
+      if (!needMonth()) return;
+      res.status(200).json({ month, payments: await rev.paymentsInMonth(month) });
+      return;
+    }
+
+    if (r === "receivables" && req.method === "GET") {
+      if (!can.ver && !can.ingresos) return deny();
+      res.status(200).json({ deals: await rev.receivables() });
+      return;
+    }
+
+    if (r === "deals" && req.method === "GET") {
+      if (!can.ingresos) return deny();
+      res.status(200).json({ deals: await rev.payableDeals() });
+      return;
+    }
+
+    if (r === "payment" && (req.method === "POST" || req.method === "PATCH")) {
+      if (!can.ingresos) return deny();
+      const keys = ["oppId", "type", "amount", "currency", "fxRate", "fxDate", "date", "method", "reference", "notes"];
+      const result = req.method === "POST"
+        ? await rev.createPayment(pick(body, keys), by)
+        : await rev.updatePayment(body.id, pick(body, keys.filter((k) => k !== "oppId" && k !== "reference").concat(["archived"])), body.version, by);
+      if (result.error) {
+        res.status(result.error === "duplicate_reference" ? 409 : STATUS_FOR[result.error] || 400).json({ error: result.error });
+        return;
+      }
+      res.status(200).json(result);
+      return;
+    }
+
+    if (r === "contract" && req.method === "PATCH") {
+      if (!can.ingresos) return deny();
+      const result = await rev.setContractRate(body.oppId, body, by);
+      if (result.error) return fail(res, result);
+      res.status(200).json(result);
+      return;
+    }
+
+    if (r === "budget") {
+      if (req.method === "GET") {
+        if (!can.ver && !can.proyecciones) return deny();
+        if (!needMonth()) return;
+        res.status(200).json(await rev.budgetView(month, by));
+        return;
+      }
+      if (req.method === "PATCH") {
+        if (!can.owner) return deny();
+        const result = await rev.setBudget(body.month, body.amounts, body.version, by);
+        if (result.error) return fail(res, result);
+        res.status(200).json(result);
+        return;
+      }
+    }
+
+    if (r === "projections" && req.method === "GET") {
+      if (!can.proyecciones) return deny();
+      if (!needMonth()) return;
+      res.status(200).json(await rev.projections(month, by));
+      return;
+    }
+
+    if (r === "target" && req.method === "PATCH") {
+      if (!can.owner) return deny();
+      const result = await rev.setTarget(body.month, body, by);
+      if (result.error) return fail(res, result);
+      res.status(200).json(result);
+      return;
+    }
+
+    if (r === "rates" && req.method === "PATCH") {
+      if (!can.owner) return deny();
+      const result = await rev.setRates(body, by);
+      if (result.error) return fail(res, result);
+      res.status(200).json({ commissionPct: result.settings.commissionPct, processingPct: result.settings.processingPct });
+      return;
+    }
+
+    if (r === "profitability" && req.method === "GET") {
+      if (!can.ver && !can.proyecciones) return deny();
+      res.status(200).json({ projects: await rev.projectProfitability() });
       return;
     }
 

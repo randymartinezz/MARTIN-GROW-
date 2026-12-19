@@ -31,7 +31,7 @@ module.exports = async (req, res) => {
   if (req.method === "GET") {
     const users = await store.listUsers();
     res.status(200).json({
-      users: users.map((u) => ({ username: u.username, displayName: u.displayName || "", role: u.role, disabled: !!u.disabled, createdAt: u.createdAt, finance: u.role === "owner" ? null : fin.cleanPermissions(u.finance) })),
+      users: users.map((u) => ({ username: u.username, displayName: u.displayName || "", role: u.role, disabled: !!u.disabled, createdAt: u.createdAt, finance: u.role === "owner" ? null : fin.permissionsOf(u) })),
     });
     return;
   }
@@ -89,7 +89,7 @@ module.exports = async (req, res) => {
 
     // Finance permissions (Finanzas): granted by the owner, per account.
     if (body.finance && typeof body.finance === "object") {
-      const before = fin.cleanPermissions(target.finance);
+      const before = fin.permissionsOf(target);
       target.finance = fin.cleanPermissions(body.finance);
       await store.saveUser(targetUsername, target);
       await fin.audit(session.username, "permissions_updated", "user", target.username, { finance: [before, target.finance] });

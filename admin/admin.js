@@ -3280,13 +3280,15 @@
   /* ------------------------------ Finanzas ------------------------------ */
   // Internal and confidential. The server checks every permission; the
   // page only hides what the account can't use.
-  var finTab = "gastos";
+  var finTab = "";
   var finMonth = null;
   var finMeta = null;       // {permissions, categories, settingsVersion, currentMonth}
   var finProjects = null;
   var finData = null;       // last month payload
   var finTemplates = [];
   var finEditing = null;    // expense being edited
+  var finView = "concepto"; // "concepto" (unified) or "detalle"
+  var finConcepts = [];
   var finRecEditing = null; // template being edited
   var FIN_STATUS = { pagado: "Pagado", pendiente: "Pendiente", planificado: "Planificado" };
   var FIN_FREQ = { mensual: "Mensual", trimestral: "Trimestral", anual: "Anual" };
@@ -3355,6 +3357,7 @@
       if (!finMonth) finMonth = finMeta.currentMonth;
       Array.prototype.forEach.call(document.querySelectorAll("[data-fin-write]"), function (el) { el.hidden = !canWrite(); });
       Array.prototype.forEach.call(document.querySelectorAll("[data-fin-owner]"), function (el) { el.hidden = !finMeta.permissions.owner; });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-fin-income]"), function (el) { el.hidden = !finMeta.permissions.ingresos; });
       fillCategorySelects();
     });
   }
@@ -3398,31 +3401,53 @@
     return p ? p.name : id;
   }
 
+  function finTabsAllowed() {
+    var p = finMeta.permissions;
+    var tabs = [];
+    if (p.ver) tabs.push("resumen");
+    if (p.ver || p.ingresos) tabs.push("ingresos");
+    if (p.ver || p.gastos) tabs.push("gastos", "recurrentes");
+    if (p.ver || p.proyecciones) tabs.push("presupuesto");
+    if (p.proyecciones) tabs.push("proyecciones");
+    if (p.owner) tabs.push("historial");
+    return tabs;
+  }
+
   function showFinance(sub) {
     var start = finMeta ? Promise.resolve() : finLoadMeta();
     start.then(function () {
-      var tabs = ["gastos", "recurrentes"].concat(finMeta.permissions.owner ? ["historial"] : []);
-      finTab = tabs.indexOf(sub) !== -1 ? sub : tabs.indexOf(finTab) !== -1 ? finTab : "gastos";
+      var tabs = finTabsAllowed();
+      finTab = tabs.indexOf(sub) !== -1 ? sub : tabs.indexOf(finTab) !== -1 ? finTab : tabs[0];
       Array.prototype.forEach.call(document.querySelectorAll("[data-fin-tab]"), function (b) {
-        var on = b.getAttribute("data-fin-tab") === finTab;
+        var t = b.getAttribute("data-fin-tab");
+        b.hidden = tabs.indexOf(t) === -1;
+        var on = t === finTab;
         b.classList.toggle("is-active", on);
         b.setAttribute("aria-selected", on ? "true" : "false");
       });
       Array.prototype.forEach.call(document.querySelectorAll("[data-fin-panel]"), function (p) {
         p.hidden = p.getAttribute("data-fin-panel") !== finTab;
       });
+      document.getElementById("fin-monthbar").hidden = finTab === "recurrentes" || finTab === "historial";
       var hash = "#/finance/" + finTab;
       if (window.location.hash !== hash) history.replaceState(null, "", hash);
-      loadFinProjects().then(function () {
-        if (finTab === "gastos") loadFinMonth();
-        if (finTab === "recurrentes") loadFinTemplates();
-        if (finTab === "historial") loadFinAudit();
-      });
+      loadFinProjects().then(loadFinTab);
     }).catch(function () {
       var e = document.getElementById("fin-error");
       e.textContent = "No se pudo abrir Finanzas.";
       show(e);
     });
+  }
+
+  function loadFinTab() {
+    document.getElementById("fin-month-label").textContent = monthLabel(finMonth);
+    if (finTab === "resumen") loadFinSummary();
+    if (finTab === "ingresos") loadFinIncome();
+    if (finTab === "gastos") loadFinMonth();
+    if (finTab === "recurrentes") loadFinTemplates();
+    if (finTab === "presupuesto") loadFinBudget();
+    if (finTab === "proyecciones") loadFinProjections();
+    if (finTab === "historial") loadFinAudit();
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-fin-tab]"), function (b) {
     b.addEventListener("click", function () { showFinance(b.getAttribute("data-fin-tab")); });
@@ -3507,11 +3532,99 @@
       if (q && (e.name + " " + (e.vendor || "") + " " + (e.description || "")).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
-    rows.forEach(function (e) { list.appendChild(finRow(e)); });
+    if (finView === "concepto") renderConcepts(list, rows);
+    else rows.forEach(function (e) { list.appendChild(finRow(e)); });
     var empty = document.getElementById("fin-empty");
     empty.textContent = finData.expenses.length ? "Ningún gasto coincide con los filtros." : "No hay gastos registrados en este mes.";
     empty.hidden = rows.length > 0;
   }
+
+  // Unified view: one line per concept (same name, case-insensitive)
+  // inside its category, with the month's total.
+  function renderConcepts(list, rows) {
+    var cats = {};
+    rows.forEach(function (e) {
+      var c = cats[e.category] || (cats[e.category] = { total: 0, concepts: {} });
+      var key = e.name.trim().toLowerCase();
+      var k = c.concepts[key] || (c.concepts[key] = { name: e.name.trim(), total: 0, paid: 0, unpaid: 0, planned: 0, count: 0, dop: false });
+      if (!e.archived) {
+        c.total += e.amountUsdCents;
+        k.total += e.amountUsdCents;
+        if (e.status === "pagado") k.paid += e.amountUsdCents;
+        else if (e.status === "pendiente") k.unpaid += e.amountUsdCents;
+        else k.planned += e.amountUsdCents;
+      }
+      k.count += 1;
+      if (e.currency === "DOP") k.dop = true;
+    });
+    Object.keys(cats).sort(function (a, b) { return cats[b].total - cats[a].total; }).forEach(function (id) {
+      var c = cats[id];
+      var group = document.createElement("section");
+      group.className = "fin-group";
+      var head = document.createElement("div");
+      head.className = "fin-group__head";
+      var hn = document.createElement("span"); hn.textContent = catName(id);
+      var ht = document.createElement("b"); ht.textContent = usd(c.total);
+      head.appendChild(hn); head.appendChild(ht);
+      group.appendChild(head);
+      Object.keys(c.concepts).map(function (k) { return c.concepts[k]; })
+        .sort(function (a, b) { return b.total - a.total; })
+        .forEach(function (k) {
+          var row = document.createElement("button");
+          row.type = "button";
+          row.className = "fin-concept";
+          row.title = "Ver el detalle de " + k.name;
+          var name = document.createElement("span"); name.className = "fin-concept__name"; name.textContent = k.name;
+          var meta = document.createElement("small");
+          var bits = [];
+          if (k.count > 1) bits.push(k.count + " registros");
+          if (k.unpaid) bits.push("por pagar " + usd(k.unpaid));
+          if (k.planned) bits.push("planificado " + usd(k.planned));
+          if (!k.unpaid && !k.planned && k.paid) bits.push("pagado");
+          if (k.dop) bits.push("incluye DOP");
+          meta.textContent = bits.join(" · ");
+          name.appendChild(meta);
+          var total = document.createElement("span"); total.className = "fin-concept__total"; total.textContent = usd(k.total);
+          row.appendChild(name); row.appendChild(total);
+          row.addEventListener("click", function () {
+            document.getElementById("fin-search").value = k.name;
+            setFinView("detalle");
+          });
+          group.appendChild(row);
+        });
+      list.appendChild(group);
+    });
+  }
+
+  function setFinView(v) {
+    finView = v;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-fin-view]"), function (b) {
+      b.classList.toggle("is-active", b.getAttribute("data-fin-view") === v);
+    });
+    renderFinList();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-fin-view]"), function (b) {
+    b.addEventListener("click", function () { setFinView(b.getAttribute("data-fin-view")); });
+  });
+
+  function loadConcepts() {
+    return api("/api/admin/finance?r=concepts").then(function (res) {
+      if (!res.ok) return;
+      finConcepts = res.data.concepts;
+      var dl = document.getElementById("fin-concepts");
+      dl.innerHTML = "";
+      finConcepts.forEach(function (c) { var o = document.createElement("option"); o.value = c.name; dl.appendChild(o); });
+    });
+  }
+  // Picking a known concept fills its usual category.
+  ["fexp", "frec"].forEach(function (p) {
+    document.getElementById(p + "-name").addEventListener("change", function () {
+      var v = this.value.trim().toLowerCase();
+      var hit = finConcepts.filter(function (c) { return c.name.toLowerCase() === v; })[0];
+      var sel = document.getElementById(p + "-category");
+      if (hit && Array.prototype.some.call(sel.options, function (o) { return o.value === hit.category; })) sel.value = hit.category;
+    });
+  });
 
   function finRow(e) {
     var row = document.createElement("button");
@@ -3542,9 +3655,9 @@
     document.getElementById(id).addEventListener(id === "fin-search" ? "input" : "change", renderFinList);
   });
   document.getElementById("fin-show-archived").addEventListener("change", loadFinMonth);
-  document.getElementById("fin-prev").addEventListener("click", function () { finMonth = shiftMonth(finMonth, -1); loadFinMonth(); });
-  document.getElementById("fin-next").addEventListener("click", function () { finMonth = shiftMonth(finMonth, 1); loadFinMonth(); });
-  document.getElementById("fin-this-month").addEventListener("click", function () { finMonth = finMeta.currentMonth; loadFinMonth(); });
+  document.getElementById("fin-prev").addEventListener("click", function () { finMonth = shiftMonth(finMonth, -1); loadFinTab(); });
+  document.getElementById("fin-next").addEventListener("click", function () { finMonth = shiftMonth(finMonth, 1); loadFinTab(); });
+  document.getElementById("fin-this-month").addEventListener("click", function () { finMonth = finMeta.currentMonth; loadFinTab(); });
 
   /* Modal de gasto */
   var fexpModal = document.getElementById("fexp-modal-backdrop");
@@ -3576,6 +3689,7 @@
   });
 
   function openExpense(e) {
+    loadConcepts();
     finEditing = e || null;
     fexpForm.reset();
     hide(document.getElementById("fexp-error"));
@@ -3642,6 +3756,8 @@
     paidAt: "fecha de pago", kind: "tipo", projectId: "proyecto", receiptUrl: "recibo", notes: "notas", archived: "archivado",
     endMonth: "último mes", dayOfMonth: "día", appliesFrom: "aplica desde", recurringId: "plantilla", month: "mes", finance: "permisos",
     categories: "categorías", name_: "nombre", frequency: "frecuencia", startMonth: "primer mes",
+    oppId: "oportunidad", type: "tipo", method: "método", revenueCents: "meta de ingresos", profitCents: "meta de utilidad",
+    commissionPct: "comisión %", processingPct: "procesamiento %", amounts: "montos",
   };
   function finFieldLabel(f) { return FIN_FIELD_LABELS[f] || f; }
 
@@ -3743,6 +3859,7 @@
   var frecModal = document.getElementById("frec-modal-backdrop");
   var frecForm = document.getElementById("frec-form");
   function openRecurring(t) {
+    loadConcepts();
     finRecEditing = t || null;
     frecForm.reset();
     hide(document.getElementById("frec-error"));
@@ -3892,10 +4009,13 @@
     expense_created: "Gasto creado", expense_updated: "Gasto actualizado", expense_archived: "Gasto archivado", expense_restored: "Gasto restaurado",
     recurring_created: "Recurrente creado", recurring_updated: "Recurrente actualizado", recurring_generated: "Gasto recurrente generado",
     categories_updated: "Categorías actualizadas", permissions_updated: "Permisos de Finanzas cambiados",
+    payment_created: "Pago registrado", payment_updated: "Pago actualizado", payment_voided: "Pago anulado", payment_restored: "Pago restaurado",
+    contract_rate_set: "Tasa de contrato fijada", budget_updated: "Presupuesto actualizado", target_updated: "Metas actualizadas", rates_updated: "Porcentajes actualizados",
   };
   function auditValue(f, v) {
     if (v === null || v === undefined || v === "") return "—";
-    if (f === "amountUsdCents" || f === "amountCents") return (v / 100).toFixed(2);
+    if (f === "amountUsdCents" || f === "amountCents" || f === "revenueCents" || f === "profitCents") return (v / 100).toFixed(2);
+    if (f === "amounts" && typeof v === "object") return Object.keys(v).map(function (k) { return catName(k) + " " + (v[k] / 100).toFixed(2); }).join(", ") || "vacío";
     if (f === "category") return catName(v);
     if (f === "finance" && typeof v === "object") return Object.keys(v).filter(function (k) { return v[k]; }).join(", ") || "sin acceso";
     if (Array.isArray(v)) return v.join(", ");
@@ -3930,6 +4050,652 @@
       document.getElementById("fin-audit-empty").hidden = res.data.entries.length > 0;
     });
   }
+
+  /* Finanzas · Resumen */
+  function pctText(r) { return r === null || r === undefined ? "—" : (Math.round(r * 1000) / 10).toFixed(1).replace(".", ",") + "%"; }
+  function signClass(c) { return c < 0 ? "is-neg" : c > 0 ? "is-pos" : ""; }
+  function kpiCard(label, tag, value, note, cls) {
+    var d = document.createElement("div");
+    d.className = "fin-kpi" + (cls ? " " + cls : "");
+    var l = document.createElement("span"); l.textContent = label;
+    var v = document.createElement("b"); v.textContent = value;
+    var n = document.createElement("small"); n.textContent = note || "\u00a0";
+    if (tag) { var t = document.createElement("em"); t.className = "fin-tag fin-tag--" + tag[0]; t.textContent = tag[1]; n.insertBefore(document.createTextNode(" "), n.firstChild); n.insertBefore(t, n.firstChild); }
+    d.appendChild(l); d.appendChild(v); d.appendChild(n);
+    return d;
+  }
+  function progressBar(ratio) {
+    var w = document.createElement("div"); w.className = "fin-progress";
+    var i = document.createElement("i"); i.style.width = Math.max(0, Math.min(100, Math.round((ratio || 0) * 100))) + "%";
+    w.appendChild(i);
+    return w;
+  }
+
+  function loadFinSummary() {
+    var box = document.getElementById("fin-sum-kpis");
+    box.innerHTML = "";
+    for (var i = 0; i < 8; i++) { var sk = kpiCard("Cargando", null, "—", ""); sk.querySelector("b").classList.add("is-loading"); box.appendChild(sk); }
+    var month = finMonth;
+    api("/api/admin/finance?r=summary&month=" + month).then(function (res) {
+      if (month !== finMonth) return;
+      box.innerHTML = "";
+      if (!res.ok) { box.innerHTML = '<p class="admin-error-text">No se pudo cargar el resumen financiero.</p>'; return; }
+      var d = res.data, c = d.current;
+      box.appendChild(kpiCard("Ventas contratadas", ["contract", "Contratado"], usd(c.contractedUsdCents),
+        c.contractedCount + (c.contractedCount === 1 ? " venta ganada" : " ventas ganadas") + (c.contractedWithoutValue ? " · " + c.contractedWithoutValue + " sin tasa o valor" : "")));
+      box.appendChild(kpiCard("Cobrado", ["real", "Real"], usd(c.collectedUsdCents), c.refundsUsdCents ? "Reembolsos restados: " + usd(c.refundsUsdCents) : "Pagos registrados en el mes"));
+      box.appendChild(kpiCard("Por cobrar", ["date", "A la fecha"], usd(d.receivableUsdCents), d.receivableDeals + (d.receivableDeals === 1 ? " venta con saldo" : " ventas con saldo") + (d.dealsWithoutRate ? " · " + d.dealsWithoutRate + " en DOP sin tasa" : "")));
+      box.appendChild(kpiCard("Gastos operativos", null, usd(c.expensesUsdCents), "Pagados " + usd(c.expensesPaidUsdCents)));
+      box.appendChild(kpiCard("Utilidad operativa", ["proj", "Proyectado"], usd(c.projectedProfitUsdCents), "Contratado − gastos", signClass(c.projectedProfitUsdCents)));
+      box.appendChild(kpiCard("Flujo de caja", ["real", "Real"], usd(c.cashFlowUsdCents), "Cobrado − gastos pagados", signClass(c.cashFlowUsdCents)));
+      box.appendChild(kpiCard("Margen operativo", ["proj", "Proyectado"], c.marginRatio === null ? "Sin ventas" : pctText(c.marginRatio), "Utilidad ÷ ventas contratadas", c.marginRatio === null ? "" : signClass(c.marginRatio)));
+      var goal = kpiCard("Meta del mes", null, d.target && d.target.revenue.target ? pctText(d.target.revenue.ratio) : "Sin meta",
+        d.target && d.target.revenue.target ? usd(d.target.revenue.actual) + " de " + usd(d.target.revenue.target) + " cobrados" : (finMeta.permissions.owner ? "Defínela en Proyecciones" : "El dueño aún no la define"));
+      if (d.target && d.target.revenue.target) goal.appendChild(progressBar(d.target.revenue.ratio));
+      box.appendChild(goal);
+      renderFinChart(d.history);
+    });
+  }
+
+  var finChartHistory = null, finChartTimer = null;
+  window.addEventListener("resize", function () {
+    if (!finChartHistory || finTab !== "resumen") return;
+    clearTimeout(finChartTimer);
+    finChartTimer = setTimeout(function () { renderFinChart(finChartHistory); }, 150);
+  });
+  function renderFinChart(history) {
+    finChartHistory = history;
+    var wrap = document.getElementById("fin-chart");
+    var W = Math.max(280, Math.round(wrap.clientWidth || wrap.parentNode.clientWidth || 720)), H = 240, padL = 52, padR = 8, padT = 12, padB = 30;
+    var max = 0;
+    history.forEach(function (m) { max = Math.max(max, m.contractedUsdCents, m.collectedUsdCents, m.expensesUsdCents); });
+    var step = niceStep(max / 4);
+    var top = Math.max(step * 4, step);
+    var plotH = H - padT - padB, plotW = W - padL - padR;
+    var groupW = plotW / history.length;
+    var barW = Math.min(18, (groupW - 16) / 3);
+    var series = [["contractedUsdCents", "is-contracted", "Contratado"], ["collectedUsdCents", "is-collected", "Cobrado"], ["expensesUsdCents", "is-expenses", "Gastos"]];
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" class="fin-chart__svg">';
+    for (var g = 0; g <= 4; g++) {
+      var y = padT + plotH - (plotH * g) / 4;
+      svg += '<line class="fin-chart__grid" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '"/>';
+      svg += '<text class="fin-chart__axis" x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end">' + shortUsd((top * g) / 4) + "</text>";
+    }
+    history.forEach(function (m, i) {
+      var gx = padL + groupW * i + (groupW - (barW * 3 + 4)) / 2;
+      series.forEach(function (s, k) {
+        var v = Math.max(0, m[s[0]]);
+        var h = top ? (v / top) * plotH : 0;
+        var x = gx + k * (barW + 2);
+        var y0 = padT + plotH - h;
+        if (h > 0) svg += '<path class="fin-chart__bar ' + s[1] + '" d="' + roundedTop(x, y0, barW, h, Math.min(4, h)) + '"/>';
+      });
+      svg += '<rect class="fin-chart__hit" data-i="' + i + '" x="' + (padL + groupW * i) + '" y="' + padT + '" width="' + groupW + '" height="' + plotH + '"/>';
+      var p = m.month.split("-");
+      svg += '<text class="fin-chart__axis" x="' + (padL + groupW * i + groupW / 2) + '" y="' + (H - 10) + '" text-anchor="middle">' + MONTHS_ES[Number(p[1]) - 1].slice(0, 3) + "</text>";
+    });
+    svg += '<line class="fin-chart__base" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '"/></svg>';
+    wrap.innerHTML = svg + '<div class="fin-chart__tip" hidden></div>';
+    var tip = wrap.querySelector(".fin-chart__tip");
+    Array.prototype.forEach.call(wrap.querySelectorAll(".fin-chart__hit"), function (r) {
+      r.addEventListener("mouseenter", function () {
+        var m = history[Number(r.getAttribute("data-i"))];
+        tip.innerHTML = "";
+        var t = document.createElement("b"); t.textContent = monthLabel(m.month); tip.appendChild(t);
+        series.forEach(function (s) {
+          var row = document.createElement("div");
+          var dot = document.createElement("i"); dot.className = s[1];
+          row.appendChild(dot); row.appendChild(document.createTextNode(s[2] + ": " + usd(m[s[0]])));
+          tip.appendChild(row);
+        });
+        var rect = r.getBoundingClientRect(), box = wrap.getBoundingClientRect();
+        tip.hidden = false;
+        var left = rect.left - box.left + rect.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(0, Math.min(box.width - tip.offsetWidth, left)) + "px";
+        r.classList.add("is-hover");
+      });
+      r.addEventListener("mouseleave", function () { tip.hidden = true; r.classList.remove("is-hover"); });
+    });
+    var tbody = document.getElementById("fin-chart-tbody");
+    tbody.innerHTML = "";
+    history.slice().reverse().forEach(function (m) {
+      var tr = document.createElement("tr");
+      [monthLabel(m.month), usd(m.contractedUsdCents), usd(m.collectedUsdCents), usd(m.expensesUsdCents), usd(m.cashFlowUsdCents)].forEach(function (v) {
+        var td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+  function niceStep(v) {
+    if (!(v > 0)) return 10000;
+    var p = Math.pow(10, Math.floor(Math.log10(v)));
+    var n = v / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+  }
+  function shortUsd(c) {
+    var v = c / 100;
+    if (v >= 1000) return "$" + (Math.round(v / 100) / 10).toString().replace(".0", "") + "k";
+    return "$" + Math.round(v);
+  }
+  function roundedTop(x, y, w, h, r) {
+    return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y + "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z";
+  }
+  document.getElementById("fin-chart-toggle").addEventListener("click", function () {
+    var t = document.getElementById("fin-chart-table");
+    var on = t.hidden;
+    t.hidden = !on;
+    document.getElementById("fin-chart").hidden = on;
+    this.textContent = on ? "Ver gráfico" : "Ver tabla";
+    this.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+
+  /* Finanzas · Ingresos */
+  var PAY_TYPES = { anticipo: "Anticipo", parcial: "Pago parcial", final: "Pago final", reembolso: "Reembolso", otro: "Otro" };
+  var PAY_METHODS = { transferencia: "Transferencia", efectivo: "Efectivo", tarjeta: "Tarjeta", stripe: "Stripe", otro: "Otro" };
+  var PAY_STATUS = { sin_registrar: "Sin registrar", pendiente: "Pendiente", parcial: "Parcial", pagado: "Pagado" };
+  var finDeals = [];
+  var finPayEditing = null;
+  var finContractDeal = null;
+  Object.assign(FIN_ERRORS, {
+    invalid_opportunity: "Elige la oportunidad del pago.",
+    opportunity_lost: "Esa oportunidad está perdida.",
+    invalid_payment_type: "Elige el tipo de pago.",
+    invalid_method: "Elige el método de pago.",
+    duplicate_reference: "Ya hay un pago con esa referencia y método. No se registró de nuevo.",
+    not_dop: "Esa venta no está en DOP.",
+    invalid_percent: "Usa un porcentaje entre 0 y 100.",
+    invalid_month: "Mes no válido.",
+  });
+
+  function loadFinIncome() {
+    var month = finMonth;
+    var pl = document.getElementById("fin-pay-list"), dl = document.getElementById("fin-deal-list");
+    pl.innerHTML = '<p class="admin-empty">Cargando…</p>';
+    ["fin-inc-collected", "fin-inc-refunds", "fin-inc-receivable"].forEach(function (id) { document.getElementById(id).classList.add("is-loading"); });
+    Promise.all([
+      api("/api/admin/finance?r=payments&month=" + month),
+      api("/api/admin/finance?r=receivables"),
+    ]).then(function (out) {
+      if (month !== finMonth) return;
+      ["fin-inc-collected", "fin-inc-refunds", "fin-inc-receivable"].forEach(function (id) { document.getElementById(id).classList.remove("is-loading"); });
+      var pr = out[0], rr = out[1];
+      pl.innerHTML = "";
+      if (!pr.ok || !rr.ok) { pl.innerHTML = '<p class="admin-error-text">No se pudieron cargar los ingresos.</p>'; return; }
+      var pays = pr.data.payments;
+      var live = pays.filter(function (p) { return !p.archived; });
+      var collected = live.reduce(function (s, p) { return s + (p.type === "reembolso" ? -p.amountUsdCents : p.amountUsdCents); }, 0);
+      var refunds = live.filter(function (p) { return p.type === "reembolso"; }).reduce(function (s, p) { return s + p.amountUsdCents; }, 0);
+      document.getElementById("fin-inc-collected").textContent = usd(collected);
+      document.getElementById("fin-inc-collected-note").textContent = live.length + (live.length === 1 ? " pago" : " pagos") + " en el mes";
+      document.getElementById("fin-inc-refunds").textContent = usd(refunds);
+      pays.forEach(function (p) { pl.appendChild(payRow(p)); });
+      document.getElementById("fin-pay-empty").hidden = pays.length > 0;
+      var deals = rr.data.deals;
+      var bal = deals.reduce(function (s, d) { return s + (d.balanceUsdCents || 0); }, 0);
+      document.getElementById("fin-inc-receivable").textContent = usd(bal);
+      var noRate = deals.filter(function (d) { return d.contractUsdCents === null && d.value !== null; }).length;
+      document.getElementById("fin-inc-receivable-note").textContent = deals.filter(function (d) { return d.balanceUsdCents > 0; }).length + " ventas con saldo" + (noRate ? " · " + noRate + " en DOP sin tasa" : "");
+      dl.innerHTML = "";
+      deals.forEach(function (d) { dl.appendChild(dealRow(d)); });
+      document.getElementById("fin-deal-empty").hidden = deals.length > 0;
+    });
+  }
+
+  function payRow(p) {
+    var row = document.createElement("button");
+    row.type = "button";
+    row.className = "fin-row" + (p.archived ? " is-archived" : "");
+    var date = document.createElement("span"); date.className = "fin-row__date"; date.textContent = fmtDay(p.date);
+    var main = document.createElement("span"); main.className = "fin-row__main";
+    var b = document.createElement("b"); b.textContent = (p.client || "Cliente") + (p.oppTitle && p.oppTitle !== p.client ? " · " + p.oppTitle : "");
+    var sm = document.createElement("small"); sm.textContent = [PAY_TYPES[p.type], PAY_METHODS[p.method], p.reference ? "Ref. " + p.reference : ""].filter(Boolean).join(" · ");
+    main.appendChild(b); main.appendChild(sm);
+    var pill = document.createElement("span");
+    pill.className = "admin-pill fin-pill fin-pill--" + (p.archived ? "archivado" : p.type === "reembolso" ? "pendiente" : "pagado");
+    pill.textContent = p.archived ? "Anulado" : p.type === "reembolso" ? "Reembolso" : "Cobrado";
+    var amt = document.createElement("span"); amt.className = "fin-row__amount" + (p.type === "reembolso" ? " is-neg" : "");
+    amt.textContent = (p.type === "reembolso" ? "−" : "") + usd(p.amountUsdCents);
+    if (p.currency === "DOP") { var o = document.createElement("small"); o.textContent = amountIn(p.amountCents, "DOP") + " · tasa " + p.fxRate; amt.appendChild(o); }
+    row.appendChild(date); row.appendChild(main); row.appendChild(pill); row.appendChild(amt);
+    row.addEventListener("click", function () { openPayment(p); });
+    return row;
+  }
+
+  function dealRow(d) {
+    var row = document.createElement("div");
+    row.className = "fin-row fin-row--static";
+    var date = document.createElement("span"); date.className = "fin-row__date"; date.textContent = d.closedAt ? fmtDay(d.closedAt.slice(0, 10)) : "";
+    var main = document.createElement("span"); main.className = "fin-row__main";
+    var b = document.createElement("b"); b.textContent = d.client || d.title || "Venta";
+    var sm = document.createElement("small");
+    var contract = d.contractUsdCents === null ? (d.value === null ? "Sin valor" : amountIn(Math.round(d.value * 100), d.currency) + " · falta la tasa") : "Contratado " + usd(d.contractUsdCents) + (d.currency === "DOP" ? " (" + amountIn(Math.round(d.value * 100), "DOP") + ")" : "");
+    sm.textContent = contract + " · cobrado " + usd(d.collectedUsdCents) + (d.overpaidUsdCents ? " · sobrepago " + usd(d.overpaidUsdCents) : "");
+    main.appendChild(b); main.appendChild(sm);
+    var pill = document.createElement("span");
+    pill.className = "admin-pill fin-pill fin-pill--" + (d.paymentStatus === "pagado" ? "pagado" : d.paymentStatus === "parcial" ? "planificado" : "pendiente");
+    pill.textContent = PAY_STATUS[d.paymentStatus] || d.paymentStatus;
+    var amt = document.createElement("span"); amt.className = "fin-row__amount";
+    amt.textContent = d.balanceUsdCents === null ? "—" : usd(d.balanceUsdCents);
+    var lab = document.createElement("small"); lab.textContent = "saldo"; amt.appendChild(lab);
+    row.appendChild(date); row.appendChild(main); row.appendChild(pill); row.appendChild(amt);
+    if (finMeta.permissions.ingresos) {
+      var actions = document.createElement("span"); actions.className = "fin-row__actions";
+      if (d.currency === "DOP") {
+        var rb = document.createElement("button"); rb.type = "button"; rb.className = "admin-btn admin-btn--ghost fin-small-btn";
+        rb.textContent = d.contractRate ? "Tasa " + d.contractRate.fxRate : "Fijar tasa";
+        rb.addEventListener("click", function () { openContract(d); });
+        actions.appendChild(rb);
+      }
+      var pb = document.createElement("button"); pb.type = "button"; pb.className = "admin-btn admin-btn--ghost fin-small-btn"; pb.textContent = "+ Pago";
+      pb.addEventListener("click", function () { openPayment(null, d.oppId); });
+      actions.appendChild(pb);
+      row.appendChild(actions);
+    }
+    return row;
+  }
+
+  var fpayModal = document.getElementById("fpay-modal-backdrop");
+  var fpayForm = document.getElementById("fpay-form");
+  document.getElementById("fpay-currency").addEventListener("change", function () { fxToggle("fpay"); });
+  function openPayment(p, oppId) {
+    finPayEditing = p || null;
+    fpayForm.reset();
+    hide(document.getElementById("fpay-error"));
+    var editing = Boolean(p);
+    document.getElementById("fpay-title").textContent = editing ? "Pago · " + (p.client || "") : "Registrar pago";
+    document.getElementById("fpay-deal-wrap").hidden = editing;
+    document.getElementById("fpay-ref-wrap").hidden = editing;
+    var today = localDateValue(new Date());
+    document.getElementById("fpay-date").value = editing ? p.date : (finMonth === today.slice(0, 7) ? today : finMonth + "-01");
+    document.getElementById("fpay-rate-date").value = today;
+    if (editing) {
+      document.getElementById("fpay-type").value = p.type;
+      document.getElementById("fpay-amount").value = centsToInput(p.amountCents);
+      document.getElementById("fpay-currency").value = p.currency;
+      document.getElementById("fpay-rate").value = p.fxRate || "";
+      document.getElementById("fpay-rate-date").value = p.fxDate || today;
+      document.getElementById("fpay-method").value = p.method;
+      document.getElementById("fpay-notes").value = p.notes || "";
+      document.getElementById("fpay-sub").textContent = (p.reference ? "Ref. " + p.reference + " · " : "") + "Registrado por " + p.createdBy;
+    } else {
+      document.getElementById("fpay-sub").textContent = "El pago queda ligado a la oportunidad y actualiza su estado de pago.";
+      var sel = document.getElementById("fpay-deal");
+      sel.innerHTML = '<option value="">Cargando…</option>';
+      api("/api/admin/finance?r=deals").then(function (res) {
+        finDeals = res.ok ? res.data.deals : [];
+        sel.innerHTML = '<option value="">Elige la venta…</option>';
+        finDeals.forEach(function (d) {
+          var o = document.createElement("option");
+          o.value = d.oppId;
+          o.textContent = (d.client || d.title) + (d.title && d.title !== d.client ? " · " + d.title : "") + (d.stage === "ganado" ? " (ganada)" : " (en curso)") + (d.value !== null ? " · " + amountIn(Math.round(d.value * 100), d.currency) : "");
+          sel.appendChild(o);
+        });
+        if (oppId) sel.value = oppId;
+      });
+    }
+    fxToggle("fpay");
+    var locked = !finMeta.permissions.ingresos || (editing && p.archived);
+    Array.prototype.forEach.call(fpayForm.elements, function (el) { el.disabled = locked && el.id !== "fpay-void"; });
+    var v = document.getElementById("fpay-void");
+    v.hidden = !editing || !finMeta.permissions.ingresos;
+    v.textContent = editing && p.archived ? "Restaurar" : "Anular";
+    document.getElementById("fpay-save").hidden = !finMeta.permissions.ingresos || (editing && p.archived);
+    var hist = document.getElementById("fpay-history");
+    hist.innerHTML = "";
+    hist.hidden = !(editing && p.history && p.history.length);
+    if (editing) (p.history || []).forEach(function (h) {
+      var li = document.createElement("li"); li.className = "admin-crm-timeline__item";
+      var b = document.createElement("div"); b.textContent = (h.action === "created" ? "Registrado" : "Actualizado") + (h.fields ? ": " + h.fields.map(finFieldLabel).join(", ") : "");
+      var sm = document.createElement("small"); sm.textContent = fmtDateTime(h.at) + " · " + h.by;
+      li.appendChild(b); li.appendChild(sm); hist.appendChild(li);
+    });
+    show(fpayModal);
+  }
+  document.getElementById("fin-new-payment").addEventListener("click", function () { openPayment(null); });
+  fpayForm.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var err = document.getElementById("fpay-error");
+    hide(err);
+    var body = {
+      type: document.getElementById("fpay-type").value,
+      amount: document.getElementById("fpay-amount").value.trim(),
+      currency: document.getElementById("fpay-currency").value,
+      date: document.getElementById("fpay-date").value,
+      method: document.getElementById("fpay-method").value,
+      notes: document.getElementById("fpay-notes").value,
+    };
+    if (body.currency === "DOP") { body.fxRate = document.getElementById("fpay-rate").value.trim(); body.fxDate = document.getElementById("fpay-rate-date").value; }
+    if (finPayEditing) { body.id = finPayEditing.id; body.version = finPayEditing.version; }
+    else { body.oppId = document.getElementById("fpay-deal").value; body.reference = document.getElementById("fpay-ref").value.trim(); }
+    var btn = document.getElementById("fpay-save");
+    btn.disabled = true;
+    api("/api/admin/finance?r=payment", { method: finPayEditing ? "PATCH" : "POST", body: JSON.stringify(body) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) { err.textContent = finErr(res); show(err); return; }
+      hide(fpayModal);
+      toast(finPayEditing ? "Pago actualizado." : "Pago registrado.", "success");
+      var m = res.data.payment.date.slice(0, 7);
+      if (m !== finMonth) finMonth = m;
+      loadFinTab();
+    });
+  });
+  document.getElementById("fpay-void").addEventListener("click", function () {
+    if (!finPayEditing) return;
+    var voiding = !finPayEditing.archived;
+    if (voiding && !window.confirm("¿Anular este pago? Deja de contar como cobrado, pero no se borra.")) return;
+    api("/api/admin/finance?r=payment", { method: "PATCH", body: JSON.stringify({ id: finPayEditing.id, version: finPayEditing.version, archived: voiding }) }).then(function (res) {
+      if (!res.ok) { var e = document.getElementById("fpay-error"); e.textContent = finErr(res); show(e); return; }
+      hide(fpayModal);
+      toast(voiding ? "Pago anulado." : "Pago restaurado.", "success");
+      loadFinTab();
+    });
+  });
+
+  var fctrModal = document.getElementById("fctr-modal-backdrop");
+  function openContract(d) {
+    finContractDeal = d;
+    document.getElementById("fctr-title").textContent = "Tasa del contrato · " + (d.client || d.title);
+    document.getElementById("fctr-rate").value = d.contractRate ? d.contractRate.fxRate : "";
+    document.getElementById("fctr-date").value = d.contractRate ? d.contractRate.fxDate : (d.closedAt ? d.closedAt.slice(0, 10) : localDateValue(new Date()));
+    hide(document.getElementById("fctr-error"));
+    show(fctrModal);
+  }
+  document.getElementById("fctr-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("/api/admin/finance?r=contract", { method: "PATCH", body: JSON.stringify({ oppId: finContractDeal.oppId, fxRate: document.getElementById("fctr-rate").value.trim(), fxDate: document.getElementById("fctr-date").value }) }).then(function (res) {
+      if (!res.ok) { var e = document.getElementById("fctr-error"); e.textContent = finErr(res); show(e); return; }
+      hide(fctrModal);
+      toast("Tasa del contrato guardada.", "success");
+      loadFinTab();
+    });
+  });
+
+  /* Finanzas · Presupuesto */
+  var finBudget = null;
+  function loadFinBudget() {
+    var month = finMonth;
+    var tb = document.getElementById("fin-bud-rows");
+    tb.innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
+    api("/api/admin/finance?r=budget&month=" + month).then(function (res) {
+      if (month !== finMonth) return;
+      tb.innerHTML = "";
+      if (!res.ok) { tb.innerHTML = '<tr><td colspan="6">No se pudo cargar el presupuesto.</td></tr>'; return; }
+      var b = finBudget = res.data;
+      document.getElementById("fin-bud-planned").textContent = b.plannedUsdCents ? usd(b.plannedUsdCents) : "Sin presupuesto";
+      document.getElementById("fin-bud-actual").textContent = usd(b.actualUsdCents);
+      document.getElementById("fin-bud-actual-note").textContent = b.plannedUsdCents ? pctText(b.actualUsdCents / b.plannedUsdCents) + " del presupuesto" : "Gastos del mes";
+      var rem = b.plannedUsdCents - b.actualUsdCents;
+      var remEl = document.getElementById("fin-bud-remaining");
+      remEl.textContent = b.plannedUsdCents ? usd(rem) : "—";
+      remEl.className = b.plannedUsdCents ? signClass(rem) : "";
+      document.getElementById("fin-bud-remaining-note").textContent = b.plannedUsdCents ? (rem < 0 ? "Por encima del presupuesto" : "Disponible") : "Define un presupuesto";
+      document.getElementById("fin-bud-estimate").textContent = usd(b.estimatedMonthEndUsdCents);
+      document.getElementById("fin-bud-estimate-note").textContent = b.upcomingUsdCents ? "Incluye " + usd(b.upcomingUsdCents) + " de recurrentes por generar" : "Gastos registrados del mes";
+      b.rows.forEach(function (r) {
+        if (!r.plannedUsdCents && !r.actualUsdCents) return;
+        var tr = document.createElement("tr");
+        var cells = [
+          r.name + (r.archived ? " (archivada)" : ""),
+          r.plannedUsdCents ? usd(r.plannedUsdCents) : "—",
+          usd(r.actualUsdCents),
+          r.plannedUsdCents ? usd(r.remainingUsdCents) : "—",
+          r.plannedUsdCents ? (r.varianceUsdCents > 0 ? "+" : "") + usd(r.varianceUsdCents) : "Sin presupuesto",
+        ];
+        cells.forEach(function (v, i) {
+          var td = document.createElement("td"); td.textContent = v;
+          if (i === 3 && r.plannedUsdCents) td.className = signClass(r.remainingUsdCents);
+          if (i === 4 && r.plannedUsdCents) td.className = r.varianceUsdCents > 0 ? "is-neg" : "";
+          tr.appendChild(td);
+        });
+        var td = document.createElement("td");
+        if (r.consumedRatio !== null) {
+          var w = document.createElement("div"); w.className = "fin-consumed";
+          var bar = progressBar(r.consumedRatio); if (r.consumedRatio > 1) bar.classList.add("is-over");
+          var t = document.createElement("span"); t.textContent = pctText(r.consumedRatio);
+          w.appendChild(bar); w.appendChild(t); td.appendChild(w);
+        } else td.textContent = "—";
+        tr.appendChild(td);
+        tb.appendChild(tr);
+      });
+      if (!tb.children.length) tb.innerHTML = '<tr><td colspan="6">Sin presupuesto ni gastos en este mes.</td></tr>';
+      var up = document.getElementById("fin-bud-upcoming");
+      up.innerHTML = "";
+      b.upcoming.forEach(function (u) {
+        var row = document.createElement("div"); row.className = "fin-upcoming__row";
+        var n = document.createElement("span"); n.textContent = u.name + " · " + catName(u.category) + " · día " + u.dayOfMonth;
+        var v = document.createElement("b"); v.textContent = usd(u.amountUsdCents);
+        row.appendChild(n); row.appendChild(v); up.appendChild(row);
+      });
+      document.getElementById("fin-bud-upcoming-empty").hidden = b.upcoming.length > 0;
+    });
+  }
+  var fbudModal = document.getElementById("fbud-modal-backdrop");
+  function fillBudgetInputs(amounts) {
+    var list = document.getElementById("fbud-list");
+    list.innerHTML = "";
+    finMeta.categories.forEach(function (c) {
+      if (c.archived && !amounts[c.id]) return;
+      var row = document.createElement("label"); row.className = "fin-cat-row fin-bud-row";
+      var n = document.createElement("span"); n.textContent = c.name;
+      var i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.setAttribute("data-cat", c.id); i.placeholder = "0.00";
+      i.value = amounts[c.id] ? centsToInput(amounts[c.id]) : "";
+      row.appendChild(n); row.appendChild(i); list.appendChild(row);
+    });
+  }
+  document.getElementById("fin-edit-budget").addEventListener("click", function () {
+    if (!finBudget) return;
+    document.getElementById("fbud-title").textContent = "Presupuesto · " + monthLabel(finMonth);
+    var amounts = {};
+    finBudget.rows.forEach(function (r) { if (r.plannedUsdCents) amounts[r.category] = r.plannedUsdCents; });
+    fillBudgetInputs(amounts);
+    hide(document.getElementById("fbud-error"));
+    show(fbudModal);
+  });
+  document.getElementById("fbud-copy").addEventListener("click", function () {
+    api("/api/admin/finance?r=budget&month=" + shiftMonth(finMonth, -1)).then(function (res) {
+      if (!res.ok) return;
+      var amounts = {};
+      res.data.rows.forEach(function (r) { if (r.plannedUsdCents) amounts[r.category] = r.plannedUsdCents; });
+      if (!Object.keys(amounts).length) { toast("El mes anterior no tiene presupuesto.", "info"); return; }
+      fillBudgetInputs(amounts);
+    });
+  });
+  document.getElementById("fbud-save").addEventListener("click", function () {
+    var amounts = {};
+    Array.prototype.forEach.call(document.querySelectorAll("#fbud-list input[data-cat]"), function (i) { if (i.value.trim()) amounts[i.getAttribute("data-cat")] = i.value.trim(); });
+    api("/api/admin/finance?r=budget", { method: "PATCH", body: JSON.stringify({ month: finMonth, version: finBudget.version, amounts: amounts }) }).then(function (res) {
+      if (!res.ok) { var e = document.getElementById("fbud-error"); e.textContent = finErr(res); show(e); return; }
+      hide(fbudModal);
+      toast("Presupuesto guardado.", "success");
+      loadFinBudget();
+    });
+  });
+
+  /* Finanzas · Proyecciones */
+  var finProj = null;
+  function centsFromInput(id) {
+    var v = String(document.getElementById(id).value || "").replace(/,/g, "");
+    var n = Number(v);
+    return isFinite(n) ? Math.round(n * 100) : 0;
+  }
+  function numFromInput(id) {
+    var n = Number(String(document.getElementById(id).value || "").replace(/,/g, ""));
+    return isFinite(n) ? n : 0;
+  }
+  function setVal(id, v) { document.getElementById(id).value = v; }
+  function outRow(label, value, cls) {
+    var d = document.createElement("div"); d.className = "fin-out";
+    var l = document.createElement("span"); l.textContent = label;
+    var b = document.createElement("b"); b.textContent = value; if (cls) b.className = cls;
+    d.appendChild(l); d.appendChild(b);
+    return d;
+  }
+  function loadFinProjections() {
+    var month = finMonth;
+    document.getElementById("fin-targets").innerHTML = '<p class="admin-empty">Cargando…</p>';
+    Promise.all([
+      api("/api/admin/finance?r=projections&month=" + month),
+      api("/api/admin/finance?r=profitability"),
+    ]).then(function (out) {
+      if (month !== finMonth) return;
+      var res = out[0];
+      if (!res.ok) { document.getElementById("fin-targets").innerHTML = '<p class="admin-error-text">No se pudieron cargar las proyecciones.</p>'; return; }
+      finProj = res.data;
+      renderTargets();
+      renderMonthEnd();
+      resetBreakEven();
+      resetSimulator();
+      renderProfitability(out[1].ok ? out[1].data.projects : []);
+    });
+  }
+  function renderTargets() {
+    var box = document.getElementById("fin-targets");
+    box.innerHTML = "";
+    var p = finProj.progress;
+    if (!p) {
+      box.innerHTML = '<p class="admin-empty" style="margin:0;"></p>';
+      box.firstChild.textContent = finMeta.permissions.owner ? "Aún no hay metas para " + monthLabel(finMonth).toLowerCase() + ". Usa «Editar metas»." : "El dueño aún no definió metas para este mes.";
+      return;
+    }
+    [["Ingresos cobrados", p.revenue, true], ["Utilidad operativa (cobrado − gastos)", p.profit, false]].forEach(function (t) {
+      var g = t[1];
+      var d = document.createElement("div"); d.className = "fin-target";
+      var head = document.createElement("div"); head.className = "fin-target__head";
+      var l = document.createElement("span"); l.textContent = t[0];
+      var v = document.createElement("b"); v.textContent = g.target ? usd(g.actual) + " de " + usd(g.target) : "Sin meta";
+      head.appendChild(l); head.appendChild(v); d.appendChild(head);
+      if (g.target) {
+        d.appendChild(progressBar(g.ratio));
+        var n = document.createElement("small");
+        var bits = [pctText(g.ratio), g.remaining ? "faltan " + usd(g.remaining) : "meta alcanzada"];
+        if (t[2] && g.remaining && g.salesNeeded !== null) bits.push("≈ " + g.salesNeeded + (g.salesNeeded === 1 ? " venta más" : " ventas más") + " al ticket promedio");
+        if (t[2] && g.remaining && g.salesNeeded === null) bits.push("sin ticket promedio para estimar ventas");
+        n.textContent = bits.join(" · ");
+        d.appendChild(n);
+      }
+      box.appendChild(d);
+    });
+  }
+  function renderMonthEnd() {
+    var box = document.getElementById("fin-monthend");
+    box.innerHTML = "";
+    var m = finProj.monthEnd;
+    if (!finProj.isCurrent) {
+      var p0 = document.createElement("p"); p0.className = "admin-hint"; p0.style.margin = "0 0 0.6rem";
+      p0.textContent = "Mes cerrado o futuro: se muestran las cifras registradas, sin proyectar.";
+      box.appendChild(p0);
+    } else {
+      var p1 = document.createElement("p"); p1.className = "admin-hint"; p1.style.margin = "0 0 0.6rem";
+      p1.textContent = "Al ritmo de cobro actual (día " + m.dayOfMonth + " de " + m.daysInMonth + "), más los gastos registrados y los recurrentes por generar.";
+      box.appendChild(p1);
+    }
+    box.appendChild(outRow("Ingresos cobrados estimados", usd(m.revenuePaceUsdCents)));
+    box.appendChild(outRow("Costos operativos estimados", usd(m.costsUsdCents)));
+    box.appendChild(outRow("Utilidad operativa estimada", usd(m.profitUsdCents), signClass(m.profitUsdCents)));
+  }
+  function resetBreakEven() {
+    var s = finProj.suggested;
+    setVal("fin-be-fixed", centsToInput(s.fixedCents));
+    setVal("fin-be-ticket", centsToInput(s.ticketCents));
+    setVal("fin-be-variable", centsToInput(s.variableCents));
+    setVal("fin-be-commission", s.commissionPct);
+    setVal("fin-be-processing", s.processingPct);
+    setVal("fin-be-sold", s.salesSoFar);
+    document.getElementById("fin-be-source").textContent =
+      "Valores reales: gastos fijos del mes (incluye recurrentes por generar), ticket promedio de " + s.ticketDeals + (s.ticketDeals === 1 ? " venta" : " ventas") + " de los últimos 90 días y costo directo promedio de " + s.variableProjects + (s.variableProjects === 1 ? " proyecto" : " proyectos") + ". Puedes cambiarlos.";
+    computeBreakEven();
+  }
+  function computeBreakEven() {
+    var r = window.MGFinanceCalc.breakEven({
+      fixedCents: centsFromInput("fin-be-fixed"), ticketCents: centsFromInput("fin-be-ticket"), variableCents: centsFromInput("fin-be-variable"),
+      commissionPct: numFromInput("fin-be-commission"), processingPct: numFromInput("fin-be-processing"), salesSoFar: numFromInput("fin-be-sold"),
+    });
+    var out = document.getElementById("fin-be-out");
+    out.innerHTML = "";
+    out.appendChild(outRow("Margen de contribución por venta", usd(r.contributionCents) + (r.marginRatio !== null ? " (" + pctText(r.marginRatio) + ")" : ""), signClass(r.contributionCents)));
+    if (!r.reachable) {
+      var w = document.createElement("p"); w.className = "fin-warn";
+      w.textContent = "Con estos supuestos cada venta no cubre sus costos variables y comisiones, así que no hay punto de equilibrio. Sube el precio o baja los costos por cliente.";
+      out.appendChild(w);
+      return;
+    }
+    out.appendChild(outRow("Ventas mínimas para cubrir los gastos fijos", String(r.salesNeeded)));
+    out.appendChild(outRow("Ventas adicionales necesarias este mes", r.additionalSales === 0 ? "Ninguna: ya se cubrió" : String(r.additionalSales), r.additionalSales === 0 ? "is-pos" : ""));
+  }
+  ["fin-be-fixed", "fin-be-ticket", "fin-be-variable", "fin-be-commission", "fin-be-processing", "fin-be-sold"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", computeBreakEven);
+  });
+  document.getElementById("fin-be-reset").addEventListener("click", function () { if (finProj) resetBreakEven(); });
+  document.getElementById("fin-save-rates").addEventListener("click", function () {
+    api("/api/admin/finance?r=rates", { method: "PATCH", body: JSON.stringify({ commissionPct: document.getElementById("fin-be-commission").value, processingPct: document.getElementById("fin-be-processing").value }) }).then(function (res) {
+      if (!res.ok) { toast(finErr(res), "error"); return; }
+      finProj.suggested.commissionPct = res.data.commissionPct;
+      finProj.suggested.processingPct = res.data.processingPct;
+      toast("Porcentajes guardados como predeterminados.", "success");
+    });
+  });
+
+  function resetSimulator() {
+    var s = finProj.suggested;
+    setVal("fin-sim-price", centsToInput(s.ticketCents || 0));
+    setVal("fin-sim-volume", Math.max(1, s.salesSoFar));
+    setVal("fin-sim-fixed", centsToInput(s.fixedCents));
+    setVal("fin-sim-variable", centsToInput(s.variableCents));
+    setVal("fin-sim-commission", s.commissionPct);
+    setVal("fin-sim-processing", s.processingPct);
+    computeSim();
+  }
+  function computeSim() {
+    var r = window.MGFinanceCalc.simulate({
+      priceCents: centsFromInput("fin-sim-price"), volume: numFromInput("fin-sim-volume"), fixedCents: centsFromInput("fin-sim-fixed"),
+      variableCents: centsFromInput("fin-sim-variable"), commissionPct: numFromInput("fin-sim-commission"), processingPct: numFromInput("fin-sim-processing"),
+    });
+    var out = document.getElementById("fin-sim-out");
+    out.innerHTML = "";
+    out.appendChild(outRow("Ingresos simulados", usd(r.revenueCents)));
+    out.appendChild(outRow("Costos variables y comisiones", usd(r.variableTotalCents)));
+    out.appendChild(outRow("Utilidad operativa simulada", usd(r.profitCents), signClass(r.profitCents)));
+    out.appendChild(outRow("Margen operativo simulado", r.marginRatio === null ? "—" : pctText(r.marginRatio), r.marginRatio === null ? "" : signClass(r.marginRatio)));
+    out.appendChild(outRow("Punto de equilibrio", r.breakEven.reachable ? r.breakEven.salesNeeded + (r.breakEven.salesNeeded === 1 ? " venta" : " ventas") : "No se alcanza con estos supuestos"));
+  }
+  ["fin-sim-price", "fin-sim-volume", "fin-sim-fixed", "fin-sim-variable", "fin-sim-commission", "fin-sim-processing"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", computeSim);
+  });
+
+  function renderProfitability(list) {
+    var tb = document.getElementById("fin-proj-rows");
+    tb.innerHTML = "";
+    list.forEach(function (p) {
+      var tr = document.createElement("tr");
+      [p.name, p.contractUsdCents === null ? (p.oppId ? "Falta valor o tasa" : "Sin venta ligada") : usd(p.contractUsdCents), usd(p.directCostsUsdCents),
+        p.contributionUsdCents === null ? "—" : usd(p.contributionUsdCents) + (p.marginRatio !== null ? " (" + pctText(p.marginRatio) + ")" : ""), usd(p.collectedUsdCents)].forEach(function (v, i) {
+        var td = document.createElement("td"); td.textContent = v;
+        if (i === 3 && p.contributionUsdCents !== null) td.className = signClass(p.contributionUsdCents);
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    document.getElementById("fin-proj-empty").hidden = list.length > 0;
+  }
+
+  var ftgtModal = document.getElementById("ftgt-modal-backdrop");
+  document.getElementById("fin-edit-target").addEventListener("click", function () {
+    document.getElementById("ftgt-title").textContent = "Metas · " + monthLabel(finMonth);
+    var t = finProj && finProj.target;
+    setVal("ftgt-revenue", t && t.revenueCents ? centsToInput(t.revenueCents) : "");
+    setVal("ftgt-profit", t && t.profitCents ? centsToInput(t.profitCents) : "");
+    hide(document.getElementById("ftgt-error"));
+    show(ftgtModal);
+  });
+  document.getElementById("ftgt-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("/api/admin/finance?r=target", { method: "PATCH", body: JSON.stringify({ month: finMonth, revenue: document.getElementById("ftgt-revenue").value.trim(), profit: document.getElementById("ftgt-profit").value.trim() }) }).then(function (res) {
+      if (!res.ok) { var e = document.getElementById("ftgt-error"); e.textContent = finErr(res); show(e); return; }
+      hide(ftgtModal);
+      toast("Metas guardadas.", "success");
+      loadFinProjections();
+    });
+  });
 
   /* ------------------------------ Settings ------------------------------ */
   var currentSettingsTab = "profile";

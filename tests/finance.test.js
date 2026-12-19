@@ -174,8 +174,10 @@ test("categories: owner renames and archives, never deletes; old expenses stay v
   const me = await call(finApi, { query: { r: "me" }, cookie: owner });
   const cats = me.data.categories.filter((c) => c.id !== "otros").map((c) => (c.id === "ia" ? { id: "ia", name: "IA y modelos" } : c));
   cats.push({ name: "Viajes" });
-  assert.equal((await call(finApi, { method: "PATCH", query: { r: "categories" }, cookie: mgr, body: { version: 0, categories: cats } })).status, 403);
-  const r = await call(finApi, { method: "PATCH", query: { r: "categories" }, cookie: owner, body: { version: 0, categories: cats } });
+  const reader = await staff("lector", "manager", { ver: true });
+  assert.equal((await call(finApi, { method: "PATCH", query: { r: "categories" }, cookie: reader, body: { version: 0, categories: cats } })).status, 403);
+  // Anyone who manages expenses can add categories by hand.
+  const r = await call(finApi, { method: "PATCH", query: { r: "categories" }, cookie: mgr, body: { version: 0, categories: cats } });
   assert.equal(r.status, 200);
   assert.equal(r.data.categories.find((c) => c.id === "ia").name, "IA y modelos");
   assert.equal(r.data.categories.find((c) => c.id === "otros").archived, true);
@@ -188,4 +190,211 @@ test("categories: owner renames and archives, never deletes; old expenses stay v
   const e = list.data.expenses[0];
   const ok = await call(finApi, { method: "PATCH", query: { r: "expense" }, cookie: mgr, body: { id: e.id, version: e.version, notes: "ok" } });
   assert.equal(ok.status, 200);
+});
+
+test("seretusol has full finance access from the start until the owner changes it", async () => {
+  const owner = await staff("randy", "owner");
+  const shared = await staff("seretusol", "manager");
+  const me = await call(finApi, { query: { r: "me" }, cookie: shared });
+  assert.equal(me.status, 200);
+  assert.deepEqual(me.data.permissions, { owner: false, ver: true, gastos: true, ingresos: true, proyecciones: true });
+  const list = await call(usersApi, { cookie: owner });
+  assert.deepEqual(list.data.users.find((u) => u.username === "seretusol").finance, { ver: true, gastos: true, ingresos: true, proyecciones: true });
+  // Explicit permissions set by the owner win.
+  await call(usersApi, { method: "PATCH", body: { username: "seretusol", finance: { ver: true } }, cookie: owner });
+  const after = await call(finApi, { query: { r: "me" }, cookie: shared });
+  assert.equal(after.data.permissions.gastos, false);
+  // Other managers stay closed by default.
+  const other = await staff("otro", "manager");
+  assert.equal((await call(finApi, { query: { r: "me" }, cookie: other })).status, 403);
+});
+
+test("concepts list the line items already used, once each", async () => {
+  const owner = await staff("randy", "owner");
+  const post = (body) => call(finApi, { method: "POST", query: { r: "expense" }, body, cookie: owner });
+  await post({ name: "FB & IG Ads", amount: "150", category: "marketing", date: "2026-12-01", kind: "variable" });
+  await post({ name: "fb & ig ads ", amount: "150", category: "marketing", date: "2026-12-15", kind: "variable" });
+  await post({ name: "Sueldo Alejandro", amount: "300", category: "equipo", date: "2026-12-01" });
+  const r = await call(finApi, { query: { r: "concepts" }, cookie: owner });
+  const names = r.data.concepts.map((c) => c.name.toLowerCase());
+  assert.equal(names.filter((n) => n === "fb & ig ads").length, 1);
+  assert.ok(names.includes("sueldo alejandro"));
+});
+
+/* ---------------- Phase 2 and 3 ---------------- */
+const crmLib = require("../api/_lib/crm");
+const pipeline = require("../api/_lib/crm-pipeline");
+const calc = require("../admin/finance-calc.js");
+
+async function wonDeal(name, value, currency) {
+  const c = await crmLib.createManualContact({ name, company: name + " SRL", email: name.toLowerCase().replace(/\s/g, "") + "@ejemplo.test" }, "randy");
+  const r = await pipeline.createOpp(c.contact.id, { title: name, stage: "ganado", value, currency: currency || "USD" }, "randy");
+  return r.opp;
+}
+
+test("payments: contracted and collected stay separate, refunds subtract, status follows payments", async () => {
+  const owner = await staff("randy", "owner");
+  const reader = await staff("lector", "manager", { ver: true });
+  const opp = await wonDeal("Cafe Uno", 2000);
+  const pay = (body, cookie) => call(finApi, { method: "POST", query: { r: "payment" }, body, cookie: cookie || owner });
+  const month = fin.currentMonth();
+  const today = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+
+  // Nothing collected yet: contracted counts, collected does not.
+  let s = await call(finApi, { query: { r: "summary", month }, cookie: owner });
+  assert.equal(s.status, 200);
+  assert.equal(s.data.current.contractedUsdCents, 200000);
+  assert.equal(s.data.current.collectedUsdCents, 0);
+  assert.equal(s.data.receivableUsdCents, 200000);
+  assert.equal(s.data.history.length, 6);
+
+  assert.equal((await pay({ oppId: opp.id, type: "anticipo", amount: "500", date: today }, reader)).status, 403, "ver alone can't record payments");
+  assert.equal((await pay({ oppId: "nope", type: "anticipo", amount: "500", date: today })).data.error, "invalid_opportunity");
+  const a = await pay({ oppId: opp.id, type: "anticipo", amount: "800", date: today, method: "transferencia", reference: "TRX-1" });
+  assert.equal(a.status, 200);
+  assert.equal((await pipeline.getOpp(opp.id)).payment.status, "parcial");
+  assert.equal((await pipeline.getOpp(opp.id)).stage, "ganado", "payments never change the sales stage");
+  // The same transfer reference is recorded once.
+  const dup = await pay({ oppId: opp.id, type: "parcial", amount: "800", date: today, method: "transferencia", reference: "trx-1" });
+  assert.equal(dup.status, 409);
+  assert.equal(dup.data.error, "duplicate_reference");
+
+  await pay({ oppId: opp.id, type: "final", amount: "1200", date: today, method: "transferencia", reference: "TRX-2" });
+  assert.equal((await pipeline.getOpp(opp.id)).payment.status, "pagado");
+  s = await call(finApi, { query: { r: "summary", month }, cookie: owner });
+  assert.equal(s.data.current.collectedUsdCents, 200000);
+  assert.equal(s.data.current.contractedUsdCents, 200000, "collected is never added to contracted");
+  assert.equal(s.data.receivableUsdCents, 0);
+
+  const refund = await pay({ oppId: opp.id, type: "reembolso", amount: "300", date: today, method: "transferencia" });
+  s = await call(finApi, { query: { r: "summary", month }, cookie: owner });
+  assert.equal(s.data.current.collectedUsdCents, 170000);
+  assert.equal(s.data.current.refundsUsdCents, 30000);
+  assert.equal(s.data.receivableUsdCents, 30000);
+  assert.equal((await pipeline.getOpp(opp.id)).payment.status, "parcial");
+
+  // Voiding a payment stops it counting; the reference stays reserved.
+  const voided = await call(finApi, { method: "PATCH", query: { r: "payment" }, cookie: owner, body: { id: refund.data.payment.id, version: 1, archived: true } });
+  assert.equal(voided.data.payment.archived, true);
+  s = await call(finApi, { query: { r: "summary", month }, cookie: owner });
+  assert.equal(s.data.current.collectedUsdCents, 200000);
+
+  const rec = await call(finApi, { query: { r: "receivables" }, cookie: reader });
+  assert.equal(rec.data.deals[0].balanceUsdCents, 0);
+  const audit = await call(finApi, { query: { r: "audit" }, cookie: owner });
+  assert.ok(audit.data.entries.some((e) => e.action === "payment_voided"));
+});
+
+test("DOP contracts need a recorded rate before they count in USD", async () => {
+  const owner = await staff("randy", "owner");
+  const opp = await wonDeal("Tienda Dos", 120000, "DOP");
+  const month = fin.currentMonth();
+  let s = await call(finApi, { query: { r: "summary", month }, cookie: owner });
+  assert.equal(s.data.current.contractedUsdCents, 0);
+  assert.equal(s.data.current.contractedWithoutValue, 1);
+  assert.equal(s.data.dealsWithoutRate, 1);
+  const r = await call(finApi, { method: "PATCH", query: { r: "contract" }, cookie: owner, body: { oppId: opp.id, fxRate: "60", fxDate: "2026-12-01" } });
+  assert.equal(r.status, 200);
+  s = await call(finApi, { query: { r: "summary", month }, cookie: owner });
+  assert.equal(s.data.current.contractedUsdCents, 200000);
+});
+
+test("summary figures: profit, cash flow and margin follow their definitions", async () => {
+  const owner = await staff("randy", "owner");
+  const opp = await wonDeal("Estudio Tres", 1000);
+  const month = fin.currentMonth();
+  const today = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+  await call(finApi, { method: "POST", query: { r: "expense" }, cookie: owner, body: { name: "Ads", amount: "300", category: "marketing", date: today, status: "pagado", kind: "variable" } });
+  await call(finApi, { method: "POST", query: { r: "expense" }, cookie: owner, body: { name: "Sueldo", amount: "200", category: "equipo", date: today, status: "pendiente" } });
+  await call(finApi, { method: "POST", query: { r: "payment" }, cookie: owner, body: { oppId: opp.id, type: "anticipo", amount: "400", date: today } });
+  const s = (await call(finApi, { query: { r: "summary", month }, cookie: owner })).data.current;
+  assert.equal(s.expensesUsdCents, 50000);
+  assert.equal(s.projectedProfitUsdCents, 100000 - 50000);
+  assert.equal(s.cashFlowUsdCents, 40000 - 30000);
+  assert.equal(s.marginRatio, 0.5);
+});
+
+test("break-even: whole sales, additional sales and non-positive margins", () => {
+  const be = calc.breakEven({ fixedCents: 100000, ticketCents: 30000, variableCents: 5000, commissionPct: 10, processingPct: 3.5, salesSoFar: 1 });
+  // 300 - 50 - 300*13.5% = 209.50 per sale; 1000 / 209.5 = 4.77 -> 5
+  assert.equal(be.contributionCents, 20950);
+  assert.equal(be.salesNeeded, 5);
+  assert.equal(be.additionalSales, 4);
+  const neg = calc.breakEven({ fixedCents: 100000, ticketCents: 10000, variableCents: 12000 });
+  assert.equal(neg.reachable, false);
+  assert.equal(neg.salesNeeded, null);
+  const zero = calc.breakEven({ fixedCents: 100000, ticketCents: 0, variableCents: 0 });
+  assert.equal(zero.reachable, false);
+  assert.equal(calc.breakEven({ fixedCents: 0, ticketCents: 1000, variableCents: 0 }).salesNeeded, 0);
+  const sim = calc.simulate({ priceCents: 50000, volume: 4, fixedCents: 100000, variableCents: 10000 });
+  assert.equal(sim.revenueCents, 200000);
+  assert.equal(sim.profitCents, 4 * 40000 - 100000);
+  const tp = calc.targetProgress(500000, 200000, 100000);
+  assert.equal(tp.remaining, 300000);
+  assert.equal(tp.salesNeeded, 3);
+});
+
+test("budgets, targets and rates: owner only; projections read real records without writing", async () => {
+  const owner = await staff("randy", "owner");
+  const mgr = await staff("ventas1", "manager", { ver: true, gastos: true, ingresos: true, proyecciones: true });
+  const month = fin.currentMonth();
+  const today = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+  await call(finApi, { method: "POST", query: { r: "expense" }, cookie: owner, body: { name: "Ads", amount: "450", category: "marketing", date: today, kind: "variable" } });
+  await call(finApi, { method: "POST", query: { r: "recurring" }, cookie: owner, body: { name: "Hosting", amount: "50", category: "infraestructura", frequency: "mensual", startMonth: fin.monthFromIndex(fin.monthIndex(month) + 1) } });
+
+  assert.equal((await call(finApi, { method: "PATCH", query: { r: "budget" }, cookie: mgr, body: { month, version: 0, amounts: { marketing: "400" } } })).status, 403);
+  const b = await call(finApi, { method: "PATCH", query: { r: "budget" }, cookie: owner, body: { month, version: 0, amounts: { marketing: "400", equipo: "1000" } } });
+  assert.equal(b.status, 200);
+  const view = (await call(finApi, { query: { r: "budget", month }, cookie: mgr })).data;
+  const mk = view.rows.find((x) => x.category === "marketing");
+  assert.equal(mk.plannedUsdCents, 40000);
+  assert.equal(mk.actualUsdCents, 45000);
+  assert.equal(mk.remainingUsdCents, -5000);
+  assert.equal(mk.varianceUsdCents, 5000);
+  assert.ok(Math.abs(mk.consumedRatio - 1.125) < 1e-9);
+  assert.equal(view.plannedUsdCents, 140000);
+  // Next month: the recurring hosting shows as upcoming in the estimate.
+  const nextView = (await call(finApi, { query: { r: "budget", month: fin.monthFromIndex(fin.monthIndex(month) + 1) }, cookie: owner })).data;
+  assert.equal(nextView.upcomingUsdCents, 5000);
+  assert.equal(nextView.estimatedMonthEndUsdCents, 5000);
+
+  assert.equal((await call(finApi, { method: "PATCH", query: { r: "target" }, cookie: mgr, body: { month, revenue: "5000" } })).status, 403);
+  await call(finApi, { method: "PATCH", query: { r: "target" }, cookie: owner, body: { month, revenue: "5000", profit: "1000" } });
+  assert.equal((await call(finApi, { method: "PATCH", query: { r: "rates" }, cookie: owner, body: { commissionPct: "10", processingPct: "120" } })).data.error, "invalid_percent");
+  await call(finApi, { method: "PATCH", query: { r: "rates" }, cookie: owner, body: { commissionPct: "10", processingPct: "3.5" } });
+
+  const opp = await wonDeal("Cliente Cuatro", 1500);
+  const callsBefore = mock.calls.length;
+  const p = await call(finApi, { query: { r: "projections", month }, cookie: mgr });
+  assert.equal(p.status, 200);
+  assert.equal(p.data.progress.revenue.target, 500000);
+  assert.equal(p.data.suggested.commissionPct, 10);
+  assert.equal(p.data.suggested.ticketCents, 150000);
+  assert.ok(p.data.breakEven.reachable);
+  assert.equal(p.data.figures.contractedUsdCents, 150000);
+  const writes = mock.calls.slice(callsBefore).filter((c) => /^(set|zadd|sadd|lpush|del|incr)$/i.test(String(c[0])));
+  assert.deepEqual(writes, [], "projections never write");
+  const noProj = await staff("lector2", "manager", { ver: true });
+  assert.equal((await call(finApi, { query: { r: "projections", month }, cookie: noProj })).status, 403);
+  assert.ok(opp);
+});
+
+test("project profitability: direct costs only, contract and collected from the linked deal", async () => {
+  const owner = await staff("randy", "owner");
+  const { buildProject } = require("../api/_lib/project-create");
+  const proj = buildProject("cliente-cinco", { businessName: "Cliente Cinco", startDate: "2026-12-01" }, "randy").project;
+  await store.saveProject("cliente-cinco", proj);
+  await store.addClientIdToIndex("cliente-cinco");
+  const opp = await wonDeal("Cliente Cinco", 3000);
+  await store.cmd(["set", "crm:projectopp:cliente-cinco", opp.id]);
+  const today = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+  await call(finApi, { method: "POST", query: { r: "expense" }, cookie: owner, body: { name: "Fotos", amount: "400", category: "produccion", date: today, kind: "variable", projectId: "cliente-cinco" } });
+  await call(finApi, { method: "POST", query: { r: "expense" }, cookie: owner, body: { name: "Oficina", amount: "900", category: "administracion", date: today } });
+  await call(finApi, { method: "POST", query: { r: "payment" }, cookie: owner, body: { oppId: opp.id, type: "anticipo", amount: "1000", date: today } });
+  const r = await call(finApi, { query: { r: "profitability" }, cookie: owner });
+  const row = r.data.projects.find((x) => x.clientId === "cliente-cinco");
+  assert.equal(row.contractUsdCents, 300000);
+  assert.equal(row.directCostsUsdCents, 40000, "company overhead is not a project cost");
+  assert.equal(row.contributionUsdCents, 260000);
+  assert.equal(row.collectedUsdCents, 100000);
 });

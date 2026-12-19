@@ -51,6 +51,7 @@ const DEFAULT_CATEGORIES = [
   ["administracion", "Administración"],
   ["otros", "Otros gastos"],
 ];
+const DEFAULT_GRANTS = ["seretusol"];
 const CURRENCIES = ["USD", "DOP"];
 const EXPENSE_STATUSES = ["planificado", "pendiente", "pagado"];
 const KINDS = ["fijo", "variable"];
@@ -199,12 +200,24 @@ function access(user) {
   if (user.role === "owner") {
     return { any: true, owner: true, ver: true, gastos: true, ingresos: true, proyecciones: true };
   }
-  const f = user.finance || {};
+  // Accounts the owner authorized from the start (Randy, 19 Dec 2026):
+  // full finance access until the owner sets their permissions by hand.
+  const f = user.finance || (DEFAULT_GRANTS.indexOf(String(user.username || "").toLowerCase()) !== -1
+    ? { ver: true, gastos: true, ingresos: true, proyecciones: true }
+    : {});
   const a = { owner: false };
   PERMISSIONS.forEach((p) => { a[p] = f[p] === true; });
   // Managing expenses implies seeing them.
   a.any = PERMISSIONS.some((p) => a[p]);
   return a;
+}
+
+// The permissions an account has now (explicit, or the default grant).
+function permissionsOf(user) {
+  const a = access(user);
+  const out = {};
+  PERMISSIONS.forEach((p) => { out[p] = !!a[p]; });
+  return out;
 }
 
 function cleanPermissions(input) {
@@ -423,6 +436,25 @@ function totals(expenses) {
   return t;
 }
 
+// Distinct concepts (expense names) already used, newest first, so the
+// same line item is written the same way every month.
+async function listConcepts() {
+  const ids = (await cmd(["zrevrange", "fin:exps", "0", "399"])) || [];
+  const list = (await Promise.all(ids.map((i) => getExpense(i)))).filter(Boolean);
+  const templates = await listTemplates();
+  const seen = {};
+  const out = [];
+  const add = (name, category) => {
+    const k = name.trim().toLowerCase();
+    if (!k || seen[k]) return;
+    seen[k] = true;
+    out.push({ name: name.trim(), category });
+  };
+  templates.forEach((t) => { const v = t.versions[t.versions.length - 1]; add(v.name, v.category); });
+  list.forEach((e) => add(e.name, e.category));
+  return out.slice(0, 300);
+}
+
 /* ---------- recurring templates ---------- */
 
 async function getTemplate(id) {
@@ -619,6 +651,8 @@ module.exports = {
   monthFromIndex,
   access,
   cleanPermissions,
+  permissionsOf,
+  listConcepts,
   getSettings,
   updateCategories,
   audit,

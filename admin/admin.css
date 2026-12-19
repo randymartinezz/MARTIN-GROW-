@@ -1916,3 +1916,93 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 .fin-perms__title { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--adm-text-faint); }
 .admin-field input[type="month"] { width: 100%; min-height: 3.1rem; font: inherit; font-size: 0.95rem; padding: 0.85rem 1rem; border-radius: 0.85rem; border: 1px solid var(--adm-glass-border); background: var(--adm-glass); color: var(--adm-text); color-scheme: dark; }
 #view-finance select, #view-finance input[type="search"] { font: inherit; font-size: 0.85rem; padding: 0.6rem 0.9rem; border-radius: 0.8rem; border: 1px solid var(--adm-glass-border); background: var(--adm-glass); color: var(--adm-text); }
+/* Unified view: one line per concept, grouped by category. */
+.fin-group { border-radius: 0.95rem; border: 1px solid var(--adm-glass-border); background: rgba(255, 255, 255, 0.03); overflow: hidden; }
+.fin-group + .fin-group { margin-top: 0.5rem; }
+.fin-group__head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.75rem 1rem 0.55rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--adm-text-faint); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.fin-group__head b { font-size: 0.85rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--adm-text-muted); font-variant-numeric: tabular-nums; }
+.fin-concept { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; padding: 0.7rem 1rem; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.04); background: none; color: var(--adm-text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.18s ease; }
+.fin-group__head + .fin-concept { border-top: 0; }
+.fin-concept:hover, .fin-concept:focus-visible { background: rgba(255, 255, 255, 0.06); }
+.fin-concept__name { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; font-size: 0.92rem; font-weight: 500; }
+.fin-concept__name small { font-size: 0.72rem; font-weight: 400; color: var(--adm-text-faint); }
+.fin-concept__total { font-size: 0.98rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Finanzas · phases 2-3 */
+.fin .admin-view-toggle { flex-wrap: wrap; border-radius: 1.2rem; }
+.fin-monthbar { margin-bottom: 0.4rem; }
+.fin-tag { display: inline-block; margin-right: 0.2rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16); font-style: normal; font-size: 0.58rem; letter-spacing: 0.08em; color: var(--adm-text-muted); vertical-align: 1px; }
+.fin-tag--real { border-color: rgba(0, 168, 136, 0.5); color: #8fdcc9; }
+.fin-tag--contract { border-color: rgba(51, 140, 237, 0.5); color: #a9cbf5; }
+.fin-tag--proj, .fin-tag--sim { border-style: dashed; }
+.fin-kpis--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .fin-kpis--3 { grid-template-columns: minmax(0, 1fr); } }
+.is-neg { color: #f0a7a0 !important; }
+.is-pos { color: #9fdcc0 !important; }
+.fin-kpi.is-neg b, .fin-kpi.is-pos b { color: inherit; }
+.fin-kpi.is-neg, .fin-kpi.is-pos { color: var(--adm-text) !important; }
+.fin-kpi.is-neg b { color: #f0a7a0; }
+.fin-kpi.is-pos b { color: #9fdcc0; }
+.fin-progress { height: 0.35rem; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: 0.35rem; width: 100%; }
+.fin-progress i { display: block; height: 100%; border-radius: inherit; background: rgba(236, 226, 211, 0.8); transition: width 0.22s ease; }
+.fin-progress.is-over i { background: #e0857b; }
+.fin-note { margin: -0.4rem 0 1rem; }
+.fin-chart-panel { margin-bottom: 1rem; }
+.fin-chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; margin-bottom: 0.6rem; }
+.fin-chart-head .fin-panel__title { margin: 0; flex: 1 1 auto; }
+.fin-legend { display: flex; gap: 1rem; font-size: 0.76rem; color: var(--adm-text-muted); }
+.fin-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.fin-legend i, .fin-chart__tip i { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; }
+.is-contracted { background: #338ced; fill: #338ced; }
+.is-collected { background: #00a888; fill: #00a888; }
+.is-expenses { background: #e76624; fill: #e76624; }
+.fin-chart { position: relative; }
+.fin-chart__svg { display: block; max-width: 100%; overflow: visible; }
+.fin-chart__grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
+.fin-chart__base { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.fin-chart__axis { fill: var(--adm-text-faint); font-size: 11px; font-family: inherit; }
+.fin-chart__hit { fill: transparent; cursor: default; }
+.fin-chart__hit.is-hover { fill: rgba(255, 255, 255, 0.04); }
+.fin-chart__tip { position: absolute; top: 0; padding: 0.55rem 0.7rem; border-radius: 0.6rem; background: rgba(22, 20, 18, 0.94); border: 1px solid var(--adm-glass-border); font-size: 0.76rem; line-height: 1.5; pointer-events: none; white-space: nowrap; z-index: 2; }
+.fin-chart__tip b { display: block; font-weight: 600; margin-bottom: 0.15rem; }
+.fin-chart__tip div { display: flex; align-items: center; gap: 0.4rem; }
+.fin-small-btn { font-size: 0.76rem !important; padding: 0.4rem 0.85rem !important; }
+.fin-defs { margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--adm-text-muted); }
+.fin-defs summary { cursor: pointer; color: var(--adm-text-faint); }
+.fin-defs ul { margin: 0.6rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+.fin-section-title { font-size: 0.9rem; font-weight: 600; margin: 1.4rem 0 0.7rem; }
+.fin-row--static { cursor: default; grid-template-columns: 4.2rem minmax(0, 1fr) auto minmax(7.5rem, auto) auto; }
+.fin-row--static:hover { background: rgba(255, 255, 255, 0.035); border-color: var(--adm-glass-border); }
+.fin-row__actions { display: flex; gap: 0.4rem; }
+.fin-row__amount.is-neg { color: #f0a7a0; }
+@media (max-width: 640px) {
+  .fin-row--static { grid-template-areas: "date pill" "main main" "amount amount" "actions actions"; }
+  .fin-row__actions { grid-area: actions; }
+}
+.fin-table { margin-top: 0.25rem; }
+.fin-table td { font-variant-numeric: tabular-nums; }
+.fin-consumed { display: flex; align-items: center; gap: 0.6rem; min-width: 8rem; }
+.fin-consumed .fin-progress { margin: 0; flex: 1; }
+.fin-consumed span { font-size: 0.76rem; color: var(--adm-text-muted); min-width: 3.2rem; text-align: right; }
+.fin-bud-row span { flex: 1; font-size: 0.88rem; }
+.fin-bud-row input { flex: 0 0 9rem !important; text-align: right; }
+.fin-grid--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .fin-grid--even { grid-template-columns: minmax(0, 1fr); } }
+.fin-panel__row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
+.fin-panel__row .fin-panel__title { margin: 0; }
+.fin-target + .fin-target { margin-top: 1rem; }
+.fin-target__head { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.84rem; }
+.fin-target__head b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.fin-target small { display: block; margin-top: 0.35rem; font-size: 0.74rem; color: var(--adm-text-faint); }
+.fin-out { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); font-size: 0.85rem; }
+.fin-out:last-child { border-bottom: 0; }
+.fin-out b { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.fin-warn { margin: 0.6rem 0 0; padding: 0.7rem 0.85rem; border-radius: 0.7rem; border: 1px solid rgba(240, 167, 160, 0.35); background: rgba(240, 167, 160, 0.08); font-size: 0.82rem; color: #f3c3bd; }
+.fin-calc { margin-bottom: 1rem; }
+.fin-calc__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.9rem; }
+@media (max-width: 900px) { .fin-calc__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fin-calc__field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--adm-text-faint); }
+.fin-calc__field input { font: inherit; font-size: 0.92rem; letter-spacing: 0; text-transform: none; padding: 0.65rem 0.85rem; border-radius: 0.7rem; border: 1px solid var(--adm-glass-border); background: var(--adm-glass); color: var(--adm-text); font-variant-numeric: tabular-nums; }
+.fin-calc__field input:focus { outline: none; border-color: var(--adm-sand); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.1); }
+.fin-sim { border-style: dashed; }
+.fin-toolbar > .admin-hint { flex: 1 1 22rem; max-width: 46rem; }
