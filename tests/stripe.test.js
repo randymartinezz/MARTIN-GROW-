@@ -173,3 +173,47 @@ test("the first import starts at the chosen day, and a payment already recorded 
   const ig = await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "ignore", txnId: "txn_e1" }, cookie: randy });
   assert.equal(ig.data.item.status, "ignorado");
 });
+
+test("a payment set aside by mistake can be restored and is matched again", async () => {
+  const randy = await staff("randy", "owner");
+  const a = await wonDeal("Zeta", 1000, "zeta@ejemplo.test");
+  stripeTxns = [charge("z1", 40000, 1200, T0, { billing_details: { email: "nadie@ejemplo.test" } })];
+  await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "sync", from: "2026-12-01" }, cookie: randy });
+  // Pretend it had matched by metadata: set aside first, then restored.
+  await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "ignore", txnId: "txn_z1" }, cookie: randy });
+  let ov = (await call(finApi, { query: { r: "stripe" }, cookie: randy })).data;
+  assert.equal(ov.ignored.length, 1);
+  assert.equal(ov.pending.length, 0);
+  const again = await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "sync" }, cookie: randy });
+  assert.equal(again.data.counts.imported, 0, "a new sync doesn't bring it back");
+  const r = await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "ignore", txnId: "txn_z1", ignored: false }, cookie: randy });
+  assert.equal(r.data.item.status, "por_asignar", "no match: back in 'por asignar'");
+  ov = (await call(finApi, { query: { r: "stripe" }, cookie: randy })).data;
+  assert.equal(ov.ignored.length, 0);
+  assert.equal(ov.pending.length, 1);
+
+  // With metadata, restoring records it right away.
+  stripeTxns = [charge("z2", 30000, 900, T0 + 60, { metadata: { opp_id: a.id } })];
+  await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "sync" }, cookie: randy });
+  const before = await rev.collectedForOpp(a.id);
+  assert.equal(before, 30000);
+  // an item recorded can't be set aside
+  assert.equal((await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "ignore", txnId: "txn_z2" }, cookie: randy })).status, 409);
+});
+
+test("restoring re-runs metadata matching", async () => {
+  const randy = await staff("randy", "owner");
+  const a = await wonDeal("Eta", 1000, "eta@ejemplo.test");
+  // A charge whose deal wasn't won yet when imported: it waits, gets set aside, the deal is won, then restored.
+  const c = await crmLib.createManualContact({ name: "Theta", company: "Theta SRL", email: "theta@ejemplo.test" }, "randy");
+  const open = (await pipeline.createOpp(c.contact.id, { title: "Theta", stage: "negociacion", value: 500, currency: "USD" }, "randy")).opp;
+  stripeTxns = [charge("t1", 20000, 600, T0, { metadata: { opp_id: open.id } })];
+  await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "sync", from: "2026-12-01" }, cookie: randy });
+  await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "ignore", txnId: "txn_t1" }, cookie: randy });
+  const fresh = await pipeline.getOpp(open.id);
+  await pipeline.updateOpp(open.id, { stage: "ganado" }, fresh.version, "randy", ["randy"]);
+  const r = await call(finApi, { method: "POST", query: { r: "stripe" }, body: { action: "ignore", txnId: "txn_t1", ignored: false }, cookie: randy });
+  assert.equal(r.data.item.status, "registrado");
+  assert.equal(await rev.collectedForOpp(open.id), 20000);
+  assert.equal(await rev.collectedForOpp(a.id), 0);
+});

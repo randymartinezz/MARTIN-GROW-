@@ -4367,6 +4367,33 @@
       list.className = "fin-list";
       d.pending.forEach(function (it) { list.appendChild(stripeRow(it, canWrite)); });
       box.appendChild(list);
+      if ((d.ignored || []).length) {
+        var ig = document.createElement("details");
+        ig.className = "fin-stripe__ignored";
+        ig.innerHTML = "<summary>Marcados como “No es de un cliente” (" + d.ignored.length + ")</summary>";
+        var il = document.createElement("div"); il.className = "fin-list";
+        d.ignored.forEach(function (it) {
+          var row = stripeRow(it, false);
+          row.querySelector(".fin-pill").textContent = "No es de un cliente";
+          if (canWrite) {
+            var acts = document.createElement("span"); acts.className = "fin-row__actions";
+            var rb = document.createElement("button"); rb.type = "button"; rb.className = "admin-btn admin-btn--ghost fin-small-btn"; rb.textContent = "Restaurar";
+            rb.addEventListener("click", function () {
+              rb.disabled = true;
+              api("/api/admin/finance?r=stripe", { method: "POST", body: JSON.stringify({ action: "ignore", txnId: it.txnId, ignored: false }) }).then(function (r) {
+                rb.disabled = false;
+                if (!r.ok) { toast(finErr(r), "error"); return; }
+                toast(r.data.item.status === "registrado" ? "Pago restaurado y registrado en su venta." : "Pago restaurado: queda por asignar.");
+                loadFinIncome();
+              });
+            });
+            acts.appendChild(rb); row.appendChild(acts);
+          }
+          il.appendChild(row);
+        });
+        ig.appendChild(il);
+        box.appendChild(ig);
+      }
       var btn = document.getElementById("fin-stripe-sync");
       if (btn) btn.addEventListener("click", function () {
         btn.disabled = true;

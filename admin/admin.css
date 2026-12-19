@@ -2056,6 +2056,8 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 .fin-stripe__from { font-size: 0.8rem; color: var(--adm-text-muted); display: flex; gap: 0.4rem; align-items: center; }
 .fin-stripe .fin-row__actions select { max-width: 12rem; }
 .fin-warn-inline { color: #f0b37e; }
+.fin-stripe__ignored { margin-top: 0.8rem; font-size: 0.82rem; color: var(--adm-text-muted); }
+.fin-stripe__ignored summary { cursor: pointer; margin-bottom: 0.5rem; }
 @media (max-width: 640px) {
   .cfin-head { grid-template-columns: 1fr; }
   .cfin-facts { grid-template-columns: 1fr; }
