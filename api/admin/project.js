@@ -6,6 +6,7 @@
    PATCH /api/admin/project { clientId, ...fields } — merge-and-save
          update, same shape as api/admin/lead.js's PATCH. Supported:
            businessName, projectName, startDate, deliveryDate, timezone,
+           schedule ("calendar" | "business"), holidays [YYYY-MM-DD],
            status, phase, currentActivity, nextSteps,
            milestones[], pendingApprovals[],
            days[]  — status, client activities and the internal layer
@@ -314,11 +315,28 @@ module.exports = async (req, res) => {
       }
     }
 
-    // 14-day template projects: delivery always follows the start date.
+    if (body.schedule !== undefined) {
+      if (model.SCHEDULE_TYPES.indexOf(body.schedule) === -1) {
+        res.status(400).json({ error: "invalid_schedule" });
+        return;
+      }
+      patch.schedule = body.schedule;
+    }
+    if (body.holidays !== undefined) {
+      if (!Array.isArray(body.holidays) || body.holidays.length > 60 || body.holidays.some((d) => !model.isDate(d))) {
+        res.status(400).json({ error: "invalid_holidays" });
+        return;
+      }
+      patch.holidays = Array.from(new Set(body.holidays)).sort();
+    }
+
+    // 14-day template projects: delivery always follows the start date
+    // (day 14 of the project's own calendar or business-day schedule).
     if (existing.template && templates.getTemplateFixedDays(existing.template)) {
-      const start = patch.startDate !== undefined ? patch.startDate : existing.startDate;
-      if (model.isDate(start) && (patch.startDate !== undefined || patch.deliveryDate !== undefined || existing.deliveryDate !== model.deliveryDateOf(existing))) {
-        patch.deliveryDate = model.deliveryDateOf({ template: existing.template, startDate: start });
+      const next = Object.assign({}, existing, patch);
+      if (model.isDate(next.startDate)) {
+        const due = model.deliveryDateOf(next);
+        if (due !== existing.deliveryDate) patch.deliveryDate = due;
       }
     }
 

@@ -756,6 +756,19 @@ p.client-error-text.client-card {
   border-color: #fff;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 0 18px rgba(255, 255, 255, 0.35);
 }
+/* Future day: locked until its date. A small lock, nothing else. */
+.client-day.is-locked {
+  cursor: default;
+}
+.client-day__lock {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  color: rgba(255, 255, 255, 0.32);
+}
+.client-day.is-launch .client-day__lock {
+  color: rgba(243, 207, 138, 0.55);
+}
 /* Completed / documented day: solid green. */
 .client-day.is-complete .client-day__bar {
   background: var(--cl-accent);
@@ -830,7 +843,7 @@ p.client-error-text.client-card {
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  .client-day:hover:not(.is-today) .client-day__bar { border-color: rgba(255, 255, 255, 0.4); }
+  .client-day:hover:not(.is-today):not(.is-locked) .client-day__bar { border-color: rgba(255, 255, 255, 0.4); }
 }
 .client-tphase {
   font-size: 0.58rem;

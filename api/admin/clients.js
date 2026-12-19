@@ -117,6 +117,7 @@ module.exports = async (req, res) => {
         startDate: sanitize(body.startDate, 32),
         deliveryDate: sanitize(body.deliveryDate, 32),
         timezone: model.DEFAULT_TIMEZONE,
+        schedule: model.SCHEDULE_TYPES.indexOf(body.schedule) !== -1 ? body.schedule : "calendar",
         status: "in_progress",
         phase: model.PHASE_KEYS.indexOf(body.phase) !== -1 ? body.phase : "discover",
         milestones: [],
@@ -137,16 +138,14 @@ module.exports = async (req, res) => {
         // date follows the agreed start date unless one was typed. The
         // roadmap itself starts as a draft the admin approves before the
         // client sees it.
+        if (model.SCHEDULE_TYPES.indexOf(body.schedule) !== -1) base.schedule = body.schedule;
         const roadmapKey = templates.getTemplateRoadmap(base.template);
         if (roadmapKey) {
           if (!model.isDate(base.startDate)) {
             res.status(400).json({ error: "start_date_required" });
             return;
           }
-          if (!model.isDate(body.deliveryDate)) {
-            const t = Date.parse(base.startDate + "T00:00:00Z") + roadmaps.LAUNCH_DAY * 86400000;
-            base.deliveryDate = new Date(t).toISOString().slice(0, 10);
-          }
+          base.deliveryDate = model.dayDate(base, roadmaps.LAUNCH_DAY);
           base.days = [];
           base.roadmapDraft = { source: roadmapKey, days: roadmaps.getRoadmap(roadmapKey), updatedAt: new Date().toISOString(), updatedBy: session.username };
         }

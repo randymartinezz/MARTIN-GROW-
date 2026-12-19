@@ -998,6 +998,7 @@
       businessName: document.getElementById("nc-business-name").value.trim(),
       startDate: document.getElementById("nc-start-date").value,
       deliveryDate: document.getElementById("nc-delivery-date").value,
+      schedule: document.getElementById("nc-schedule").value,
       username: document.getElementById("nc-username").value.trim().toLowerCase(),
       password: document.getElementById("nc-password").value,
     };
@@ -1185,6 +1186,8 @@
       document.getElementById("pr-project-name").value = p.projectName || "";
       document.getElementById("pr-start-date").value = p.startDate || "";
       document.getElementById("pr-delivery-date").value = p.deliveryDate || "";
+      document.getElementById("pr-schedule").value = p.schedule === "business" ? "business" : "calendar";
+      document.getElementById("pr-holidays").value = (p.holidays || []).join(", ");
       document.getElementById("pr-phase").value = p.phase || "discover";
       document.getElementById("pr-status").value = p.status || "in_progress";
       document.getElementById("pr-activity").value = p.currentActivity || "";
@@ -1294,6 +1297,8 @@
       projectName: document.getElementById("pr-project-name").value.trim(),
       startDate: document.getElementById("pr-start-date").value,
       deliveryDate: document.getElementById("pr-delivery-date").value,
+      schedule: document.getElementById("pr-schedule").value,
+      holidays: document.getElementById("pr-holidays").value.split(/[\s,]+/).filter(Boolean),
       phase: document.getElementById("pr-phase").value,
       status: document.getElementById("pr-status").value,
       currentActivity: document.getElementById("pr-activity").value,
