@@ -34,6 +34,14 @@ function addDaysIso(iso, n) {
   return new Date(t).toISOString().slice(0, 10);
 }
 
+// A 14-day template project always ends on day 14 (start + 14), whatever
+// delivery date was typed, so the board can never lose or gain a day.
+function deliveryDateOf(project) {
+  const fixed = project.template ? templates.getTemplateFixedDays(project.template) : null;
+  if (fixed && model_isDate(project.startDate)) return addDaysIso(project.startDate, fixed);
+  return project.deliveryDate;
+}
+
 // Stored day records, or the template's plan when the project predates
 // day records. Never derived from anything but those two sources. A
 // project that has its own roadmap (draft or published) never falls back
@@ -131,7 +139,7 @@ function normalizeUpdates(list) {
 
 function computeMetrics(project, now) {
   const today = todayIn(project.timezone, now);
-  const totalDays = daysBetween(project.startDate, project.deliveryDate);
+  const totalDays = daysBetween(project.startDate, deliveryDateOf(project));
   const elapsed = daysBetween(project.startDate, today);
 
   let calendarDay = null;
@@ -195,7 +203,7 @@ function publicView(project, now) {
     projectName: project.projectName || "",
     status: PROJECT_STATUSES.indexOf(project.status) !== -1 ? project.status : "in_progress",
     startDate: project.startDate,
-    deliveryDate: project.deliveryDate,
+    deliveryDate: deliveryDateOf(project),
     phase: project.phase,
     phases: phasesOf(project),
     milestones: (Array.isArray(project.milestones) ? project.milestones : []).map((m) => ({
@@ -234,6 +242,7 @@ module.exports = {
   DAY_STATUSES,
   ACTIVITY_CATEGORIES,
   daysOf,
+  deliveryDateOf,
   DEFAULT_TIMEZONE,
   isDate,
   todayIn,

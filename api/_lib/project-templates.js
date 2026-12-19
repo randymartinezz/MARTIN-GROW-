@@ -27,6 +27,8 @@ function withRoadmap(key, overlay) {
 const TEMPLATES = {
   "verano-desert-14d": {
     label: "VERANO DESERT® — Transformación digital 14 días",
+    // Fixed-length plan: delivery is always start (day 0) + 14 days.
+    fixedDays: 14,
     // Client brand mark shown in the portal (white, for the dark UI).
     // Looked up by the project's `template` key, so it isn't stored in
     // the project record itself.
@@ -110,6 +112,7 @@ const TEMPLATES = {
   "mg-standard-14d": {
     label: "MARTIN GROW® · Transformación 14 días (estándar)",
     roadmap: "mg-standard-14d",
+    fixedDays: 14,
     project: {
       projectName: "Transformación digital — 14 días",
       timezone: "America/Santo_Domingo",
@@ -128,6 +131,11 @@ const TEMPLATES = {
 function getTemplateRoadmap(key) {
   const t = TEMPLATES[key];
   return t && t.roadmap ? t.roadmap : null;
+}
+
+function getTemplateFixedDays(key) {
+  const t = TEMPLATES[key];
+  return t && t.fixedDays ? t.fixedDays : null;
 }
 
 function getTemplateLogo(key) {
@@ -153,4 +161,4 @@ function getTemplate(key) {
   return project;
 }
 
-module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDays, getTemplateRoadmap };
+module.exports = { listTemplates, getTemplate, getTemplateLogo, getTemplateDays, getTemplateRoadmap, getTemplateFixedDays };

@@ -756,11 +756,12 @@ p.client-error-text.client-card {
   border-color: #fff;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 0 18px rgba(255, 255, 255, 0.35);
 }
-/* Completed / documented day: soft green fill. */
+/* Completed / documented day: solid green. */
 .client-day.is-complete .client-day__bar {
-  background: rgba(159, 230, 180, 0.24);
-  border-color: rgba(159, 230, 180, 0.55);
+  background: var(--cl-accent);
+  border-color: var(--cl-accent);
 }
+.client-day.is-complete.is-launch .client-day__star { color: #17130f; }
 /* Today, already documented: keep the white state, add the small green dot. */
 .client-day.is-today.is-documented .client-day__bar::after {
   content: "";
@@ -872,7 +873,7 @@ p.client-error-text.client-card {
   border-radius: 0.2rem;
   border: 1px solid var(--cl-glass-border);
 }
-.client-legend__dot.is-complete { background: rgba(159, 230, 180, 0.24); border-color: rgba(159, 230, 180, 0.55); }
+.client-legend__dot.is-complete { background: var(--cl-accent); border-color: var(--cl-accent); }
 .client-legend__dot.is-today { background: rgba(255, 255, 255, 0.85); }
 .client-legend__dot.is-elapsed { background: rgba(255, 255, 255, 0.2); }
 .client-legend__dot.is-upcoming { background: rgba(255, 255, 255, 0.03); }
