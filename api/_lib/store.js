@@ -204,6 +204,14 @@ async function saveProject(clientId, project) {
   await cmd(["set", "project:" + clientId, JSON.stringify(project)]);
 }
 
+// Removes a project record and its index entries. Callers must make
+// sure no client account still points at it (see api/admin/project.js).
+async function deleteProject(clientId) {
+  await cmd(["del", "project:" + clientId]);
+  await cmd(["srem", "projects:index", clientId]);
+  await cmd(["del", "project:" + clientId + ":accounts"]);
+}
+
 async function addClientIdToIndex(clientId) {
   await cmd(["sadd", "projects:index", clientId]);
 }
@@ -269,6 +277,7 @@ module.exports = {
   setCalendlyWebhookSigningKey,
   getProject,
   saveProject,
+  deleteProject,
   addClientIdToIndex,
   listClientIds,
   getClientUser,

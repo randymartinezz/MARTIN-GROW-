@@ -734,7 +734,7 @@
             '<div class="admin-client-card__sub">' + escapeHtml(c.clientId) + " · " + (c.accounts || []).length + " cuenta(s)" +
             (dayText ? " · " + dayText : "") + " · " + (m.milestonesDone || 0) + "/" + (m.milestonesTotal || 0) + " hitos</div>" +
             "</div>" +
-            '<span class="admin-pill">' + (PHASE_LABELS[c.phase] || escapeHtml(c.phase)) + "</span>" +
+            (PHASE_LABELS[c.phase] ? '<span class="admin-pill">' + PHASE_LABELS[c.phase] + "</span>" : "") +
             '<span class="admin-client-card__pct">' + (Number(c.verifiedProgressPercent) || 0) + "%</span>" +
             "</div>"
           );
@@ -979,6 +979,7 @@
       renderProjectMetrics(res.data.metrics);
       renderProjectUpdates(p.dailyUpdates);
       renderAccounts(res.data.accounts);
+      document.getElementById("pr-delete-wrap").hidden = (res.data.accounts || []).length > 0;
       document.getElementById("du-date").value = (res.data.metrics && res.data.metrics.today) || new Date().toISOString().slice(0, 10);
       document.getElementById("du-title").value = "";
       document.getElementById("du-summary").value = "";
@@ -996,6 +997,23 @@
     api("/api/admin/project", { method: "PATCH", body: JSON.stringify({ clientId: currentProjectClientId, applyTemplate: currentTemplateKey }) }).then(function (res) {
       btn.disabled = false;
       if (res.ok) openProject(currentProjectClientId);
+    });
+  });
+
+  document.getElementById("pr-delete-project").addEventListener("click", function () {
+    var typed = window.prompt("Esto elimina el proyecto “" + currentProjectClientId + "” (no tiene cuentas). Escribe su ID para confirmar:");
+    if (typed == null) return;
+    if (typed.trim().toLowerCase() !== currentProjectClientId) {
+      window.alert("El ID no coincide. No se eliminó nada.");
+      return;
+    }
+    api("/api/admin/project?clientId=" + encodeURIComponent(currentProjectClientId), { method: "DELETE" }).then(function (res) {
+      if (!res.ok) {
+        window.alert(res.data && res.data.error === "has_accounts" ? "Este proyecto tiene cuentas de socios; no se puede eliminar." : "No se pudo eliminar.");
+        return;
+      }
+      hide(projectModal);
+      loadClients();
     });
   });
 

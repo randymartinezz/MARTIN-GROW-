@@ -14,6 +14,10 @@
                                    overwrites existing work)
            account { username, action: disable|enable|reset_password,
                      password }
+   DELETE /api/admin/project?clientId=<id> — remove a project that has
+         no client accounts (e.g. a leftover test record). Projects with
+         accounts are refused, so a live client can't be deleted by
+         accident.
 
    Progress is never accepted as a number: the portal derives it from
    milestones marked "done" (approved + verified). Daily updates are
@@ -182,6 +186,22 @@ module.exports = async (req, res) => {
       accounts: await accountSummaries(clientId),
       templates: templates.listTemplates(),
     });
+    return;
+  }
+
+  if (req.method === "DELETE") {
+    const clientId = sanitize((req.query && req.query.clientId) || "", 64).toLowerCase();
+    if (!clientId || !CLIENT_ID_PATTERN.test(clientId)) {
+      res.status(400).json({ error: "invalid_client_id" });
+      return;
+    }
+    const accounts = await store.listClientAccountsForProject(clientId);
+    if (accounts.length) {
+      res.status(409).json({ error: "has_accounts" });
+      return;
+    }
+    await store.deleteProject(clientId);
+    res.status(200).json({ ok: true, clientId });
     return;
   }
 
