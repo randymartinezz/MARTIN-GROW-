@@ -1109,3 +1109,10 @@ p.client-error-text.client-card {
   color: var(--cl-text-muted);
   margin-top: 0.05rem;
 }
+
+.client-current__day {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.client-current__plan { margin-top: 0.75rem; }

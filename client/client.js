@@ -168,9 +168,7 @@
 
     renderApprovals(p.pendingApprovals || []);
     renderTimeline(p, m);
-    setText("current-activity", p.currentActivity || "Sin actividad registrada.");
-    setText("next-steps", p.nextSteps || "Sin próximos pasos registrados.");
-    renderCompleted(p.milestones || []);
+    renderCurrentActivity(p, m);
     renderUpdates(p, p.dailyUpdates || []);
   }
 
@@ -424,25 +422,36 @@
       "</div>";
   }
 
-  function renderCompleted(milestones) {
-    var el = document.getElementById("completed-list");
-    var done = milestones.filter(function (ms) { return ms.status === "done"; });
-    if (!done.length) {
-      el.innerHTML = '<p class="client-empty">Aún no hay hitos aprobados y verificados.</p>';
-      return;
+  // Today's approved plan only: generic, client-facing, nothing from
+  // other days and nothing technical.
+  function renderCurrentActivity(p, m) {
+    var el = document.getElementById("current-activity");
+    var html;
+    if (m.calendarState === "not_started") {
+      var first = dateOfDay(p, m, 1);
+      html = '<p class="client-text">' + (first ? "Tu plan comienza el " + escapeHtml(fmtDate(first, true)) + "." : "Tu plan aún no ha comenzado.") + "</p>";
+    } else if (m.calendarState === "past_deadline") {
+      html = '<p class="client-text">El plan de transformación ha concluido.</p>';
+    } else if (m.currentDay == null) {
+      html = '<p class="client-text">Sin actividad registrada.</p>';
+    } else {
+      var d = m.currentDay;
+      var rec = dayRecord(p, d) || {};
+      var label = d === 0 ? "Preparación" : "Día " + pad2(d);
+      var plan = (rec.plan || []).slice(0, 3);
+      html =
+        '<div class="client-current__day">' + label + (rec.title ? " · " + escapeHtml(rec.title) : "") + "</div>" +
+        (rec.summary ? '<p class="client-text">' + escapeHtml(rec.summary) + "</p>" : "") +
+        (plan.length
+          ? '<ol class="client-plan client-current__plan">' + plan.map(function (t, i) {
+              return '<li class="client-plan__item"><span class="client-plan__n">' + (i + 1) + "</span><span>" + escapeHtml(t) + "</span></li>";
+            }).join("") + "</ol>"
+          : "");
+      if (!rec.title && !plan.length) html = '<p class="client-text">Sin actividad registrada.</p>';
     }
-    el.innerHTML = done
-      .map(function (ms) {
-        return (
-          '<div class="client-list-item is-done">' +
-          '<div class="client-list-item__check" aria-hidden="true">✓</div>' +
-          '<div class="client-list-item__body"><div class="client-list-item__title">' + escapeHtml(ms.title) + "</div>" +
-          (ms.completedAt ? '<div class="client-list-item__sub">Completado el ' + fmtDate(ms.completedAt, true) + "</div>" : "") +
-          "</div></div>"
-        );
-      })
-      .join("");
+    el.innerHTML = html;
   }
+
 
   function renderApprovals(approvals) {
     var card = document.getElementById("approvals-card");

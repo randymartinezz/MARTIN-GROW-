@@ -316,8 +316,8 @@ function publicView(project, now) {
       note: m.note || "",
       completedAt: m.status === "done" ? m.completedAt || null : null,
     })),
-    currentActivity: project.currentActivity || "",
-    nextSteps: project.nextSteps || "",
+    // "Actividad actual" on the client is built from today's approved
+    // plan; the admin's free-text activity / next-steps notes stay internal.
     pendingApprovals: (Array.isArray(project.pendingApprovals) ? project.pendingApprovals : []).map((a) => ({
       id: a.id,
       title: a.title,
