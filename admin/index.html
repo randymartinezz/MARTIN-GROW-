@@ -54,6 +54,17 @@
           <button type="button" class="mg-nav__item" data-view-tab="finance" data-roles="owner manager sales" data-finance><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16"/><path d="M6.5 16v-5"/><path d="M11 16V7.5"/><path d="M15.5 16v-3.5"/><path d="M20 16V5"/></svg><span>Finanzas</span></button>
         </nav>
         <div class="mg-sidebar__foot">
+          <div class="mg-night" id="night-box">
+            <button type="button" class="mg-nav__item mg-night__toggle" id="night-toggle" aria-pressed="false" title="Modo nocturno: filtro rojo para la noche">
+              <svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+              <span>Modo nocturno</span>
+              <em class="mg-night__state" id="night-state">No</em>
+            </button>
+            <div class="mg-night__level" id="night-level" hidden>
+              <label for="night-intensity">Intensidad <b id="night-intensity-value">100%</b></label>
+              <input type="range" id="night-intensity" min="0" max="100" step="5" value="100" />
+            </div>
+          </div>
           <button type="button" class="mg-nav__item" data-view-tab="settings" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14.1 2.5h-4.2l-.4 2.5a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4.2l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg><span>Configuración</span></button>
           <div class="mg-usermenu">
             <button type="button" class="mg-user" id="user-menu-btn" aria-haspopup="menu" aria-expanded="false">
@@ -1476,6 +1487,7 @@
     <div class="mg-toasts" id="mg-toasts" aria-live="polite" aria-atomic="false"></div>
 
     <script src="/admin/finance-calc.js"></script>
+    <script src="/admin/night-mode.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>
