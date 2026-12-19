@@ -2055,3 +2055,17 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 #opp-fin .cfin-fig b { font-size: 1.12rem; }
 #opp-fin .cfin-facts { grid-template-columns: 1fr; }
 #opp-fin .cfin-table th:nth-child(3), #opp-fin .cfin-table td:nth-child(3) { display: none; }
+
+/* ---------- Modo nocturno (the filter itself is in night-mode.js) ---------- */
+.mg-night { display: flex; flex-direction: column; gap: 0.2rem; }
+.mg-night__toggle .mg-night__state { margin-left: auto; font-style: normal; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--adm-text-faint); padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--adm-line); }
+.mg-night__toggle.is-active .mg-night__state { color: var(--adm-text); border-color: rgba(255, 255, 255, 0.35); }
+.mg-night__toggle.is-active .mg-ico { fill: currentColor; }
+.mg-night__level { padding: 0.1rem 0.75rem 0.5rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.mg-night__level label { font-size: 0.72rem; letter-spacing: 0.06em; color: var(--adm-text-muted); display: flex; justify-content: space-between; }
+.mg-night__level label b { font-weight: 500; color: var(--adm-text); font-variant-numeric: tabular-nums; }
+.mg-night__level input[type="range"] { width: 100%; accent-color: #e9e2d8; }
+@media (min-width: 901px) {
+  body.mg-sidebar-collapsed .mg-night__state,
+  body.mg-sidebar-collapsed .mg-night__level { display: none; }
+}

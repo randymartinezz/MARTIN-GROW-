@@ -6,6 +6,8 @@
    GET    username, role, profile (displayName, email, avatar), the store
           label, and for owner/manager which integrations are configured
           (booleans only: never a key, token or address).
+   PATCH  { nightMode: { on, intensity 0-100 } }  the caller's own
+          display preference, stored on their account
    PATCH  { displayName?, email?, avatar? }  edits only the caller's own
           profile. avatar is a small data:image URL (the browser resizes
           it to 160 px before upload) or null to remove it. Username,
@@ -20,6 +22,12 @@ const store = require("../_lib/store");
 const AVATAR_MAX_CHARS = 90000; // ~65 KB image
 const AVATAR_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const EMAIL_PATTERN = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i;
+
+// Display preferences of the account (e.g. Modo nocturno).
+function prefsOf(user) {
+  const n = (user && user.prefs && user.prefs.nightMode) || {};
+  return { nightMode: { on: n.on === true, intensity: typeof n.intensity === "number" ? n.intensity : 100 } };
+}
 
 function profileOf(user) {
   return {
@@ -59,7 +67,7 @@ module.exports = async (req, res) => {
   const user = await store.getUser(session.username);
 
   if (req.method === "GET") {
-    const out = { username: session.username, role: session.role, profile: profileOf(user), store: store.describe() };
+    const out = { username: session.username, role: session.role, profile: profileOf(user), prefs: prefsOf(user), store: store.describe() };
     if (session.role !== "sales") out.integrations = integrations();
     // Which parts of Finanzas this account may open (booleans only).
     const f = fin.access(user);
@@ -73,6 +81,17 @@ module.exports = async (req, res) => {
     return;
   }
   const body = parseBody(req);
+  if (body.nightMode !== undefined) {
+    const n = body.nightMode || {};
+    const intensity = Number(n.intensity);
+    if (typeof n.on !== "boolean" || !Number.isInteger(intensity) || intensity < 0 || intensity > 100) {
+      return res.status(400).json({ error: "invalid_preference" });
+    }
+    user.prefs = Object.assign({}, user.prefs || {}, { nightMode: { on: n.on, intensity } });
+    await store.saveUser(user.username, user);
+    res.status(200).json({ prefs: prefsOf(user) });
+    return;
+  }
   if (body.displayName !== undefined) {
     if (typeof body.displayName !== "string") return res.status(400).json({ error: "invalid_name" });
     user.displayName = body.displayName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 80);

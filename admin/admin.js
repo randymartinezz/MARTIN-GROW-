@@ -201,8 +201,51 @@
     paintAvatar(document.getElementById("current-user-avatar"), p);
   }
 
+  /* Modo nocturno: per-account preference (server), cached per user in
+     this browser so it applies before the account loads next time. */
+  var night = { on: false, intensity: 100 };
+  var nightSaveTimer = null;
+  function nightKey() { return "mg-night:" + (currentUser && currentUser.username); }
+  function renderNight() {
+    window.MGNightMode.apply(night.on, night.intensity);
+    var btn = document.getElementById("night-toggle");
+    btn.setAttribute("aria-pressed", night.on ? "true" : "false");
+    btn.classList.toggle("is-active", night.on);
+    document.getElementById("night-state").textContent = night.on ? "Sí" : "No";
+    document.getElementById("night-level").hidden = !night.on;
+    document.getElementById("night-intensity").value = String(night.intensity);
+    document.getElementById("night-intensity-value").textContent = night.intensity + "%";
+  }
+  function saveNight() {
+    try { localStorage.setItem(nightKey(), JSON.stringify(night)); } catch (e) {}
+    clearTimeout(nightSaveTimer);
+    nightSaveTimer = setTimeout(function () {
+      api("/api/admin/me", { method: "PATCH", body: JSON.stringify({ nightMode: { on: night.on, intensity: night.intensity } }) });
+    }, 400);
+  }
+  function initNight() {
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem(nightKey()) || "null"); } catch (e) {}
+    var server = currentUser.prefs && currentUser.prefs.nightMode;
+    var src = server || cached || {};
+    night = { on: src.on === true, intensity: window.MGNightMode.clampIntensity(src.intensity === undefined ? 100 : src.intensity) };
+    try { localStorage.setItem(nightKey(), JSON.stringify(night)); } catch (e) {}
+    renderNight();
+  }
+  document.getElementById("night-toggle").addEventListener("click", function () {
+    night.on = !night.on;
+    renderNight();
+    saveNight();
+  });
+  document.getElementById("night-intensity").addEventListener("input", function (e) {
+    night.intensity = window.MGNightMode.clampIntensity(e.target.value);
+    renderNight();
+  });
+  document.getElementById("night-intensity").addEventListener("change", saveNight);
+
   function enterDashboard() {
     renderCurrentUser();
+    initNight();
     Array.prototype.slice.call(document.querySelectorAll("[data-roles]")).forEach(function (el) {
       el.hidden = !allowed(el);
     });
