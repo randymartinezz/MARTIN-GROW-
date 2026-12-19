@@ -869,6 +869,79 @@ table.admin-table {
   white-space: nowrap;
 }
 
+/* ------------------------------ Clients -------------------------------- */
+.admin-clients-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.admin-client-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.admin-client-card:hover {
+  background: var(--adm-row-hover);
+  border-color: var(--adm-glass-border-strong);
+}
+.admin-client-card__main {
+  flex: 1;
+  min-width: 0;
+}
+.admin-client-card__name {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.admin-client-card__sub {
+  color: var(--adm-text-faint);
+  font-size: 0.78rem;
+  margin-top: 0.15rem;
+}
+.admin-client-card__pct {
+  font-weight: 700;
+  font-size: 0.95rem;
+  min-width: 3rem;
+  text-align: right;
+}
+
+.admin-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.7rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--adm-glass-border);
+}
+.admin-subrow input[type="text"],
+.admin-subrow select {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  color: var(--adm-text);
+}
+.admin-subrow input[type="text"] {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.admin-subrow select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.admin-subrow .pr-remove-row {
+  flex: none;
+  margin-left: auto;
+}
+
 .admin-loading {
   min-height: 100vh;
   display: flex;
@@ -879,4 +952,97 @@ table.admin-table {
 }
 .admin-loading[hidden] {
   display: none;
+}
+
+/* Client project modal — derived metrics, update publishing, accounts */
+.admin-metrics-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.admin-metrics-strip > div {
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--adm-glass-border);
+  background: rgba(255, 255, 255, 0.04);
+}
+.admin-metrics-strip b {
+  display: block;
+  font-size: 1.05rem;
+}
+.admin-metrics-strip span {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--adm-text-faint);
+  margin-top: 0.15rem;
+}
+.admin-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.admin-btn--xs {
+  font-size: 0.75rem;
+  padding: 0.35rem 0.8rem;
+}
+.admin-update-row {
+  cursor: default;
+}
+.admin-update-row__actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+.admin-update-row {
+  display: block;
+}
+.admin-update-row .admin-meeting-row__name,
+.admin-update-row .admin-meeting-row__sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.admin-update-row .admin-pill {
+  margin-left: 0.3rem;
+  vertical-align: middle;
+}
+.admin-day {
+  border: 1px solid var(--adm-glass-border);
+  border-radius: 0.8rem;
+  margin-bottom: 0.5rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+.admin-day summary {
+  cursor: pointer;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.85rem;
+}
+.admin-day__st {
+  float: right;
+  font-size: 0.72rem;
+  color: var(--adm-text-faint);
+}
+.admin-day__body {
+  padding: 0 0.85rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.admin-day__body > input,
+.admin-day__body > textarea,
+.admin-day__body > select {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--adm-glass-border);
+  background: var(--adm-glass);
+  color: var(--adm-text);
+}
+.admin-day__body > textarea {
+  min-height: 3.5rem;
+}
+#pr-save-days {
+  margin-top: 0.4rem;
 }

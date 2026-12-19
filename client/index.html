@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#15110d" />
+    <title>MARTIN GROW® — Portal de cliente</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+    <link rel="stylesheet" href="/client/client.css" />
+  </head>
+  <body class="client-body">
+    <div id="view-loading" class="client-loading">Cargando…</div>
+
+    <div id="view-login" class="client-auth-wrap" hidden>
+      <div class="client-auth-card client-card">
+        <h1 class="client-auth-logo"><img src="/assets/logos/logo-martin-grow.png" alt="MARTIN GROW®" width="963" height="119" /></h1>
+        <p class="client-hint">Portal privado de cliente — inicia sesión</p>
+        <form id="login-form" autocomplete="on">
+          <div class="client-field">
+            <label for="login-username">Usuario</label>
+            <input id="login-username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+          </div>
+          <div class="client-field">
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" type="password" name="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" class="client-btn" style="width:100%">Entrar</button>
+          <p class="client-error-text" id="login-error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <div id="view-dashboard" hidden>
+      <div class="client-shell">
+        <header class="client-topbar client-card">
+          <div class="client-topbar__brand">
+            <img class="client-topbar__logo" src="/assets/logos/logo-martin-grow.png" alt="MARTIN GROW®" width="963" height="119" />
+            <small>Socio de transformación</small>
+          </div>
+          <button type="button" class="client-logout" id="logout-btn">Salir</button>
+        </header>
+
+        <p class="client-error-text client-card" id="project-error" hidden></p>
+
+        <section class="client-card client-hero" aria-labelledby="business-name">
+          <div class="client-hero__head">
+            <div class="client-hero__brand">
+              <div class="client-eyebrow">Proyecto del cliente</div>
+              <img class="client-hero__logo" id="client-logo" alt="" hidden />
+              <h1 class="client-hero__title" id="business-name">—</h1>
+              <div class="client-hero__project" id="project-name">—</div>
+            </div>
+            <span class="client-status" id="project-status"><i class="client-status__dot" aria-hidden="true"></i><span id="project-status-text">—</span></span>
+          </div>
+
+          <div class="client-overall">
+            <div class="client-overall__row">
+              <span class="client-overall__label">Progreso de tu transformación</span>
+              <span class="client-overall__value" id="progress-pct">—</span>
+            </div>
+            <div class="client-progress" role="progressbar" id="progress-bar-wrap" aria-label="Progreso de tu transformación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="client-progress__fill" id="progress-bar"></div>
+            </div>
+            <p class="client-footnote">Basado en entregables aprobados y verificados.</p>
+          </div>
+        </section>
+
+        <section class="client-card client-calendar" aria-labelledby="calendar-title">
+          <h2 id="calendar-title">Línea de tiempo · <span id="timeline-total">14</span> días</h2>
+          <div class="client-timeline-wrap">
+            <div class="client-timeline" id="timeline" role="group" aria-label="Días del proyecto"></div>
+            <div class="client-timeline__phases" id="timeline-phases"></div>
+          </div>
+          <div class="client-legend" aria-hidden="true">
+            <span><i class="client-legend__dot is-elapsed"></i>Transcurrido</span>
+            <span><i class="client-legend__dot is-today"></i>Hoy</span>
+            <span><i class="client-legend__dot is-documented"></i>Jornada documentada</span>
+          </div>
+          <div class="client-daypanel" id="day-panel" aria-live="polite"></div>
+        </section>
+
+        <section class="client-card client-approvals" id="approvals-card" hidden>
+          <h2>Pendiente de tu aprobación</h2>
+          <div class="client-list" id="approvals-list"></div>
+        </section>
+
+        <section class="client-card">
+          <h2>Actividad actual</h2>
+          <p class="client-text" id="current-activity">—</p>
+          <h3 class="client-subhead">Próximos pasos</h3>
+          <p class="client-text" id="next-steps">—</p>
+        </section>
+
+        <section class="client-card">
+          <h2>Hitos completados</h2>
+          <div class="client-list" id="completed-list"></div>
+        </section>
+
+        <section class="client-card">
+          <h2>Actualizaciones</h2>
+          <div id="updates-list"></div>
+        </section>
+
+        <p class="client-signoff">MARTIN GROW® · Portal privado. La información aquí publicada fue revisada y aprobada por el equipo.</p>
+      </div>
+    </div>
+
+    <script src="/client/client.js"></script>
+  </body>
+</html>

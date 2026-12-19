@@ -187,6 +187,69 @@ async function setCalendlyWebhookSigningKey(key) {
   await cmd(["set", "calendly:webhook_signing_key", key]);
 }
 
+/* ====================================================================
+   Client portal — separate key namespace (client:* / project:*) from
+   both leads and admin accounts, so a client session/account can never
+   collide with admin:* keys even by accident. One JSON blob per
+   project (same flat style as lead:<id>) — no separate milestones
+   table, matching the existing "simple record" pattern.
+   ==================================================================== */
+
+async function getProject(clientId) {
+  const result = await cmd(["get", "project:" + clientId]);
+  return result ? JSON.parse(result) : null;
+}
+
+async function saveProject(clientId, project) {
+  await cmd(["set", "project:" + clientId, JSON.stringify(project)]);
+}
+
+// Removes a project record and its index entries. Callers must make
+// sure no client account still points at it (see api/admin/project.js).
+async function deleteProject(clientId) {
+  await cmd(["del", "project:" + clientId]);
+  await cmd(["srem", "projects:index", clientId]);
+  await cmd(["del", "project:" + clientId + ":accounts"]);
+}
+
+async function addClientIdToIndex(clientId) {
+  await cmd(["sadd", "projects:index", clientId]);
+}
+
+async function listClientIds() {
+  return (await cmd(["smembers", "projects:index"])) || [];
+}
+
+async function getClientUser(username) {
+  const result = await cmd(["get", "client:user:" + username.toLowerCase()]);
+  return result ? JSON.parse(result) : null;
+}
+
+async function saveClientUser(username, user) {
+  await cmd(["set", "client:user:" + username.toLowerCase(), JSON.stringify(user)]);
+}
+
+async function addClientAccountToProject(clientId, username) {
+  await cmd(["sadd", "project:" + clientId + ":accounts", username.toLowerCase()]);
+}
+
+async function listClientAccountsForProject(clientId) {
+  return (await cmd(["smembers", "project:" + clientId + ":accounts"])) || [];
+}
+
+async function createClientSession(token, data, ttlSeconds) {
+  await cmd(["set", "client:session:" + token, JSON.stringify(data), "EX", String(ttlSeconds)]);
+}
+
+async function getClientSession(token) {
+  const result = await cmd(["get", "client:session:" + token]);
+  return result ? JSON.parse(result) : null;
+}
+
+async function deleteClientSession(token) {
+  await cmd(["del", "client:session:" + token]);
+}
+
 module.exports = {
   isConfigured,
   reserveOnce,
@@ -212,4 +275,16 @@ module.exports = {
   deleteSession,
   getCalendlyWebhookSigningKey,
   setCalendlyWebhookSigningKey,
+  getProject,
+  saveProject,
+  deleteProject,
+  addClientIdToIndex,
+  listClientIds,
+  getClientUser,
+  saveClientUser,
+  addClientAccountToProject,
+  listClientAccountsForProject,
+  createClientSession,
+  getClientSession,
+  deleteClientSession,
 };

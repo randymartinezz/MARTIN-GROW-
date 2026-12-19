@@ -88,10 +88,12 @@
       tabButtons.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
       hide(document.getElementById("view-leads"));
       hide(document.getElementById("view-calendar"));
+      hide(document.getElementById("view-clients"));
       hide(document.getElementById("view-users"));
       show(document.getElementById("view-" + tab));
       if (tab === "users") loadUsers();
       if (tab === "calendar") initCalendarTab();
+      if (tab === "clients") loadClients();
     });
   });
 
@@ -680,6 +682,536 @@
   document.getElementById("meeting-modal-close").addEventListener("click", function () { hide(meetingModal); });
   meetingModal.addEventListener("click", function (e) {
     if (e.target === meetingModal) hide(meetingModal);
+  });
+
+  /* ------------------------------- Clients ------------------------------ */
+  var PHASE_LABELS = { discover: "Discover", build: "Build", connect: "Connect", refine_launch: "Refine & Launch" };
+  var MILESTONE_STATUS_LABELS = {
+    upcoming: "Próximo",
+    in_progress: "En progreso",
+    awaiting_approval: "Pendiente de aprobación",
+    done: "Completado (aprobado y verificado)",
+  };
+  var APPROVAL_STATUS_LABELS = { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada" };
+  var templatesLoaded = false;
+  var DAY_STATUS_LABELS = {
+    scheduled: "Programado",
+    in_progress: "En curso",
+    awaiting_approval: "Pendiente de aprobación",
+    blocked: "Bloqueado",
+    done: "Completado",
+  };
+  var CATEGORY_LABELS = {
+    web: "Sitio web",
+    email: "Correo corporativo",
+    gbp: "Google Business Profile",
+    seo: "SEO",
+    sponsors: "Patrocinios",
+    brand: "Marca",
+    infra: "Boletos e infraestructura",
+    analytics: "Analítica",
+    merch: "Merch",
+    content: "Contenido",
+    internal: "Operación interna",
+    delivery: "Entrega",
+  };
+
+  function activityRow(a) {
+    a = a || { category: "web", text: "", status: "scheduled" };
+    var row = document.createElement("div");
+    row.className = "admin-subrow pr-activity";
+    row.innerHTML =
+      '<input type="text" class="pr-act-text" placeholder="Actividad" value="' + escapeHtml(a.text) + '" />' +
+      '<select class="pr-act-cat">' + optionsHtml(CATEGORY_LABELS, a.category) + "</select>" +
+      '<select class="pr-act-status">' + optionsHtml(DAY_STATUS_LABELS, a.status) + "</select>" +
+      '<button type="button" class="admin-icon-btn pr-remove-row" aria-label="Quitar">✕</button>';
+    row.querySelector(".pr-remove-row").addEventListener("click", function () { row.remove(); });
+    return row;
+  }
+
+  function dayEditor(d, startDate) {
+    var wrap = document.createElement("details");
+    wrap.className = "admin-day";
+    wrap.dataset.day = String(d.day);
+    wrap.dataset.initialStatus = d.status;
+    var date = "";
+    if (startDate) {
+      var t = new Date(startDate + "T00:00:00Z");
+      t.setUTCDate(t.getUTCDate() + d.day);
+      date = t.toISOString().slice(0, 10);
+    }
+    wrap.innerHTML =
+      '<summary><b>' + (d.day === 0 ? "Preparación" : "Día " + d.day) + "</b> · " + escapeHtml(date) + " · " + escapeHtml(d.title || "") +
+      ' <span class="admin-day__st">' + DAY_STATUS_LABELS[d.status] + "</span></summary>" +
+      '<div class="admin-day__body">' +
+      '<input type="text" class="pr-day-title" placeholder="Título del día" value="' + escapeHtml(d.title || "") + '" />' +
+      '<textarea class="pr-day-summary" placeholder="Resumen breve">' + escapeHtml(d.summary || "") + "</textarea>" +
+      '<select class="pr-day-status">' + optionsHtml(DAY_STATUS_LABELS, d.status) + "</select>" +
+      '<div class="pr-day-acts"></div>' +
+      '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs pr-add-act">+ Actividad</button>' +
+      "</div>";
+    var acts = wrap.querySelector(".pr-day-acts");
+    (d.activities || []).forEach(function (a) { acts.appendChild(activityRow(a)); });
+    wrap.querySelector(".pr-add-act").addEventListener("click", function () { acts.appendChild(activityRow()); });
+    return wrap;
+  }
+
+  function renderDaysEditor(days, startDate) {
+    var el = document.getElementById("pr-days");
+    el.innerHTML = "";
+    (days || []).forEach(function (d) { el.appendChild(dayEditor(d, startDate)); });
+    if (!days || !days.length) el.innerHTML = '<p class="admin-empty">Este proyecto no tiene días definidos.</p>';
+  }
+
+  document.getElementById("pr-save-days").addEventListener("click", function () {
+    var errEl = document.getElementById("pr-days-error");
+    var okEl = document.getElementById("pr-days-saved");
+    hide(errEl);
+    hide(okEl);
+    var newlyDone = [];
+    var days = Array.prototype.slice.call(document.querySelectorAll("#pr-days .admin-day")).map(function (w) {
+      var status = w.querySelector(".pr-day-status").value;
+      if (status === "done" && w.dataset.initialStatus !== "done") newlyDone.push(w.querySelector("summary b").textContent);
+      return {
+        day: Number(w.dataset.day),
+        title: w.querySelector(".pr-day-title").value.trim(),
+        summary: w.querySelector(".pr-day-summary").value.trim(),
+        status: status,
+        activities: Array.prototype.slice.call(w.querySelectorAll(".pr-activity")).map(function (r) {
+          return { text: r.querySelector(".pr-act-text").value.trim(), category: r.querySelector(".pr-act-cat").value, status: r.querySelector(".pr-act-status").value };
+        }),
+      };
+    });
+    if (newlyDone.length && !window.confirm("Vas a marcar como COMPLETADO: " + newlyDone.join(", ") + ".\n\n¿Está aprobado y verificado?")) return;
+    var btn = this;
+    btn.disabled = true;
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify({ clientId: currentProjectClientId, days: days }) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        errEl.textContent = "No se pudieron guardar los días.";
+        show(errEl);
+        return;
+      }
+      renderDaysEditor(res.data.project.days, res.data.project.startDate);
+      show(okEl);
+    });
+  });
+
+  function loadTemplates() {
+    if (templatesLoaded) return;
+    api("/api/admin/clients?templates=1").then(function (res) {
+      if (!res.ok) return;
+      templatesLoaded = true;
+      var sel = document.getElementById("nc-template");
+      (res.data.templates || []).forEach(function (t) {
+        var opt = document.createElement("option");
+        opt.value = t.key;
+        opt.textContent = t.label;
+        sel.appendChild(opt);
+      });
+    });
+  }
+
+  function loadClients() {
+    loadTemplates();
+    api("/api/admin/clients").then(function (res) {
+      if (!res.ok) return;
+      var clients = res.data.clients || [];
+      var list = document.getElementById("clients-list");
+      var empty = document.getElementById("clients-empty");
+      if (!clients.length) {
+        list.innerHTML = "";
+        show(empty);
+        return;
+      }
+      hide(empty);
+      list.innerHTML = clients
+        .map(function (c) {
+          var m = c.metrics || {};
+          var dayText = m.calendarDay != null ? "Día " + m.calendarDay + "/" + m.totalDays : "";
+          return (
+            '<div class="admin-client-card" data-client-id="' + escapeHtml(c.clientId) + '">' +
+            '<div class="admin-client-card__main">' +
+            '<div class="admin-client-card__name">' + escapeHtml(c.businessName || c.clientId) + "</div>" +
+            '<div class="admin-client-card__sub">' + escapeHtml(c.clientId) + " · " + (c.accounts || []).length + " cuenta(s)" +
+            (dayText ? " · " + dayText : "") + " · " + (m.milestonesDone || 0) + "/" + (m.milestonesTotal || 0) + " hitos</div>" +
+            "</div>" +
+            (PHASE_LABELS[c.phase] ? '<span class="admin-pill">' + PHASE_LABELS[c.phase] + "</span>" : "") +
+            '<span class="admin-client-card__pct">' + (Number(c.verifiedProgressPercent) || 0) + "%</span>" +
+            "</div>"
+          );
+        })
+        .join("");
+      Array.prototype.slice.call(list.querySelectorAll("[data-client-id]")).forEach(function (card) {
+        card.addEventListener("click", function () {
+          openProject(card.getAttribute("data-client-id"));
+        });
+      });
+    });
+  }
+
+  document.getElementById("new-client-btn").addEventListener("click", function () {
+    document.getElementById("new-client-form").reset();
+    hide(document.getElementById("new-client-error"));
+    loadTemplates();
+    show(document.getElementById("new-client-modal-backdrop"));
+  });
+  document.getElementById("new-client-modal-close").addEventListener("click", function () {
+    hide(document.getElementById("new-client-modal-backdrop"));
+  });
+  document.getElementById("new-client-modal-backdrop").addEventListener("click", function (e) {
+    if (e.target === this) hide(this);
+  });
+  document.getElementById("new-client-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById("new-client-error");
+    hide(errEl);
+    var payload = {
+      template: document.getElementById("nc-template").value || undefined,
+      clientId: document.getElementById("nc-client-id").value.trim().toLowerCase(),
+      businessName: document.getElementById("nc-business-name").value.trim(),
+      startDate: document.getElementById("nc-start-date").value,
+      deliveryDate: document.getElementById("nc-delivery-date").value,
+      username: document.getElementById("nc-username").value.trim().toLowerCase(),
+      password: document.getElementById("nc-password").value,
+    };
+    var btn = this.querySelector("button[type=submit]");
+    btn.disabled = true;
+    api("/api/admin/clients", { method: "POST", body: JSON.stringify(payload) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        var messages = {
+          invalid_client_id: "ID de cliente inválido (letras, números y guiones).",
+          invalid_username: "Usuario inválido (3–32: letras, números, . _ -).",
+          weak_password: "La contraseña debe tener al menos 10 caracteres.",
+          user_exists: "Ese usuario ya existe.",
+          invalid_template: "Plantilla inválida.",
+        };
+        errEl.textContent = messages[res.data && res.data.error] || "No se pudo crear.";
+        show(errEl);
+        return;
+      }
+      hide(document.getElementById("new-client-modal-backdrop"));
+      loadClients();
+    });
+  });
+
+  var projectModal = document.getElementById("project-modal-backdrop");
+  var currentProjectClientId = null;
+
+  function optionsHtml(labels, selected) {
+    return Object.keys(labels)
+      .map(function (k) {
+        return '<option value="' + k + '"' + (k === selected ? " selected" : "") + ">" + labels[k] + "</option>";
+      })
+      .join("");
+  }
+
+  function milestoneRow(m) {
+    m = m || { id: "", title: "", phase: "discover", status: "upcoming", note: "" };
+    var row = document.createElement("div");
+    row.className = "admin-subrow";
+    row.innerHTML =
+      '<input type="text" class="pr-m-title" placeholder="Título del hito" value="' + escapeHtml(m.title) + '" />' +
+      '<input type="text" class="pr-m-note" placeholder="Nota visible para el cliente (opcional)" value="' + escapeHtml(m.note || "") + '" />' +
+      '<select class="pr-m-phase">' + optionsHtml(PHASE_LABELS, m.phase) + "</select>" +
+      '<select class="pr-m-status">' + optionsHtml(MILESTONE_STATUS_LABELS, m.status) + "</select>" +
+      '<button type="button" class="admin-icon-btn pr-remove-row" aria-label="Quitar">✕</button>';
+    row.dataset.id = m.id || "";
+    row.dataset.initialStatus = m.status || "";
+    row.querySelector(".pr-remove-row").addEventListener("click", function () { row.remove(); });
+    return row;
+  }
+
+  function approvalRow(a) {
+    a = a || { id: "", title: "", description: "", status: "pending" };
+    var row = document.createElement("div");
+    row.className = "admin-subrow";
+    row.innerHTML =
+      '<input type="text" class="pr-a-title" placeholder="Título" value="' + escapeHtml(a.title) + '" />' +
+      '<input type="text" class="pr-a-desc" placeholder="Descripción / activo requerido" value="' + escapeHtml(a.description || "") + '" />' +
+      '<select class="pr-a-status">' + optionsHtml(APPROVAL_STATUS_LABELS, a.status) + "</select>" +
+      '<button type="button" class="admin-icon-btn pr-remove-row" aria-label="Quitar">✕</button>';
+    row.dataset.id = a.id || "";
+    row.dataset.requestedAt = a.requestedAt || "";
+    row.querySelector(".pr-remove-row").addEventListener("click", function () { row.remove(); });
+    return row;
+  }
+
+  document.getElementById("pr-add-milestone").addEventListener("click", function () {
+    document.getElementById("pr-milestones").appendChild(milestoneRow());
+  });
+  document.getElementById("pr-add-approval").addEventListener("click", function () {
+    document.getElementById("pr-approvals").appendChild(approvalRow());
+  });
+
+  function renderProjectMetrics(m) {
+    var el = document.getElementById("pr-metrics");
+    if (!m) {
+      el.innerHTML = "";
+      return;
+    }
+    el.innerHTML =
+      '<div><b>' + (m.calendarDay != null ? m.calendarDay + "/" + m.totalDays : "—") + "</b><span>Día calendario</span></div>" +
+      "<div><b>" + m.documentedWorkdays + "</b><span>Jornadas documentadas</span></div>" +
+      "<div><b>" + m.milestonesDone + "/" + m.milestonesTotal + "</b><span>Hitos verificados · " + m.verifiedProgressPercent + "%</span></div>";
+  }
+
+  function renderProjectUpdates(updates) {
+    var el = document.getElementById("pr-updates-list");
+    if (!updates || !updates.length) {
+      el.innerHTML = '<p class="admin-empty">Sin actualizaciones aún.</p>';
+      return;
+    }
+    el.innerHTML = updates
+      .slice()
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })
+      .map(function (u) {
+        var published = u.status === "published";
+        return (
+          '<div class="admin-meeting-row admin-update-row"><div class="admin-meeting-row__main">' +
+          '<div class="admin-meeting-row__name">' + escapeHtml(u.date) + " · " + escapeHtml(u.title || "") +
+          ' <span class="admin-pill admin-pill--' + (published ? "confirmed" : "pending") + '">' + (published ? "Publicada" : "Borrador") + "</span></div>" +
+          (u.summary ? '<div class="admin-meeting-row__sub">' + escapeHtml(u.summary) + "</div>" : "") +
+          '<div class="admin-update-row__actions">' +
+          '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-update-id="' + escapeHtml(u.id) + '" data-update-action="' + (published ? "unpublish" : "publish") + '">' + (published ? "Retirar" : "Publicar") + "</button>" +
+          '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-update-id="' + escapeHtml(u.id) + '" data-update-action="delete">Eliminar</button>' +
+          "</div></div></div>"
+        );
+      })
+      .join("");
+  }
+
+  document.getElementById("pr-updates-list").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-update-action]");
+    if (!btn) return;
+    var action = btn.getAttribute("data-update-action");
+    if (action === "delete" && !window.confirm("¿Eliminar esta actualización?")) return;
+    btn.disabled = true;
+    api("/api/admin/project", {
+      method: "PATCH",
+      body: JSON.stringify({ clientId: currentProjectClientId, updateAction: { id: btn.getAttribute("data-update-id"), action: action } }),
+    }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) return;
+      renderProjectUpdates(res.data.project.dailyUpdates);
+      renderProjectMetrics(res.data.metrics);
+    });
+  });
+
+  function renderAccounts(accounts) {
+    var el = document.getElementById("pr-accounts-list");
+    if (!accounts || !accounts.length) {
+      el.innerHTML = '<p class="admin-empty">Sin cuentas.</p>';
+      return;
+    }
+    var canManage = currentUser && (currentUser.role === "owner" || currentUser.role === "manager");
+    el.innerHTML = accounts
+      .map(function (a) {
+        return (
+          '<div class="admin-meeting-row admin-update-row"><div class="admin-meeting-row__main">' +
+          '<div class="admin-meeting-row__name">' + escapeHtml(a.username) +
+          ' <span class="admin-pill admin-pill--' + (a.disabled ? "canceled" : "active") + '">' + (a.disabled ? "Desactivada" : "Activa") + "</span></div>" +
+          (canManage
+            ? '<div class="admin-update-row__actions">' +
+              '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-account="' + escapeHtml(a.username) + '" data-account-action="' + (a.disabled ? "enable" : "disable") + '">' + (a.disabled ? "Activar" : "Desactivar") + "</button>" +
+              '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-account="' + escapeHtml(a.username) + '" data-account-action="reset_password">Nueva contraseña</button>' +
+              "</div>"
+            : "") +
+          "</div></div>"
+        );
+      })
+      .join("");
+  }
+
+  document.getElementById("pr-accounts-list").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-account-action]");
+    if (!btn) return;
+    var errEl = document.getElementById("pr-accounts-error");
+    hide(errEl);
+    var account = { username: btn.getAttribute("data-account"), action: btn.getAttribute("data-account-action") };
+    if (account.action === "reset_password") {
+      var pw = window.prompt("Nueva contraseña temporal para " + account.username + " (mínimo 10 caracteres):");
+      if (!pw) return;
+      account.password = pw;
+    }
+    btn.disabled = true;
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify({ clientId: currentProjectClientId, account: account }) }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) {
+        errEl.textContent = res.data && res.data.error === "weak_password" ? "La contraseña debe tener al menos 10 caracteres." : "No se pudo actualizar la cuenta.";
+        show(errEl);
+        return;
+      }
+      openProject(currentProjectClientId);
+    });
+  });
+
+  var currentTemplateKey = null;
+
+  function openProject(clientId) {
+    api("/api/admin/project?clientId=" + encodeURIComponent(clientId)).then(function (res) {
+      if (!res.ok) return;
+      var p = res.data.project;
+      currentProjectClientId = clientId;
+      document.getElementById("project-modal-title").textContent = p.businessName || clientId;
+      document.getElementById("pr-business-name").value = p.businessName || "";
+      document.getElementById("pr-project-name").value = p.projectName || "";
+      document.getElementById("pr-start-date").value = p.startDate || "";
+      document.getElementById("pr-delivery-date").value = p.deliveryDate || "";
+      document.getElementById("pr-phase").value = p.phase || "discover";
+      document.getElementById("pr-status").value = p.status || "in_progress";
+      document.getElementById("pr-activity").value = p.currentActivity || "";
+      document.getElementById("pr-next-steps").value = p.nextSteps || "";
+
+      var mEl = document.getElementById("pr-milestones");
+      mEl.innerHTML = "";
+      (p.milestones || []).forEach(function (m) { mEl.appendChild(milestoneRow(m)); });
+
+      var aEl = document.getElementById("pr-approvals");
+      aEl.innerHTML = "";
+      (p.pendingApprovals || []).forEach(function (a) { aEl.appendChild(approvalRow(a)); });
+
+      var isEmpty = !(p.milestones || []).length && !(p.dailyUpdates || []).length;
+      var tpl = (res.data.templates || [])[0];
+      currentTemplateKey = tpl ? tpl.key : null;
+      document.getElementById("pr-template-wrap").hidden = !(isEmpty && tpl);
+      if (tpl) document.getElementById("pr-apply-template").textContent = "Aplicar plantilla: " + tpl.label;
+
+      renderProjectMetrics(res.data.metrics);
+      renderDaysEditor(p.days, p.startDate);
+      hide(document.getElementById("pr-days-error"));
+      hide(document.getElementById("pr-days-saved"));
+      renderProjectUpdates(p.dailyUpdates);
+      renderAccounts(res.data.accounts);
+      document.getElementById("pr-delete-wrap").hidden = (res.data.accounts || []).length > 0;
+      document.getElementById("du-date").value = (res.data.metrics && res.data.metrics.today) || new Date().toISOString().slice(0, 10);
+      document.getElementById("du-title").value = "";
+      document.getElementById("du-summary").value = "";
+      hide(document.getElementById("project-update-error"));
+      hide(document.getElementById("daily-update-error"));
+      hide(document.getElementById("pr-accounts-error"));
+      show(projectModal);
+    });
+  }
+
+  document.getElementById("pr-apply-template").addEventListener("click", function () {
+    if (!currentTemplateKey) return;
+    var btn = this;
+    btn.disabled = true;
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify({ clientId: currentProjectClientId, applyTemplate: currentTemplateKey }) }).then(function (res) {
+      btn.disabled = false;
+      if (res.ok) openProject(currentProjectClientId);
+    });
+  });
+
+  document.getElementById("pr-delete-project").addEventListener("click", function () {
+    var typed = window.prompt("Esto elimina el proyecto “" + currentProjectClientId + "” (no tiene cuentas). Escribe su ID para confirmar:");
+    if (typed == null) return;
+    if (typed.trim().toLowerCase() !== currentProjectClientId) {
+      window.alert("El ID no coincide. No se eliminó nada.");
+      return;
+    }
+    api("/api/admin/project?clientId=" + encodeURIComponent(currentProjectClientId), { method: "DELETE" }).then(function (res) {
+      if (!res.ok) {
+        window.alert(res.data && res.data.error === "has_accounts" ? "Este proyecto tiene cuentas de socios; no se puede eliminar." : "No se pudo eliminar.");
+        return;
+      }
+      hide(projectModal);
+      loadClients();
+    });
+  });
+
+  document.getElementById("project-modal-close").addEventListener("click", function () { hide(projectModal); });
+  projectModal.addEventListener("click", function (e) {
+    if (e.target === projectModal) hide(projectModal);
+  });
+
+  document.getElementById("project-update-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById("project-update-error");
+    hide(errEl);
+
+    var newlyDone = [];
+    var milestones = Array.prototype.slice.call(document.getElementById("pr-milestones").children).map(function (row) {
+      var status = row.querySelector(".pr-m-status").value;
+      var title = row.querySelector(".pr-m-title").value.trim();
+      if (status === "done" && row.dataset.initialStatus !== "done") newlyDone.push(title);
+      return {
+        id: row.dataset.id || undefined,
+        title: title,
+        note: row.querySelector(".pr-m-note").value.trim(),
+        phase: row.querySelector(".pr-m-phase").value,
+        status: status,
+      };
+    });
+    if (newlyDone.length && !window.confirm("Vas a marcar como COMPLETADO:\n\n• " + newlyDone.join("\n• ") + "\n\n¿Está aprobado por el cliente y verificado?")) {
+      return;
+    }
+    var approvals = Array.prototype.slice.call(document.getElementById("pr-approvals").children).map(function (row) {
+      return {
+        id: row.dataset.id || undefined,
+        title: row.querySelector(".pr-a-title").value.trim(),
+        description: row.querySelector(".pr-a-desc").value.trim(),
+        status: row.querySelector(".pr-a-status").value,
+        requestedAt: row.dataset.requestedAt || undefined,
+      };
+    });
+
+    var payload = {
+      clientId: currentProjectClientId,
+      businessName: document.getElementById("pr-business-name").value.trim(),
+      projectName: document.getElementById("pr-project-name").value.trim(),
+      startDate: document.getElementById("pr-start-date").value,
+      deliveryDate: document.getElementById("pr-delivery-date").value,
+      phase: document.getElementById("pr-phase").value,
+      status: document.getElementById("pr-status").value,
+      currentActivity: document.getElementById("pr-activity").value,
+      nextSteps: document.getElementById("pr-next-steps").value,
+      milestones: milestones,
+      pendingApprovals: approvals,
+    };
+
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify(payload) }).then(function (res) {
+      if (!res.ok) {
+        errEl.textContent = "No se pudo guardar. Revisa que cada hito y aprobación tenga título.";
+        show(errEl);
+        return;
+      }
+      hide(projectModal);
+      loadClients();
+    });
+  });
+
+  var dailyUpdateForm = document.getElementById("daily-update-form");
+  dailyUpdateForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById("daily-update-error");
+    hide(errEl);
+    var status = (e.submitter && e.submitter.getAttribute("data-du-status")) || "draft";
+    var payload = {
+      clientId: currentProjectClientId,
+      addDailyUpdate: {
+        date: document.getElementById("du-date").value,
+        title: document.getElementById("du-title").value.trim(),
+        summary: document.getElementById("du-summary").value.trim(),
+        status: status,
+      },
+    };
+    var buttons = dailyUpdateForm.querySelectorAll("button[type=submit]");
+    Array.prototype.forEach.call(buttons, function (b) { b.disabled = true; });
+    api("/api/admin/project", { method: "PATCH", body: JSON.stringify(payload) }).then(function (res) {
+      Array.prototype.forEach.call(buttons, function (b) { b.disabled = false; });
+      if (!res.ok) {
+        errEl.textContent = "No se pudo guardar la actualización (fecha y titular son obligatorios).";
+        show(errEl);
+        return;
+      }
+      renderProjectUpdates(res.data.project.dailyUpdates);
+      renderProjectMetrics(res.data.metrics);
+      document.getElementById("du-title").value = "";
+      document.getElementById("du-summary").value = "";
+    });
   });
 
   checkSession();
