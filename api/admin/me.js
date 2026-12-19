@@ -14,6 +14,7 @@
    ==================================================================== */
 
 const auth = require("../_lib/auth");
+const fin = require("../_lib/finance");
 const store = require("../_lib/store");
 
 const AVATAR_MAX_CHARS = 90000; // ~65 KB image
@@ -60,6 +61,9 @@ module.exports = async (req, res) => {
   if (req.method === "GET") {
     const out = { username: session.username, role: session.role, profile: profileOf(user), store: store.describe() };
     if (session.role !== "sales") out.integrations = integrations();
+    // Which parts of Finanzas this account may open (booleans only).
+    const f = fin.access(user);
+    out.finance = { any: !!f.any, owner: !!f.owner, ver: !!f.ver, gastos: !!f.gastos, ingresos: !!f.ingresos, proyecciones: !!f.proyecciones };
     res.status(200).json(out);
     return;
   }

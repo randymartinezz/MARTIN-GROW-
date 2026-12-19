@@ -11,6 +11,7 @@
 
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
+const fin = require("../_lib/finance");
 
 const USERNAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
 
@@ -30,7 +31,7 @@ module.exports = async (req, res) => {
   if (req.method === "GET") {
     const users = await store.listUsers();
     res.status(200).json({
-      users: users.map((u) => ({ username: u.username, displayName: u.displayName || "", role: u.role, disabled: !!u.disabled, createdAt: u.createdAt })),
+      users: users.map((u) => ({ username: u.username, displayName: u.displayName || "", role: u.role, disabled: !!u.disabled, createdAt: u.createdAt, finance: u.role === "owner" ? null : fin.cleanPermissions(u.finance) })),
     });
     return;
   }
@@ -83,6 +84,16 @@ module.exports = async (req, res) => {
     }
     if (target.role === "owner") {
       res.status(400).json({ error: "cannot_modify_owner" });
+      return;
+    }
+
+    // Finance permissions (Finanzas): granted by the owner, per account.
+    if (body.finance && typeof body.finance === "object") {
+      const before = fin.cleanPermissions(target.finance);
+      target.finance = fin.cleanPermissions(body.finance);
+      await store.saveUser(targetUsername, target);
+      await fin.audit(session.username, "permissions_updated", "user", target.username, { finance: [before, target.finance] });
+      res.status(200).json({ username: target.username, finance: target.finance });
       return;
     }
 
