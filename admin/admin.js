@@ -5147,7 +5147,7 @@
     feed_created: "creó su enlace de calendario", feed_regenerated: "regeneró su enlace de calendario", feed_revoked: "desactivó su enlace de calendario",
     link_set: "guardó un enlace", link_removed: "quitó un enlace", template_created: "creó una plantilla", template_updated: "editó una plantilla",
     template_archived: "archivó una plantilla", template_restored: "restauró una plantilla", connection_approved: "conectó ChatGPT",
-    connection_revoked: "desconectó ChatGPT", tool_called: "consultó desde ChatGPT",
+    connection_revoked: "desconectó ChatGPT", connection_failed: "intentó conectar ChatGPT y falló", tool_called: "consultó desde ChatGPT",
   };
   var INT_SERVICES = { google_calendar: "Google Calendar", whatsapp: "WhatsApp", dropbox: "Dropbox", chatgpt: "ChatGPT", stripe: "Stripe" };
   function logoSvg(key) {
@@ -5318,7 +5318,7 @@
       var list = res.ok ? res.data.entries : [];
       box.hidden = !list.length;
       document.getElementById("int-history-list").innerHTML = list.slice(0, 60).map(function (e) {
-        var extra = e.detail && e.detail.tool ? " (" + escapeHtml(e.detail.tool) + ")" : e.detail && e.detail.name ? " (" + escapeHtml(e.detail.name) + ")" : "";
+        var extra = e.detail && e.detail.reason ? " (" + escapeHtml(e.detail.reason) + ")" : e.detail && e.detail.tool ? " (" + escapeHtml(e.detail.tool) + ")" : e.detail && e.detail.name ? " (" + escapeHtml(e.detail.name) + ")" : "";
         return "<li><span>" + escapeHtml(fmtDateTime(e.at)) + "</span> <b>" + escapeHtml(INT_SERVICES[e.service] || e.service) + "</b> · " + escapeHtml(e.by) + " " + escapeHtml(INT_ACTIONS[e.action] || e.action) + extra + "</li>";
       }).join("");
     });

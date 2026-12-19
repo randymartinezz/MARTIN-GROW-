@@ -94,6 +94,7 @@ async function checkAuthorizeRequest(q) {
   const client = await getClient(q.client_id);
   if (!client) return { error: "invalid_client" };
   if (!q.redirect_uri || client.redirect_uris.indexOf(q.redirect_uri) === -1) return { error: "invalid_redirect_uri" };
+  if (typeof q.state === "string" && q.state.length > 8192) return { error: "invalid_request" };
   if (q.response_type !== "code") return { error: "unsupported_response_type", redirect: true };
   if (!q.code_challenge || q.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(q.code_challenge)) {
     return { error: "invalid_request", redirect: true };
@@ -103,7 +104,9 @@ async function checkAuthorizeRequest(q) {
     params: {
       client_id: client.client_id,
       redirect_uri: q.redirect_uri,
-      state: typeof q.state === "string" ? q.state.slice(0, 500) : "",
+      // state goes back exactly as received: ChatGPT checks it, and a
+      // trimmed state makes it reject the sign-in.
+      state: typeof q.state === "string" ? q.state : "",
       code_challenge: q.code_challenge,
       resource: typeof q.resource === "string" ? q.resource.slice(0, 300) : "",
     },
@@ -142,14 +145,22 @@ async function exchangeCode(body) {
   const rec = await getJson(key);
   await cmd(["del", key]); // single use, even when the rest fails
   if (!rec) return { error: "invalid_grant" };
-  if (body.client_id && body.client_id !== rec.clientId) return { error: "invalid_grant" };
-  if (body.redirect_uri !== rec.redirectUri) return { error: "invalid_grant" };
+  // A real code was presented: if it fails, leave a trace in the
+  // integration history (reason only, never the code or verifier).
+  const fail = async (reason) => {
+    await integrations.audit(rec.username, "chatgpt", "connection_failed", { reason, client: rec.clientId });
+    return { error: "invalid_grant" };
+  };
+  if (body.client_id && body.client_id !== rec.clientId) return fail("client_mismatch");
+  // OAuth 2.1 lets the client leave redirect_uri out of the token request
+  // (PKCE already binds the code); when it is sent it must match.
+  if (body.redirect_uri && body.redirect_uri !== rec.redirectUri) return fail("redirect_mismatch");
   const verifier = typeof body.code_verifier === "string" ? body.code_verifier : "";
-  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return { error: "invalid_grant" };
+  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return fail("verifier_missing");
   const expected = crypto.createHash("sha256").update(verifier).digest("base64url");
-  if (expected !== rec.challenge) return { error: "invalid_grant" };
+  if (expected !== rec.challenge) return fail("verifier_mismatch");
   const user = await store.getUser(rec.username);
-  if (!userAllowed(user)) return { error: "invalid_grant" };
+  if (!userAllowed(user)) return fail("user_not_allowed");
   const client = await getClient(rec.clientId);
   const grantId = "g_" + rand(12);
   const grant = {

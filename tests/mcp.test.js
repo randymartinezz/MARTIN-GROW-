@@ -97,7 +97,8 @@ test("sales accounts and wrong passwords can't approve; cancel returns access_de
   await account("randy", "owner");
   const reg = await raw(register, { method: "POST", body: { redirect_uris: [REDIRECT] } });
   const { challenge } = pkce();
-  const q = { response_type: "code", client_id: reg.data.client_id, redirect_uri: REDIRECT, state: "s", code_challenge: challenge, code_challenge_method: "S256" };
+  const longState = "st_" + "x".repeat(1500);
+  const q = { response_type: "code", client_id: reg.data.client_id, redirect_uri: REDIRECT, state: longState, code_challenge: challenge, code_challenge_method: "S256" };
   assert.equal((await raw(authorize, { method: "POST", body: Object.assign({}, q, { username: "vendedor", password: "clave-segura-1", decision: "allow" }) })).status, 403);
   assert.equal((await raw(authorize, { method: "POST", body: Object.assign({}, q, { username: "randy", password: "mal", decision: "allow" }) })).status, 401);
   const deny = await raw(authorize, { method: "POST", body: Object.assign({}, q, { decision: "deny" }) });
@@ -167,3 +168,27 @@ test("finance tools follow the account's Finanzas permissions; revoking or demot
   await store.saveUser("seretusol", { username: "seretusol", role: "sales", passwordHash: "x", disabled: false });
   assert.equal((await rpc(second.tok.access_token, "ping", {})).status, 401);
 });
+
+test("the token request may leave redirect_uri out or send client_id by Basic auth; a failure is recorded", async () => {
+  const user = "randy";
+  await account(user, "owner", true);
+  const reg = await raw(register, { method: "POST", body: { client_name: "ChatGPT", redirect_uris: [REDIRECT] } });
+  const verifier = "v".repeat(50);
+  const challenge = require("crypto").createHash("sha256").update(verifier).digest("base64url");
+  const longState = "st_" + "x".repeat(1500);
+  const q = { response_type: "code", client_id: reg.data.client_id, redirect_uri: REDIRECT, state: longState, code_challenge: challenge, code_challenge_method: "S256" };
+  const getCode = async () => {
+    const loc = new URL((await raw(authorize, { method: "POST", body: Object.assign({}, q, { username: user, password: "clave-segura-1", decision: "allow" }) })).headers.location);
+    assert.equal(loc.searchParams.get("state"), longState, "a long state comes back intact");
+    return loc.searchParams.get("code");
+  };
+  const basic = "Basic " + Buffer.from(reg.data.client_id + ":").toString("base64");
+  const ok = await raw(token, { method: "POST", headers: { authorization: basic }, body: { grant_type: "authorization_code", code: await getCode(), code_verifier: verifier } });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.data.access_token);
+  const bad = await raw(token, { method: "POST", body: { grant_type: "authorization_code", code: await getCode(), code_verifier: "w".repeat(50) } });
+  assert.equal(bad.status, 400);
+  const log = await integrations.listAudit(10);
+  assert.ok(log.some((e) => e.action === "connection_failed" && e.detail.reason === "verifier_mismatch"));
+});
+
