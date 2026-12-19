@@ -36,8 +36,10 @@ function addDaysIso(iso, n) {
 
 // ---- Schedule -----------------------------------------------------------
 // A project counts its days either as calendar days (default) or as
-// business days (Mon-Fri, minus the project's own holidays). Day 0 is the
-// start date in both cases; every date below comes from dayDate().
+// business days (Mon-Fri, minus the project's own holidays). The start
+// date IS Day 1 and the last day (delivery) is counted inclusively, so a
+// 14-day plan starting Dec 18 delivers on Dec 31. Day 0 is the
+// preparation day just before the start. Every date comes from dayDate().
 const SCHEDULE_TYPES = ["calendar", "business"];
 
 function scheduleOf(project) {
@@ -53,12 +55,26 @@ function isWorkday(project, iso) {
   return dow !== 0 && dow !== 6 && holidaysOf(project).indexOf(iso) === -1;
 }
 
-// Date of day n (0 = start date).
+// First working day of the project: the start date itself, or for a
+// business schedule the first workday on or after it.
+function firstDayOf(project) {
+  let d = project.startDate;
+  if (scheduleOf(project) === "business") {
+    for (let i = 0; i < 30 && !isWorkday(project, d); i++) d = addDaysIso(d, 1);
+  }
+  return d;
+}
+
+// Date of day n (1 = start date, 0 = preparation day before it).
 function dayDate(project, n) {
   if (!isDate(project.startDate) || !Number.isInteger(n) || n < 0) return null;
-  if (scheduleOf(project) === "calendar") return addDaysIso(project.startDate, n);
-  let d = project.startDate;
-  for (let i = 0; i < n; ) {
+  if (scheduleOf(project) === "calendar") return addDaysIso(project.startDate, n - 1);
+  let d = firstDayOf(project);
+  if (n === 0) {
+    do d = addDaysIso(d, -1); while (!isWorkday(project, d));
+    return d;
+  }
+  for (let i = 1; i < n; ) {
     d = addDaysIso(d, 1);
     if (isWorkday(project, d)) i++;
   }
@@ -81,10 +97,10 @@ function totalDaysOf(project) {
   const fixed = fixedDaysOf(project);
   if (fixed && isDate(project.startDate)) return fixed;
   if (!isDate(project.startDate) || !isDate(project.deliveryDate)) return null;
-  if (scheduleOf(project) === "calendar") return daysBetween(project.startDate, project.deliveryDate);
+  if (project.deliveryDate < project.startDate) return null;
+  if (scheduleOf(project) === "calendar") return daysBetween(project.startDate, project.deliveryDate) + 1;
   let n = 0;
-  for (let d = project.startDate; d < project.deliveryDate && n < 400; ) {
-    d = addDaysIso(d, 1);
+  for (let d = firstDayOf(project); d <= project.deliveryDate && n < 400; d = addDaysIso(d, 1)) {
     if (isWorkday(project, d)) n++;
   }
   return n;
@@ -132,7 +148,7 @@ function publicDays(project, metrics) {
     .filter((d) => d && Number.isInteger(d.day) && (metrics.totalDays == null || d.day <= metrics.totalDays))
     .map((d) => {
       const isFuture = state === "not_started" || state === "unknown" || (state === "active" && d.day > today);
-      const date = dates[d.day] || (model_isDate(project.startDate) ? addDaysIso(project.startDate, d.day) : null);
+      const date = dates[d.day] || (model_isDate(project.startDate) ? addDaysIso(project.startDate, d.day - 1) : null);
       if (isFuture) {
         return { day: d.day, date, title: d.title || "", locked: true, status: "scheduled", summary: "", activities: [] };
       }
@@ -219,7 +235,7 @@ function computeMetrics(project, now) {
   let calendarDay = null;
   let calendarState = "unknown";
   if (totalDays != null && totalDays > 0 && dayDates.length) {
-    if (today < dayDates[0]) calendarState = "not_started";
+    if (today < dayDates[1]) calendarState = "not_started";
     else if (today > dayDates[totalDays]) calendarState = "past_deadline";
     else calendarState = "active";
     calendarDay = calendarState === "not_started" ? 0 : calendarState === "past_deadline" ? totalDays : dayIndexOf(dayDates, today);
