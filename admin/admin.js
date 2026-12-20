@@ -5284,9 +5284,9 @@
         facts: gpt.connections ? gpt.grants.map(function (gr) { return escapeHtml(gr.clientName) + " · conectado el " + escapeHtml(fmtDateTime(gr.createdAt)) + (gr.lastUsedAt ? " · último uso " + escapeHtml(fmtDateTime(gr.lastUsedAt)) : ""); }) : ["No hay ninguna conexión con tu cuenta."],
       });
       var how = document.createElement("details"); how.className = "mg-int-how";
-      how.innerHTML = "<summary>Cómo conectarlo (ChatGPT Plus)</summary><ol>" +
-        "<li>En ChatGPT: <b>Ajustes → Aplicaciones y conectores → Configuración avanzada</b> y activa el <b>Modo desarrollador</b>.</li>" +
-        "<li>Vuelve a <b>Aplicaciones y conectores</b> → <b>Crear</b>. Nombre: <i>MARTIN GROW CRM</i>.</li>" +
+      how.innerHTML = "<summary>Cómo conectarlo</summary><ol>" +
+        "<li>Desde una computadora, en <b>chatgpt.com</b> (la app del iPhone no lo permite): abre <b>Complementos</b> (Plugins) en la barra lateral.</li>" +
+        "<li>Pulsa <b>+</b> → <b>Agregar servidor MCP personalizado</b>. Nombre: <i>MARTIN GROW CRM</i>.</li>" +
         "<li>URL del servidor MCP: <code>" + escapeHtml(mcpUrl) + "</code>. Autenticación: <b>OAuth</b>.</li>" +
         "<li>ChatGPT abrirá una página de MARTIN GROW®: entra con tu usuario del panel y pulsa <b>Permitir acceso</b>.</li></ol>" +
         '<p class="admin-hint">Sin coste adicional con tu plan. Las respuestas pasan por OpenAI.</p>';

@@ -15,7 +15,6 @@
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const mcp = require("../_lib/mcp-auth");
-const integrations = require("../_lib/integrations");
 const { parseBody, clientIp, origin } = require("../_lib/http");
 
 const RATE_LIMIT_MAX = 8;
@@ -80,9 +79,6 @@ module.exports = async (req, res) => {
   const raw = {};
   PARAMS.forEach((k) => { raw[k] = typeof q[k] === "string" ? q[k] : ""; });
   const check = await mcp.checkAuthorizeRequest(raw);
-  const where = (() => { try { return new URL(raw.redirect_uri).pathname.slice(0, 40); } catch (e) { return "-"; } })();
-  if (check.error) await integrations.trace(req, "authorize:" + req.method, 400, check.error + " " + where);
-  else if (req.method === "GET") await integrations.trace(req, "authorize:GET", 200, where + " state=" + raw.state.length);
   if (check.error && !check.redirect) {
     return page(res, 400, "<h1>Solicitud no válida</h1><p>Esta conexión no viene de ChatGPT o está incompleta. Vuelve a intentarlo desde ChatGPT.</p>");
   }
@@ -92,12 +88,10 @@ module.exports = async (req, res) => {
   if (req.method !== "POST") return page(res, 405, "<h1>Método no permitido</h1>");
 
   if (q.decision !== "allow") {
-    await integrations.trace(req, "authorize:POST", 302, "cancelado (decision=" + String(q.decision || "vacío").slice(0, 10) + ")");
     return redirect(req, res, check.params.redirect_uri, { error: "access_denied", state: check.params.state });
   }
   try {
     const count = await store.incrementRateLimit("admin_login:" + clientIp(req), RATE_LIMIT_WINDOW_SECONDS);
-    if (count > RATE_LIMIT_MAX) await integrations.trace(req, "authorize:POST", 429, "demasiados intentos");
     if (count > RATE_LIMIT_MAX) return page(res, 429, form(raw, "Demasiados intentos. Espera unos minutos."));
   } catch (e) {
     // fail open, like the admin login
@@ -106,11 +100,8 @@ module.exports = async (req, res) => {
   const password = typeof q.password === "string" ? q.password : "";
   const user = username ? await store.getUser(username) : null;
   const ok = user && !user.disabled && password ? await auth.verifyPassword(password, user.passwordHash) : false;
-  if (!ok) await integrations.trace(req, "authorize:POST", 401, "usuario o contraseña incorrectos");
   if (!ok) return page(res, 401, form(raw, "Usuario o contraseña incorrectos."));
-  if (!mcp.userAllowed(user)) await integrations.trace(req, "authorize:POST", 403, "rol no permitido");
   if (!mcp.userAllowed(user)) return page(res, 403, form(raw, "Solo las cuentas Owner y Manager pueden conectar ChatGPT."));
   const code = await mcp.issueCode(user, check.params);
-  await integrations.trace(req, "authorize:POST", 302, "code " + where);
   return redirect(req, res, check.params.redirect_uri, { code, state: check.params.state });
 };

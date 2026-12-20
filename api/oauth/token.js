@@ -4,7 +4,6 @@
 
 const store = require("../_lib/store");
 const mcp = require("../_lib/mcp-auth");
-const integrations = require("../_lib/integrations");
 const { parseBody } = require("../_lib/http");
 
 module.exports = async (req, res) => {
@@ -35,7 +34,6 @@ module.exports = async (req, res) => {
   if (body.grant_type === "authorization_code") r = await mcp.exchangeCode(body);
   else if (body.grant_type === "refresh_token") r = await mcp.refresh(body);
   else r = { error: "unsupported_grant_type" };
-  await integrations.trace(req, "token:" + (body.grant_type || "?"), r.error ? 400 : 200, r.error || "");
   if (r.error) {
     res.status(400).json({ error: r.error });
     return;
