@@ -45,7 +45,7 @@ function page(res, status, body) {
 .card{width:100%;max-width:26rem;padding:1.8rem;border-radius:1.4rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 30px 80px rgba(0,0,0,.35)}
 h1{font-size:1.25rem;margin:0 0 .3rem;font-weight:600}p{margin:.4rem 0;color:#c9c0b5;font-size:.9rem}ul{margin:.8rem 0 1.1rem;padding-left:1.1rem;color:#c9c0b5;font-size:.86rem}
 label{display:block;font-size:.78rem;letter-spacing:.04em;color:#a99f93;margin:.8rem 0 .3rem}input{width:100%;padding:.7rem .85rem;border-radius:.8rem;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.25);color:#efe9e1;font:inherit}
-.row{display:flex;gap:.6rem;margin-top:1.3rem}button{flex:1;padding:.75rem 1rem;border-radius:999px;border:1px solid rgba(255,255,255,.25);font:inherit;font-weight:600;cursor:pointer;color:#1b1814;background:#efe9e1}button.ghost{background:transparent;color:#efe9e1}
+.row{display:flex;flex-direction:row-reverse;gap:.6rem;margin-top:1.3rem}button{flex:1;padding:.75rem 1rem;border-radius:999px;border:1px solid rgba(255,255,255,.25);font:inherit;font-weight:600;cursor:pointer;color:#1b1814;background:#efe9e1}button.ghost{background:transparent;color:#efe9e1}
 .err{color:#f0a7a0;font-size:.86rem;margin-top:.8rem}.brand{font-size:.72rem;letter-spacing:.2em;color:#a99f93;margin-bottom:1rem}
 </style></head><body><main class="card"><div class="brand">MARTIN GROW®</div>${body}</main></body></html>`);
 }
@@ -60,7 +60,7 @@ function form(params, error) {
 <label for="u">Usuario del panel</label><input id="u" name="username" autocomplete="username" required>
 <label for="p">Contraseña</label><input id="p" name="password" type="password" autocomplete="current-password" required>
 ${error ? `<div class="err">${esc(error)}</div>` : ""}
-<div class="row"><button class="ghost" type="submit" name="decision" value="deny" formnovalidate>Cancelar</button><button type="submit" name="decision" value="allow">Permitir acceso</button></div>
+<div class="row"><button type="submit" name="decision" value="allow">Permitir acceso</button><button class="ghost" type="submit" name="decision" value="deny" formnovalidate>Cancelar</button></div>
 </form>`;
 }
 
@@ -92,10 +92,12 @@ module.exports = async (req, res) => {
   if (req.method !== "POST") return page(res, 405, "<h1>Método no permitido</h1>");
 
   if (q.decision !== "allow") {
+    await integrations.trace(req, "authorize:POST", 302, "cancelado (decision=" + String(q.decision || "vacío").slice(0, 10) + ")");
     return redirect(req, res, check.params.redirect_uri, { error: "access_denied", state: check.params.state });
   }
   try {
     const count = await store.incrementRateLimit("admin_login:" + clientIp(req), RATE_LIMIT_WINDOW_SECONDS);
+    if (count > RATE_LIMIT_MAX) await integrations.trace(req, "authorize:POST", 429, "demasiados intentos");
     if (count > RATE_LIMIT_MAX) return page(res, 429, form(raw, "Demasiados intentos. Espera unos minutos."));
   } catch (e) {
     // fail open, like the admin login
@@ -104,7 +106,9 @@ module.exports = async (req, res) => {
   const password = typeof q.password === "string" ? q.password : "";
   const user = username ? await store.getUser(username) : null;
   const ok = user && !user.disabled && password ? await auth.verifyPassword(password, user.passwordHash) : false;
+  if (!ok) await integrations.trace(req, "authorize:POST", 401, "usuario o contraseña incorrectos");
   if (!ok) return page(res, 401, form(raw, "Usuario o contraseña incorrectos."));
+  if (!mcp.userAllowed(user)) await integrations.trace(req, "authorize:POST", 403, "rol no permitido");
   if (!mcp.userAllowed(user)) return page(res, 403, form(raw, "Solo las cuentas Owner y Manager pueden conectar ChatGPT."));
   const code = await mcp.issueCode(user, check.params);
   await integrations.trace(req, "authorize:POST", 302, "code " + where);
