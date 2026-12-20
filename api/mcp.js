@@ -64,6 +64,7 @@ module.exports = async (req, res) => {
     return;
   }
   const session = await mcp.authenticate(req.headers && req.headers.authorization);
+  if (!session && req.headers && req.headers.authorization) await integrations.trace(req, "mcp:" + req.method, 401, "token no aceptado");
   if (!session) {
     res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="' + origin(req) + '/.well-known/oauth-protected-resource", scope="' + mcp.SCOPE + '"');
     res.status(401).json({ error: "unauthorized" });
@@ -80,6 +81,8 @@ module.exports = async (req, res) => {
   }
   const body = parseBody(req);
   const ctx = { user: session.user, grant: session.grant };
+  const rpc = Array.isArray(body) ? body.map((m) => m && m.method).join(",") : body && body.method;
+  if (rpc === "initialize" || rpc === "tools/list") await integrations.trace(req, "mcp", 200, rpc);
   if (Array.isArray(body)) {
     const out = (await Promise.all(body.map((m) => handle(m, ctx)))).filter(Boolean);
     if (!out.length) {

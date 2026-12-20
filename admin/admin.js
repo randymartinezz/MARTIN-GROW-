@@ -5147,7 +5147,7 @@
     feed_created: "creó su enlace de calendario", feed_regenerated: "regeneró su enlace de calendario", feed_revoked: "desactivó su enlace de calendario",
     link_set: "guardó un enlace", link_removed: "quitó un enlace", template_created: "creó una plantilla", template_updated: "editó una plantilla",
     template_archived: "archivó una plantilla", template_restored: "restauró una plantilla", connection_approved: "conectó ChatGPT",
-    connection_revoked: "desconectó ChatGPT", connection_failed: "intentó conectar ChatGPT y falló", tool_called: "consultó desde ChatGPT",
+    connection_revoked: "desconectó ChatGPT", connection_failed: "intentó conectar ChatGPT y falló", trace: "registró un paso de conexión", tool_called: "consultó desde ChatGPT",
   };
   var INT_SERVICES = { google_calendar: "Google Calendar", whatsapp: "WhatsApp", dropbox: "Dropbox", chatgpt: "ChatGPT", stripe: "Stripe" };
   function logoSvg(key) {
