@@ -5,7 +5,6 @@
 
 const store = require("../_lib/store");
 const mcp = require("../_lib/mcp-auth");
-const integrations = require("../_lib/integrations");
 const { parseBody, clientIp } = require("../_lib/http");
 
 module.exports = async (req, res) => {
@@ -34,7 +33,6 @@ module.exports = async (req, res) => {
     // fail open, like the admin login
   }
   const r = await mcp.registerClient(parseBody(req));
-  await integrations.trace(req, "register", r.error ? 400 : 201, r.error || "");
   if (r.error) {
     res.status(400).json({ error: r.error, error_description: "Solo se aceptan direcciones de retorno de ChatGPT." });
     return;
