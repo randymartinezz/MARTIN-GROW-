@@ -23,6 +23,7 @@
    ==================================================================== */
 
 const crypto = require("crypto");
+const salesWhatsApp = require("./sales-whatsapp");
 
 let transport = (url, opts) => fetch(url, opts);
 
@@ -63,6 +64,9 @@ function status() {
     canSend,
     sendBlockedReason,
     simulationAllowed: !isProduction(),
+    // The designated corporate sales number (MG_SALES_WHATSAPP). The Cloud
+    // API phone number id, once connected, must belong to this number.
+    salesNumber: salesWhatsApp.get().display,
   };
 }
 

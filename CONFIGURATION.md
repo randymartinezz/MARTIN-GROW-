@@ -243,6 +243,8 @@ work from the browser.
 
 ### 8.3 WhatsApp Business Platform with Coexistence (needs approval)
 
+The number to connect is the corporate sales number, **+1 (809) 457-2452**, set once in `api/_lib/sales-whatsapp.js` and overridable with `MG_SALES_WHATSAPP` in Vercel. `WHATSAPP_PHONE_NUMBER_ID` must be the Meta id of that same number.
+
 Do **not** start this without Randy's explicit approval: onboarding
 connects the corporate number to Cloud API.
 

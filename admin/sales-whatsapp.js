@@ -636,7 +636,7 @@
     var wa = state.wa;
     if (!wa) { el.hidden = true; return; }
     var parts = [];
-    if (!wa.webhookReady) parts.push("<b>WhatsApp aún no está conectado.</b> Esta bandeja se llenará cuando el número corporativo se conecte con Coexistence y Meta envíe los mensajes al webhook. Hasta entonces no hay mensajes reales.");
+    if (!wa.webhookReady) parts.push("<b>WhatsApp aún no está conectado.</b> Esta bandeja se llenará cuando el número corporativo" + (wa.salesNumber ? " " + esc(wa.salesNumber) : "") + " se conecte con Coexistence y Meta envíe los mensajes al webhook. Hasta entonces no hay mensajes reales.");
     if (wa.sendBlockedReason === "preview") parts.push("Este es el entorno <b>Preview</b>: responder desde el CRM está bloqueado y los mensajes de prueba se marcan como simulación.");
     else if (wa.sendBlockedReason) parts.push("Responder desde el CRM está desactivado. Responde desde la app WhatsApp Business.");
     el.innerHTML = parts.map(function (x) { return "<p>" + x + "</p>"; }).join("");
