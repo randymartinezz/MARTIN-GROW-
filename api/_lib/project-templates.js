@@ -110,7 +110,7 @@ const TEMPLATES = {
   // and approves before the client sees it. No milestones, approvals or
   // updates are invented.
   "mg-standard-14d": {
-    label: "MARTIN GROW® · Transformación 14 días (estándar)",
+    label: "Mvrtin Grow® · Transformación 14 días (estándar)",
     roadmap: "mg-standard-14d",
     fixedDays: 14,
     project: {

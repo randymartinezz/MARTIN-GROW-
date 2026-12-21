@@ -210,7 +210,7 @@ async function ics(now) {
     "PRODID:-//MARTIN GROW//CRM//ES",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:MARTIN GROW® CRM",
+    "X-WR-CALNAME:Mvrtin Grow® CRM",
     "X-WR-TIMEZONE:America/Santo_Domingo",
     "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
     "X-PUBLISHED-TTL:PT1H",

@@ -1,7 +1,7 @@
 "use strict";
 
 /* ====================================================================
-   14-day roadmap templates — the client-facing plan of a MARTIN GROW®
+   14-day roadmap templates — the client-facing plan of a Mvrtin Grow®
    transformation: one short title and one short, general description
    per day, plus up to 3 planned activities. Day 1 is the start date,
    Day 0 the preparation before it, and day 14 is always delivery.
@@ -36,7 +36,7 @@ const ROADMAPS = {
   // sponsorships or store: the admin adds those only if they are in the
   // client's approved scope.
   "mg-standard-14d": {
-    label: "MARTIN GROW® · Hoja de ruta estándar (14 días)",
+    label: "Mvrtin Grow® · Hoja de ruta estándar (14 días)",
     days: [
       r(0, "Preparación y alcance", "Bienvenida, accesos y confirmación del alcance aprobado.", [
         "Revisión del alcance aprobado.",

@@ -60,7 +60,7 @@ const TOOLS = [
   {
     name: "resumen_financiero",
     title: "Resumen financiero del mes",
-    description: "Ventas contratadas, dinero cobrado, reembolsos, gastos operativos, beneficio y cuentas por cobrar de MARTIN GROW® en un mes. Contratado (ventas ganadas) y cobrado (pagos recibidos) son cifras distintas y nunca se suman.",
+    description: "Ventas contratadas, dinero cobrado, reembolsos, gastos operativos, beneficio y cuentas por cobrar de Mvrtin Grow® en un mes. Contratado (ventas ganadas) y cobrado (pagos recibidos) son cifras distintas y nunca se suman.",
     inputSchema: { type: "object", properties: { mes: MONTH }, additionalProperties: false },
     async run(args, user) {
       const deny = needFinance(user, "ver");

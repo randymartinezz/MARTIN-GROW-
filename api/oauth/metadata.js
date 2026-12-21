@@ -17,7 +17,7 @@ module.exports = (req, res) => {
       authorization_servers: [o],
       scopes_supported: [mcp.SCOPE],
       bearer_methods_supported: ["header"],
-      resource_name: "MARTIN GROW® CRM (solo lectura)",
+      resource_name: "Mvrtin Grow® CRM (solo lectura)",
     });
     return;
   }

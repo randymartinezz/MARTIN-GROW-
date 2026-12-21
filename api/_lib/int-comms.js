@@ -25,9 +25,9 @@ const CATEGORIES = ["prospeccion", "seguimiento", "onboarding", "cobro", "otro"]
 const MAX_TEMPLATES = 60;
 
 const DEFAULT_TEMPLATES = [
-  ["prospeccion", "Primer contacto", "Hola {nombre}, soy {mi_nombre} de MARTIN GROW®. Vi la solicitud de {empresa} y me gustaría conocer mejor tu negocio. ¿Te viene bien una llamada corta esta semana?"],
+  ["prospeccion", "Primer contacto", "Hola {nombre}, soy {mi_nombre} de Mvrtin Grow®. Vi la solicitud de {empresa} y me gustaría conocer mejor tu negocio. ¿Te viene bien una llamada corta esta semana?"],
   ["seguimiento", "Seguimiento de propuesta", "Hola {nombre}, ¿pudiste revisar la propuesta para {empresa}? Quedo atento a cualquier pregunta."],
-  ["onboarding", "Bienvenida", "¡Bienvenido a MARTIN GROW®, {nombre}! Ya estamos preparando todo para {empresa}. Te escribo por aquí con los próximos pasos."],
+  ["onboarding", "Bienvenida", "¡Bienvenido a Mvrtin Grow®, {nombre}! Ya estamos preparando todo para {empresa}. Te escribo por aquí con los próximos pasos."],
   ["cobro", "Recordatorio de pago", "Hola {nombre}, te recuerdo que queda pendiente el pago acordado para {empresa}. Cualquier duda, aquí estoy."],
 ];
 
