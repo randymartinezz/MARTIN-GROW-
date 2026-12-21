@@ -81,7 +81,7 @@
   var ROLE_LABELS = { owner: "Owner", manager: "Manager", sales: "Ventas" };
   var PAGE_LABELS = {
     overview: "Resumen", calendar: "Calendario", leads: "Prospectos", contacts: "Contactos", pipeline: "Pipeline",
-    tasks: "Seguimientos", clients: "Clientes", projects: "Proyectos", finance: "Finanzas", settings: "Configuración",
+    tasks: "Seguimientos", astra: "Astra", inbox: "WhatsApp", clients: "Clientes", projects: "Proyectos", finance: "Finanzas", settings: "Configuración",
   };
   var SETTINGS_TABS = ["profile", "team", "company", "integrations", "notifications", "security"];
   var currentPage = null;
@@ -155,11 +155,12 @@
     if (page === "contacts") loadContacts();
     if (page === "pipeline") loadPipeline();
     if (page === "tasks") loadTasks();
+    if ((page === "astra" || page === "inbox") && window.MGSalesWhatsApp) window.MGSalesWhatsApp.load(page, sub, currentUser);
     if (page === "projects") loadClients();
     if (page === "clients") loadClientDirectory();
     if (page === "settings") showSettings(sub);
     if (page === "finance") showFinance(sub);
-    var hash = "#/" + page + (page === "settings" ? "/" + currentSettingsTab : page === "finance" ? "/" + finTab : "");
+    var hash = "#/" + page + (page === "settings" ? "/" + currentSettingsTab : page === "finance" ? "/" + finTab : (page === "astra" || page === "inbox") && sub ? "/" + sub : "");
     if (window.location.hash !== hash) history.replaceState(null, "", hash);
     setDrawer(false);
     setUserMenu(false);
@@ -463,6 +464,13 @@
     lead_notes_edited: "Notas internas del prospecto editadas",
     booking_confirmed: "Cita confirmada en Calendly",
     duplicate_dismissed: "Marcado como persona distinta",
+    outreach_linked: "Vinculado a un prospecto de Astra",
+    outreach_assigned: "Prospecto de Astra asignado",
+    outreach_stage: "Etapa de prospección cambiada",
+    whatsapp_chat_opened: "Se abrió WhatsApp con el borrador (no confirma envío)",
+    whatsapp_manual: "Contacto por WhatsApp registrado a mano",
+    whatsapp_in: "Mensaje de WhatsApp recibido",
+    whatsapp_out: "Mensaje de WhatsApp enviado",
   };
   var FIELD_LABELS = { name: "nombre", email: "email", phone: "WhatsApp", company: "negocio", industry: "industria", instagram: "Instagram", website: "sitio web" };
 
@@ -623,6 +631,8 @@
       if (a.type === "contact_updated" && d.fields) text += " (" + d.fields.map(function (f) { return FIELD_LABELS[f] || f; }).join(", ") + ")";
       li.innerHTML = escapeHtml(text) +
         (a.type === "note" ? '<div class="admin-crm-note">' + escapeHtml(d.text || "") + "</div>" : "") +
+        (/^whatsapp_(in|out|manual)$/.test(a.type) ? '<div class="admin-crm-note">' + escapeHtml((d.text || "") + (a.type === "whatsapp_manual" ? "" : d.verified ? " · Verificado por la API" : " · Simulación de Preview")) + "</div>" : "") +
+        (a.type === "outreach_stage" ? '<div class="admin-crm-note">' + escapeHtml((d.from || "") + " → " + (d.to || "") + (d.note ? ". " + d.note : "")) + "</div>" : "") +
         "<small>" + escapeHtml(fmtDateTime(a.at)) + " · " + escapeHtml(a.by || "sistema") + "</small>";
       ol.appendChild(li);
     });

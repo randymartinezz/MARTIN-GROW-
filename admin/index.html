@@ -8,6 +8,13 @@
     <link rel="stylesheet" href="/assets/css/styles.css" />
     <link rel="stylesheet" href="/assets/css/mg-platform.css" />
     <link rel="stylesheet" href="/admin/admin.css" />
+    <link rel="stylesheet" href="/admin/sales-whatsapp.css" />
+    <link rel="manifest" href="/admin/manifest.webmanifest" />
+    <meta name="theme-color" content="#141312" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Mvrtin CRM" />
+    <link rel="apple-touch-icon" href="/admin/icons/icon-180.png" />
   </head>
   <body class="admin-body mg-platform">
     <div id="view-loading" class="admin-loading">Cargando…</div>
@@ -53,6 +60,8 @@
           <button type="button" class="mg-nav__item" data-view-tab="contacts" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg><span>Contactos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="pipeline" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1.3"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.3"/><rect x="16" y="4" width="4.5" height="7" rx="1.3"/></svg><span>Pipeline</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="tasks" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 12.2l2.6 2.6L16.2 9"/></svg><span>Seguimientos</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="astra" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg><span>Astra</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="inbox" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 18.6z"/></svg><span>WhatsApp</span><em class="sw-badge" id="sw-inbox-badge" hidden></em></button>
           <button type="button" class="mg-nav__item" data-view-tab="clients" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5V8l8.5-4.5L20.5 8v12.5"/><path d="M9 20.5v-6h6v6"/></svg><span>Clientes</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="projects" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Proyectos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="finance" data-roles="owner manager sales" data-finance><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16"/><path d="M6.5 16v-5"/><path d="M11 16V7.5"/><path d="M15.5 16v-3.5"/><path d="M20 16V5"/></svg><span>Finanzas</span></button>
@@ -69,6 +78,7 @@
               <input type="range" id="night-intensity" min="0" max="100" step="5" value="100" />
             </div>
           </div>
+          <button type="button" class="mg-nav__item" id="sw-notif-btn" data-roles="owner manager sales" aria-haspopup="dialog"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>Notificaciones</span><em class="sw-badge" id="sw-notif-badge" hidden></em></button>
           <button type="button" class="mg-nav__item" data-view-tab="settings" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14.1 2.5h-4.2l-.4 2.5a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4.2l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg><span>Configuración</span></button>
           <div class="mg-usermenu">
             <button type="button" class="mg-user" id="user-menu-btn" aria-haspopup="menu" aria-expanded="false">
@@ -91,6 +101,7 @@
           <button type="button" class="mg-mobilebar__menu" id="mg-menu-open" aria-label="Abrir menú" aria-controls="mg-sidebar" aria-expanded="false"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
           <img class="mg-mobilebar__logo" src="/assets/logos/logo-martin-grow.png?v=mvrtin2" alt="Mvrtin Grow®" width="1070" height="140" />
           <span class="mg-mobilebar__page" id="mg-page-label"></span>
+          <button type="button" class="mg-mobilebar__menu sw-mobile-bell" id="sw-notif-btn-mobile" aria-label="Notificaciones"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><em class="sw-badge" id="sw-notif-badge-mobile" hidden></em></button>
         </header>
 
         <div data-page="overview">
@@ -308,6 +319,9 @@
           <div class="admin-meeting-list admin-crm-tasklist" id="tasks-list"></div>
           <p class="admin-empty" id="tasks-empty" hidden>No hay tareas en esta vista.</p>
         </section>
+
+        <div data-page="astra" hidden id="view-astra"></div>
+        <div data-page="inbox" hidden id="view-inbox"></div>
 
         <section class="admin-section admin-card" id="view-contacts" data-page="contacts" hidden>
           <div class="admin-section__head">
@@ -1505,6 +1519,7 @@
     <script src="/admin/finance-calc.js"></script>
     <script src="/admin/night-mode.js"></script>
     <script src="/admin/integration-logos.js"></script>
+    <script src="/admin/sales-whatsapp.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>

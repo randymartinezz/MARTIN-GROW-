@@ -1,0 +1,13 @@
+{
+  "name": "Mvrtin Grow® CRM",
+  "short_name": "Mvrtin CRM",
+  "start_url": "/admin/#/inbox",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#141312",
+  "theme_color": "#141312",
+  "icons": [
+    { "src": "/admin/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/admin/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
