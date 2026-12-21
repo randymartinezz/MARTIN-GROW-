@@ -46,7 +46,7 @@ h1{font-size:1.25rem;margin:0 0 .3rem;font-weight:600}p{margin:.4rem 0;color:#c9
 label{display:block;font-size:.78rem;letter-spacing:.04em;color:#a99f93;margin:.8rem 0 .3rem}input{width:100%;padding:.7rem .85rem;border-radius:.8rem;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.25);color:#efe9e1;font:inherit}
 .row{display:flex;flex-direction:row-reverse;gap:.6rem;margin-top:1.3rem}button{flex:1;padding:.75rem 1rem;border-radius:999px;border:1px solid rgba(255,255,255,.25);font:inherit;font-weight:600;cursor:pointer;color:#1b1814;background:#efe9e1}button.ghost{background:transparent;color:#efe9e1}
 .err{color:#f0a7a0;font-size:.86rem;margin-top:.8rem}.brand{font-size:.72rem;letter-spacing:.2em;color:#a99f93;margin-bottom:1rem}
-</style></head><body><main class="card"><div class="brand">MARTIN GROW®</div>${body}</main></body></html>`);
+</style></head><body><main class="card"><div class="brand">Mvrtin Grow®</div>${body}</main></body></html>`);
 }
 
 function form(params, error) {

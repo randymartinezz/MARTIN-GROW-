@@ -5249,7 +5249,7 @@
       var spText = !sp.configured ? "Pendiente de configuración" : sp.blocked ? "Solo en Producción" : sp.lastError ? "Error" : sp.mode === "test" ? "Modo prueba" : "Activo";
       grid.appendChild(intCard({
         logo: "stripe", name: "Stripe", kind: "api", state: spState, stateText: spText,
-        desc: "Importa pagos, reembolsos y comisiones de la cuenta de Stripe de MARTIN GROW® con una clave de solo lectura. Lo dudoso queda por asignar en Finanzas → Ingresos.",
+        desc: "Importa pagos, reembolsos y comisiones de la cuenta de Stripe de Mvrtin Grow® con una clave de solo lectura. Lo dudoso queda por asignar en Finanzas → Ingresos.",
         facts: sp.configured ? [
           sp.lastSyncAt ? "Última sincronización: " + escapeHtml(fmtDateTime(sp.lastSyncAt)) : "Aún no se ha sincronizado.",
           sp.lastError ? '<span class="fin-warn-inline">' + escapeHtml(FIN_ERRORS[sp.lastError] || sp.lastError) + "</span>" : "Sin errores.",
@@ -5286,9 +5286,9 @@
       var how = document.createElement("details"); how.className = "mg-int-how";
       how.innerHTML = "<summary>Cómo conectarlo</summary><ol>" +
         "<li>Desde una computadora, en <b>chatgpt.com</b> (la app del iPhone no lo permite): abre <b>Complementos</b> (Plugins) en la barra lateral.</li>" +
-        "<li>Pulsa <b>+</b> → <b>Agregar servidor MCP personalizado</b>. Nombre: <i>MARTIN GROW CRM</i>.</li>" +
+        "<li>Pulsa <b>+</b> → <b>Agregar servidor MCP personalizado</b>. Nombre: <i>Mvrtin Grow CRM</i>.</li>" +
         "<li>URL del servidor MCP: <code>" + escapeHtml(mcpUrl) + "</code>. Autenticación: <b>OAuth</b>.</li>" +
-        "<li>ChatGPT abrirá una página de MARTIN GROW®: entra con tu usuario del panel y pulsa <b>Permitir acceso</b>.</li></ol>" +
+        "<li>ChatGPT abrirá una página de Mvrtin Grow®: entra con tu usuario del panel y pulsa <b>Permitir acceso</b>.</li></ol>" +
         '<p class="admin-hint">Sin coste adicional con tu plan. Las respuestas pasan por OpenAI.</p>';
       how.querySelector("ol").after(copyButton(mcpUrl));
       c.body.appendChild(how);

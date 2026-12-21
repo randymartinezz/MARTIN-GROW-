@@ -23,7 +23,7 @@ async function sendLeadEmail({ subject, text }) {
       Authorization: "Bearer " + process.env.RESEND_API_KEY,
     },
     body: JSON.stringify({
-      from: process.env.RESEND_FROM_EMAIL || "MARTIN GROW® <leads@martingrow.com>",
+      from: process.env.RESEND_FROM_EMAIL || "Mvrtin Grow® <leads@martingrow.com>",
       to: [process.env.LEAD_NOTIFY_EMAIL],
       subject,
       text,
