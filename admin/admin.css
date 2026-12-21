@@ -2138,3 +2138,36 @@ a.admin-meeting-row__meet:hover { text-decoration: underline; }
 .mg-int-history summary { cursor: pointer; color: var(--adm-text); }
 .mg-int-history ol { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.3rem; max-height: 18rem; overflow: auto; }
 .mg-int-history li span { color: var(--adm-text-faint); }
+
+/* Minimal login brand: just the logo, centred, with a quiet one-line label. */
+.mg-auth-logo { display: flex; justify-content: center; margin: 0.25rem 0 0.6rem; }
+.mg-auth-logo img { display: block; height: 1.15rem; width: auto; }
+p.mg-auth-hint {
+  text-align: center;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin: 0 0 2rem;
+}
+
+/* Login footer: two quiet lines pinned to the bottom of the screen. */
+.mg-auth-wrap { flex-direction: column; min-height: 100dvh; padding-bottom: 1.25rem; }
+.mg-auth-wrap > :first-child { margin: auto 0; }
+.mg-auth-footer {
+  margin-top: 2rem;
+  max-width: 46rem;
+  text-align: center;
+  font-size: 0.68rem;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.72);
+}
+.mg-auth-footer p { margin: 0; }
+.mg-auth-footer p { white-space: nowrap; }
+/* Mobile: keep exactly two lines, as on desktop — shrink the type with the
+   screen width instead of wrapping. */
+@media (max-width: 760px) {
+  .mg-auth-wrap { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .mg-auth-footer { font-size: 1.6vw; letter-spacing: 0; max-width: none; }
+}
