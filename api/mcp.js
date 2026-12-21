@@ -16,7 +16,7 @@ const integrations = require("./_lib/integrations");
 const { parseBody, origin } = require("./_lib/http");
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const SERVER = { name: "martin-grow-crm", title: "MARTIN GROW® CRM", version: "1.0.0" };
+const SERVER = { name: "martin-grow-crm", title: "Mvrtin Grow® CRM", version: "1.0.0" };
 const INSTRUCTIONS =
   "CRM interno de MARTIN GROW® (solo lectura). Importes en USD. 'Contratado' son ventas ganadas y 'cobrado' son pagos recibidos: no se suman ni se confunden. " +
   "Una venta ganada no es un pago confirmado. Si un dato no está registrado (fecha o método de pago, por ejemplo), dilo; no lo inventes.";
