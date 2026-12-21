@@ -2164,7 +2164,10 @@ p.mg-auth-hint {
   color: rgba(255, 255, 255, 0.72);
 }
 .mg-auth-footer p { margin: 0; }
-@media (max-width: 639px) {
-  .mg-auth-footer { font-size: 0.62rem; }
-  .mg-auth-footer p + p { margin-top: 0.35rem; }
+.mg-auth-footer p { white-space: nowrap; }
+/* Mobile: keep exactly two lines, as on desktop — shrink the type with the
+   screen width instead of wrapping. */
+@media (max-width: 760px) {
+  .mg-auth-wrap { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .mg-auth-footer { font-size: 1.6vw; letter-spacing: 0; max-width: none; }
 }
