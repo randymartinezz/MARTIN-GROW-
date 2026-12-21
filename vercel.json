@@ -16,5 +16,10 @@
       "source": "/.well-known/oauth-protected-resource/:path*",
       "destination": "/api/oauth/metadata?type=resource"
     }
-  ]
+  ],
+  "functions": {
+    "api/whatsapp-webhook.js": {
+      "maxDuration": 60
+    }
+  }
 }

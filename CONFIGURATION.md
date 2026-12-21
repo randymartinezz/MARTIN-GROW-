@@ -206,3 +206,83 @@ is done.
   small-agency lead volume; tell me if you need more and I'll add
   pagination. The four dashboard metrics themselves are always exact,
   regardless of total volume.
+
+---
+
+## Step 8 — Astra prospecting, WhatsApp Business and push notifications
+
+Everything here is off until the variables are set. Preview can never
+send a WhatsApp message: replies from the CRM only work in Production
+with `WHATSAPP_SEND=enabled`.
+
+### 8.1 Astra import (works now, nothing to configure)
+
+`/admin` → **Astra** → *Plantilla CSV* gives the columns. Astra's research
+can be imported as CSV or JSON (a list, or `{"prospects": [...]}`); column
+names in Spanish or English are accepted. *Validar* shows every row's
+result without saving; *Importar* saves the valid, non-duplicate rows as
+**Pendiente de aprobación**. Duplicates are checked by business name,
+website domain and phone, against earlier imports and the CRM contacts.
+
+### 8.2 Web Push (free)
+
+1. Generate a VAPID key pair once, on your own computer:
+   `npx web-push generate-vapid-keys`
+2. In Vercel → Settings → Environment Variables, for **Preview** first
+   (Production later), add:
+   - `VAPID_PUBLIC_KEY` = the public key
+   - `VAPID_PRIVATE_KEY` = the private key
+   - `VAPID_SUBJECT` = `mailto:` + an inbox you read
+3. Redeploy. In the panel: **Notificaciones** → *Activar notificaciones
+   aquí* → *Enviar prueba*.
+
+Preview and Production can share the key pair or use separate ones. If a
+key pair is ever replaced, each device re-subscribes the next time
+*Activar notificaciones aquí* is pressed. The private key is never sent to
+the browser; only `VAPID_PUBLIC_KEY` is.
+
+iPhone / iPad: iOS or iPadOS 16.4 or later, and only from the panel added
+to the Home Screen (Safari → Share → *Add to Home Screen*, then open it from
+that icon and activate there). Safari on Mac 13+, Chrome, Edge and Firefox
+work from the browser.
+
+### 8.3 WhatsApp Business Platform with Coexistence (needs approval)
+
+The number to connect is the corporate sales number, **+1 (809) 457-2452**, set once in `api/_lib/sales-whatsapp.js` and overridable with `MG_SALES_WHATSAPP` in Vercel. `WHATSAPP_PHONE_NUMBER_ID` must be the Meta id of that same number.
+
+Do **not** start this without Randy's explicit approval: onboarding
+connects the corporate number to Cloud API.
+
+1. A verified Meta Business Portfolio and a Meta app (type *Business*)
+   with the WhatsApp product.
+2. Onboard the corporate number through Embedded Signup with the
+   *WhatsApp Business app* option (Coexistence). This needs a Tech
+   Provider app (ours, after Meta's review) or a provider (BSP) that
+   supports Coexistence. The phone must run WhatsApp Business 2.24.17+.
+   WhatsApp Desktop for Windows is unlinked by Coexistence; WhatsApp Web
+   keeps working.
+3. Webhook: callback URL `https://<domain>/api/whatsapp-webhook`, verify
+   token = a random string you also set as `WHATSAPP_VERIFY_TOKEN`.
+   Subscribe the fields `messages`, `smb_message_echoes`, `history`,
+   `smb_app_state_sync` and `account_update`. Events for any other
+   number are ignored.
+4. Variables (Production; Preview only for the webhook check):
+   - `WHATSAPP_APP_SECRET` = the app secret (verifies every webhook)
+   - `WHATSAPP_VERIFY_TOKEN` = the token from step 3
+   - `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` — needed for
+     the one-time sync in step 5
+   - `WHATSAPP_SEND=enabled` — only if replying from the CRM is wanted
+5. Within 24 hours of onboarding, an owner opens **WhatsApp** in the panel
+   (Production) and presses *Sincronizar contactos*, then *Sincronizar
+   historial*. Meta allows each once per onboarding. Contacts only label
+   conversations; history (up to 180 days, no groups) arrives labeled
+   *Historial importado* and never triggers notifications.
+6. Open the WhatsApp Business app on the main phone at least every ~13
+   days. After ~14 days without it, Meta disconnects the number from the
+   API; the panel shows that notice (`account_update`).
+
+### 8.4 AI classification (optional, paid per use)
+
+Rules-based suggestions work for free. To use Claude instead, set
+`WA_CLASSIFIER=ai` and `ANTHROPIC_API_KEY`. If the AI call fails, the rules
+result is used and labeled as such.
