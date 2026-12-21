@@ -194,7 +194,7 @@ p {
 /* Official MARTIN GROW® logo. The supplied artwork is white, so it sits
    inside a dark "lockup" plate to stay legible on the light UI. The image
    itself is never stretched, distorted, recolored, or cropped — it is
-   height-driven with width:auto so the original 963×119 aspect ratio is
+   height-driven with width:auto so the original 1070×140 aspect ratio is
    always preserved; only resized proportionally. */
 .brand-logo-plate {
   display: inline-flex;
