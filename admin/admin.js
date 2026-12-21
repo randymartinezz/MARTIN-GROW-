@@ -148,7 +148,7 @@
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     document.getElementById("mg-page-label").textContent = PAGE_LABELS[page] || "";
-    document.title = "MARTIN GROW® — " + (PAGE_LABELS[page] || "Panel");
+    document.title = "Mvrtin Grow® — " + (PAGE_LABELS[page] || "Panel");
     if (page === "overview" || page === "calendar") placeCalendar(page);
     if (page === "overview") loadOverview();
     if (page === "leads") { loadMetrics(); loadLeads(); }

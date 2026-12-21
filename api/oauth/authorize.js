@@ -38,7 +38,7 @@ function secure(res) {
 function page(res, status, body) {
   secure(res);
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.status(status).send(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Conectar ChatGPT · MARTIN GROW®</title>
+  res.status(status).send(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Conectar ChatGPT · Mvrtin Grow®</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color:#efe9e1;background:radial-gradient(circle at 20% 10%,#4a4036 0,#1d1915 55%,#12100e 100%)}
 .card{width:100%;max-width:26rem;padding:1.8rem;border-radius:1.4rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 30px 80px rgba(0,0,0,.35)}
