@@ -5261,7 +5261,7 @@
       var w = intCard({
         logo: "whatsapp", name: "WhatsApp Business", kind: "link", state: "on", stateText: "Activo",
         desc: "Botones de WhatsApp en contactos y prospectos, plantillas reutilizables, enlace al grupo de cada cliente y registro manual de seguimientos. Sin API ni envíos automáticos.",
-        facts: [wa.templates + (wa.templates === 1 ? " plantilla activa" : " plantillas activas"), wa.last ? "Último cambio: " + lastText(wa.last) : ""].filter(Boolean),
+        facts: [wa.salesNumber ? "Número corporativo de ventas: " + wa.salesNumber.display : "", wa.cloudApi ? "" : "Cloud API sin conectar", wa.templates + (wa.templates === 1 ? " plantilla activa" : " plantillas activas"), wa.last ? "Último cambio: " + lastText(wa.last) : ""].filter(Boolean),
       });
       var manage = document.createElement("button"); manage.type = "button"; manage.className = "admin-btn admin-btn--ghost admin-btn--xs"; manage.textContent = "Gestionar plantillas";
       var tplBox = document.createElement("div"); tplBox.className = "mg-int-templates"; tplBox.hidden = true;
