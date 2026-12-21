@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="mg:sales-whatsapp" content="18094572452" />
     <script>
       if ("scrollRestoration" in history) {
         history.scrollRestoration = "manual";
@@ -1021,7 +1022,7 @@
                 <a class="btn btn--accent btn--lg" data-schedule-open-tab href="#" target="_blank" rel="noopener noreferrer" hidden>
                   Abrir calendario en una pestaña nueva
                 </a>
-                <a class="btn btn--accent btn--lg" data-schedule-whatsapp href="https://wa.me/18293481068" target="_blank" rel="noopener noreferrer">
+                <a class="btn btn--accent btn--lg" data-schedule-whatsapp data-wa-link="schedule_fallback" href="https://wa.me/18094572452" target="_blank" rel="noopener noreferrer">
                   Contactar por WhatsApp
                 </a>
               </div>
@@ -1048,12 +1049,16 @@
     </div>
 
     <!-- =========================== WHATSAPP FLOAT ========================== -->
+    <!-- The number lives once, in <meta name="mg:sales-whatsapp">; main.js
+         adds the prefilled greeting and the server can override it via
+         /api/config (MG_SALES_WHATSAPP). The href below is the no-JS fallback. -->
     <a
       class="whatsapp-float"
-      href="https://wa.me/18293481068"
+      data-wa-link="float"
+      href="https://wa.me/18094572452"
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Chatear por WhatsApp"
+      aria-label="Escríbenos por WhatsApp (se abre en una pestaña nueva)"
     >
       <span class="whatsapp-float__bubble">
         <span class="whatsapp-float__avatar" aria-hidden="true">

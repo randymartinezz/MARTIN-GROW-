@@ -24,6 +24,7 @@ const comms = require("../_lib/int-comms");
 const stripe = require("../_lib/finance-stripe");
 const feed = require("../_lib/calendar-feed");
 const mcp = require("../_lib/mcp-auth");
+const salesWhatsApp = require("../_lib/sales-whatsapp");
 
 function parseBody(req) {
   let body = req.body;
@@ -79,6 +80,10 @@ async function center(username) {
     },
     whatsapp: {
       kind: "link",
+      // The single corporate sales number (MG_SALES_WHATSAPP). The Cloud
+      // API is not connected: no inbox sync or sending from here yet.
+      salesNumber: salesWhatsApp.get(),
+      cloudApi: false,
       templates: templates.list.filter((t) => !t.archived).length,
       last: last("whatsapp"),
     },
