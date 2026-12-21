@@ -18,18 +18,21 @@ self.addEventListener("push", function (event) {
     renotify: Boolean(data.tag),
     icon: "/admin/icons/icon-192.png",
     badge: "/admin/icons/icon-192.png",
-    data: { url: url },
+    data: { url: url, id: typeof data.id === "string" ? data.id : null },
   }));
 });
 
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
-  var url = (event.notification.data && event.notification.data.url) || "/admin/";
+  var d = event.notification.data || {};
+  var url = typeof d.url === "string" && d.url.indexOf("/admin/") === 0 ? d.url : "/admin/";
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
       if (c.url.indexOf(self.location.origin + "/admin") === 0 && "focus" in c) {
-        c.navigate(url).catch(function () {});
+        // An open panel goes to the link itself (works even when this
+        // worker does not control the tab yet), and marks it read.
+        c.postMessage({ type: "mg-open", url: url, id: d.id || null });
         return c.focus();
       }
     }

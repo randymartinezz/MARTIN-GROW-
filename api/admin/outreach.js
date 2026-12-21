@@ -175,7 +175,10 @@ module.exports = async (req, res) => {
       if (m === "DELETE") return reply(await notify.unsubscribe(session.username, body.endpoint));
     }
     if (m === "POST" && r === "push-test") {
-      const result = await notify.notify(session.username, { type: "test", title: "Prueba de notificaciones", body: "Si ves esto, Web Push funciona en este dispositivo.", url: "/admin/#/inbox" });
+      // Goes only to the signed-in person's own devices. No WhatsApp
+      // message, no other user, no external service besides the browser's
+      // push service.
+      const result = await notify.notify(session.username, { type: "test", title: "Prueba de notificaciones", body: "Si ves esto, Web Push funciona en este dispositivo. Tócala para abrir la bandeja.", url: "/admin/#/inbox" });
       return reply({ push: result.push });
     }
     if (m === "PATCH" && r === "notification-prefs") return reply({ prefs: await notify.setPrefs(session.username, body) });

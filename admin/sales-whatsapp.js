@@ -857,12 +857,20 @@
           : "Este navegador no admite notificaciones push.") + "</p>");
       } else {
         var perm = Notification.permission;
-        lines.push('<p class="admin-hint">Permiso: <b>' + (perm === "granted" ? "concedido" : perm === "denied" ? "bloqueado (cámbialo en los ajustes del navegador)" : "sin pedir") + "</b> · Dispositivos activos en tu cuenta: " + cfg.devices.length + "</p>");
+        lines.push('<p class="admin-hint">Permiso: <b>' + (perm === "granted" ? "concedido" : perm === "denied" ? "bloqueado (cámbialo en los ajustes del navegador)" : "sin pedir") + '</b> · Este dispositivo: <b id="sw-push-here">comprobando…</b> · Dispositivos activos en tu cuenta: ' + cfg.devices.length + "</p>");
         lines.push('<div class="admin-btn-row"><button type="button" class="admin-btn" id="sw-push-on">Activar notificaciones aquí</button><button type="button" class="admin-btn admin-btn--ghost" id="sw-push-test">Enviar prueba</button><button type="button" class="admin-btn admin-btn--ghost" id="sw-push-off">Desactivar aquí</button></div>');
       }
       lines.push('<label class="sw-check"><input type="checkbox" id="sw-preview"' + (cfg.prefs && cfg.prefs.preview ? " checked" : "") + " /> Mostrar el texto del mensaje en los avisos push</label>");
       lines.push('<p class="admin-hint">Desactivado, el aviso solo dice el nombre del negocio y «Nuevo mensaje».</p>');
       box.innerHTML = lines.join("");
+      var here = box.querySelector("#sw-push-here");
+      if (here) {
+        navigator.serviceWorker.getRegistration("/admin/").then(function (reg) {
+          return reg ? reg.pushManager.getSubscription() : null;
+        }).then(function (sub) {
+          here.textContent = sub ? "activado" : "no activado";
+        }).catch(function () { here.textContent = "no activado"; });
+      }
       var on = box.querySelector("#sw-push-on");
       if (on) on.addEventListener("click", function () { enablePush(cfg.publicKey).then(function () { renderPushBox(box); }); });
       var off = box.querySelector("#sw-push-off");
@@ -870,8 +878,12 @@
       var test = box.querySelector("#sw-push-test");
       if (test) test.addEventListener("click", function () {
         call("push-test", "POST", {}).then(function (r) {
-          var p = r.data && r.data.push;
-          toast(p && p.sent ? "Prueba enviada a " + p.sent + " dispositivo(s)." : "No hay dispositivos activos para la prueba.", p && p.sent ? "success" : "error");
+          var p = (r.data && r.data.push) || {};
+          var msg = !p.configured ? "Faltan las claves VAPID en el servidor."
+            : p.sent ? "Prueba enviada a " + p.sent + " dispositivo(s)." + (p.failed ? " " + p.failed + " fallaron." : "")
+            : p.failed ? "El servicio push rechazó el envío (" + p.failed + "). Desactiva y vuelve a activar este dispositivo."
+            : "No hay dispositivos activos para la prueba." + (p.removed ? " Se quitaron " + p.removed + " suscripciones vencidas." : "");
+          toast(msg, p.sent && !p.failed ? "success" : "error");
           refreshBadges();
         });
       });
@@ -930,7 +942,20 @@
         b.addEventListener("click", openNotifications);
       }
     });
-    if ("serviceWorker" in navigator) registration().catch(function () {});
+    if ("serviceWorker" in navigator) {
+      registration().catch(function () {});
+      if (!navigator.serviceWorker.__mgBound) {
+        navigator.serviceWorker.__mgBound = true;
+        // A tapped notification: open its link here and mark it read.
+        navigator.serviceWorker.addEventListener("message", function (e) {
+          var d = e.data || {};
+          if (d.type !== "mg-open" || typeof d.url !== "string" || d.url.indexOf("/admin/") !== 0) return;
+          if (d.id) call("notifications-read", "POST", { ids: [d.id] }).then(refreshBadges);
+          var hash = d.url.replace(/^\/admin\/?/, "") || "#/inbox";
+          window.location.hash = hash.replace(/^#?/, "#");
+        });
+      }
+    }
     clearInterval(badgeTimer);
     badgeTimer = setInterval(function () { if (!document.hidden) refreshBadges(); }, 60000);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshBadges(); });

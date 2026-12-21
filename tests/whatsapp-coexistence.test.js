@@ -158,3 +158,17 @@ test("push payload stays valid JSON when the text is long", async () => {
   delete process.env.VAPID_PRIVATE_KEY;
   delete process.env.VAPID_SUBJECT;
 });
+
+test("push carries the notification id and a CRM-only link", async () => {
+  process.env.VAPID_PUBLIC_KEY = "pub";
+  process.env.VAPID_PRIVATE_KEY = "priv";
+  process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  const got = [];
+  notify.setPushSender(async (sub, payload) => got.push(JSON.parse(payload)));
+  await notify.subscribe("randy", { endpoint: "https://push.example/r", keys: { p256dh: "k", auth: "a" } });
+  const r = await notify.notify("randy", { type: "test", title: "t", body: "b", url: "https://evil.example/" });
+  assert.equal(got[0].id, r.notification.id);
+  assert.equal(got[0].url, "/admin/");
+  delete process.env.VAPID_PRIVATE_KEY;
+  delete process.env.VAPID_SUBJECT;
+});

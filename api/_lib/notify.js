@@ -188,6 +188,7 @@ async function notify(username, fields) {
       title: n.title,
       body: prefs.preview && n.preview ? n.preview : n.body,
       url: n.url,
+      id: n.id,
       tag: n.convId || n.id,
     });
   } catch (err) {
