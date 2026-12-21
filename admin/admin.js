@@ -81,7 +81,7 @@
   var ROLE_LABELS = { owner: "Owner", manager: "Manager", sales: "Ventas" };
   var PAGE_LABELS = {
     overview: "Resumen", calendar: "Calendario", leads: "Prospectos", contacts: "Contactos", pipeline: "Pipeline",
-    tasks: "Seguimientos", clients: "Clientes", projects: "Proyectos", finance: "Finanzas", settings: "Configuración",
+    tasks: "Seguimientos", prospecting: "Prospección", clients: "Clientes", projects: "Proyectos", finance: "Finanzas", settings: "Configuración",
   };
   var SETTINGS_TABS = ["profile", "team", "company", "integrations", "notifications", "security"];
   var currentPage = null;
@@ -155,6 +155,7 @@
     if (page === "contacts") loadContacts();
     if (page === "pipeline") loadPipeline();
     if (page === "tasks") loadTasks();
+    if (page === "prospecting" && window.MGProspecting) window.MGProspecting.load(currentUser);
     if (page === "projects") loadClients();
     if (page === "clients") loadClientDirectory();
     if (page === "settings") showSettings(sub);
@@ -463,6 +464,7 @@
     lead_notes_edited: "Notas internas del prospecto editadas",
     booking_confirmed: "Cita confirmada en Calendly",
     duplicate_dismissed: "Marcado como persona distinta",
+    prospect_reply: "Respondió a la campaña de Prospección",
   };
   var FIELD_LABELS = { name: "nombre", email: "email", phone: "WhatsApp", company: "negocio", industry: "industria", instagram: "Instagram", website: "sitio web" };
 
@@ -623,6 +625,7 @@
       if (a.type === "contact_updated" && d.fields) text += " (" + d.fields.map(function (f) { return FIELD_LABELS[f] || f; }).join(", ") + ")";
       li.innerHTML = escapeHtml(text) +
         (a.type === "note" ? '<div class="admin-crm-note">' + escapeHtml(d.text || "") + "</div>" : "") +
+        (a.type === "prospect_reply" ? '<div class="admin-crm-note">' + escapeHtml((d.label ? d.label + (d.simulated ? " (simulación)" : "") + ". " : "") + (d.text || "")) + "</div>" : "") +
         "<small>" + escapeHtml(fmtDateTime(a.at)) + " · " + escapeHtml(a.by || "sistema") + "</small>";
       ol.appendChild(li);
     });
