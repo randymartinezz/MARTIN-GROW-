@@ -236,6 +236,11 @@ website domain and phone, against earlier imports and the CRM contacts.
 3. Redeploy. In the panel: **Notificaciones** → *Activar notificaciones
    aquí* → *Enviar prueba*.
 
+Preview and Production can share the key pair or use separate ones. If a
+key pair is ever replaced, each device re-subscribes the next time
+*Activar notificaciones aquí* is pressed. The private key is never sent to
+the browser; only `VAPID_PUBLIC_KEY` is.
+
 iPhone / iPad: iOS or iPadOS 16.4 or later, and only from the panel added
 to the Home Screen (Safari → Share → *Add to Home Screen*, then open it from
 that icon and activate there). Safari on Mac 13+, Chrome, Edge and Firefox
@@ -258,15 +263,23 @@ connects the corporate number to Cloud API.
    keeps working.
 3. Webhook: callback URL `https://<domain>/api/whatsapp-webhook`, verify
    token = a random string you also set as `WHATSAPP_VERIFY_TOKEN`.
-   Subscribe the fields `messages`, `smb_message_echoes` and `history`.
+   Subscribe the fields `messages`, `smb_message_echoes`, `history`,
+   `smb_app_state_sync` and `account_update`. Events for any other
+   number are ignored.
 4. Variables (Production; Preview only for the webhook check):
    - `WHATSAPP_APP_SECRET` = the app secret (verifies every webhook)
    - `WHATSAPP_VERIFY_TOKEN` = the token from step 3
-   - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and
-     `WHATSAPP_SEND=enabled` — only if replying from the CRM is wanted
-5. Within 24 hours of onboarding, request the contacts and message history
-   sync (Meta allows it once); history arrives labeled *Historial
-   importado* and never triggers notifications.
+   - `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` — needed for
+     the one-time sync in step 5
+   - `WHATSAPP_SEND=enabled` — only if replying from the CRM is wanted
+5. Within 24 hours of onboarding, an owner opens **WhatsApp** in the panel
+   (Production) and presses *Sincronizar contactos*, then *Sincronizar
+   historial*. Meta allows each once per onboarding. Contacts only label
+   conversations; history (up to 180 days, no groups) arrives labeled
+   *Historial importado* and never triggers notifications.
+6. Open the WhatsApp Business app on the main phone at least every ~13
+   days. After ~14 days without it, Meta disconnects the number from the
+   API; the panel shows that notice (`account_update`).
 
 ### 8.4 AI classification (optional, paid per use)
 

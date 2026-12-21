@@ -83,15 +83,7 @@ module.exports = async (req, res) => {
   }
 
   const events = whatsapp.parseWebhook(body);
-  let failed = 0;
-  for (const ev of events) {
-    try {
-      await inbox.ingest(ev, { simulated: false });
-    } catch (err) {
-      failed++;
-      await inbox.logError("ingest_failed", { kind: ev.kind, field: ev.field || null, error: String((err && err.message) || "").slice(0, 80) }).catch(() => {});
-    }
-  }
+  const { failed } = await inbox.ingestBatch(events, { simulated: false });
   // A failure is answered with 500 so Meta retries; events already stored
   // are skipped on the retry by their message id.
   if (failed) {

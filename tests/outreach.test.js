@@ -196,7 +196,7 @@ function run(handler, req) {
 }
 
 function inbound(phone, id, text) {
-  return JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "1", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { display_phone_number: "18090000000", phone_number_id: "1" }, contacts: [{ profile: { name: "Dueño" }, wa_id: phone }], messages: [{ from: phone, id, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: text } }] } }] }] });
+  return JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "1", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { display_phone_number: "18094572452", phone_number_id: "1" }, contacts: [{ profile: { name: "Dueño" }, wa_id: phone }], messages: [{ from: phone, id, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: text } }] } }] }] });
 }
 
 test("webhook subscription check needs the verify token", async () => {
@@ -328,7 +328,7 @@ test("unknown numbers go to owners and managers; history never notifies", async 
   assert.equal((await notify.list("mia")).items.length, 1);
   assert.equal((await notify.list("ana")).items.length, 0);
 
-  const hist = whatsapp.parseWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "history", value: { metadata: { display_phone_number: "18090000000" }, history: [{ threads: [{ id: "34699999999", messages: [{ from: "34699999999", id: "wamid.H1", timestamp: "1700000000", type: "text", text: { body: "viejo" } }, { from: "18090000000", id: "wamid.H2", timestamp: "1700000100", type: "image", image: { id: "m1" } }] }] }] } }] }] });
+  const hist = whatsapp.parseWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "history", value: { metadata: { display_phone_number: "18094572452" }, history: [{ threads: [{ id: "34699999999", messages: [{ from: "34699999999", id: "wamid.H1", timestamp: "1700000000", type: "text", text: { body: "viejo" } }, { from: "18094572452", id: "wamid.H2", timestamp: "1700000100", type: "image", image: { id: "m1" } }] }] }] } }] }] });
   assert.equal(hist.length, 2);
   for (const ev of hist) await inbox.ingest(ev, {});
   assert.equal((await notify.list("randy")).items.length, 1);

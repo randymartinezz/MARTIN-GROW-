@@ -75,6 +75,9 @@ const STATUS = {
   contact_blocked: 409,
   window_closed: 409,
   sending_disabled: 409,
+  sync_unavailable: 409,
+  sync_already_requested: 409,
+  invalid_sync_type: 400,
   simulation_disabled: 403,
   graph_error: 502,
   network_error: 502,
@@ -141,10 +144,12 @@ module.exports = async (req, res) => {
 
     /* ---------------- WhatsApp inbox ---------------- */
     if (m === "GET" && r === "status") {
-      return reply({ whatsapp: whatsapp.status(), push: notify.pushConfig(), classifier: classifier.aiEnabled() ? "ai" : "rules", errors: manager ? await inbox.listErrors(20) : [] });
+      return reply(Object.assign({ whatsapp: whatsapp.status(), push: notify.pushConfig(), classifier: classifier.aiEnabled() ? "ai" : "rules", errors: manager ? await inbox.listErrors(20) : [] }, manager ? await inbox.syncState() : {}));
     }
+    // Coexistence: one-time contacts/history sync (owner, Production).
+    if (m === "POST" && r === "wa-sync") return reply(await inbox.requestSync(session, body.kind));
     if (m === "GET" && r === "conversations") {
-      return reply({ conversations: await inbox.listConversations(session, { q: q.q, unread: q.unread === "1" }), whatsapp: whatsapp.status(), labels: classifier.LABELS.map((l) => ({ id: l, label: classifier.LABEL_TEXT[l] })) });
+      return reply({ conversations: await inbox.listConversations(session, { q: q.q, unread: q.unread === "1" }), whatsapp: whatsapp.status(), wa: manager ? await inbox.syncState() : null, labels: classifier.LABELS.map((l) => ({ id: l, label: classifier.LABEL_TEXT[l] })) });
     }
     if (m === "GET" && r === "conversation") return reply(await inbox.getConversation(session, q.id));
     if (m === "POST" && r === "read") return reply(await inbox.markRead(session, body.id));

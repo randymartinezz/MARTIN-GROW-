@@ -127,7 +127,11 @@ async function pushToUser(username, message) {
   let sent = 0;
   let failed = 0;
   let removed = 0;
-  const payload = JSON.stringify(message).slice(0, 3500); // push services cap payloads at 4 KB
+  // Push services cap payloads at 4 KB: shorten the text, never the JSON.
+  const payload = JSON.stringify(Object.assign({}, message, {
+    title: String(message.title || "").slice(0, 120),
+    body: String(message.body || "").slice(0, 600),
+  }));
   for (const s of subs) {
     try {
       await send({ endpoint: s.endpoint, keys: s.keys }, payload, {

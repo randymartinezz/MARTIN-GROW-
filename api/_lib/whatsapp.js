@@ -64,6 +64,9 @@ function status() {
     canSend,
     sendBlockedReason,
     simulationAllowed: !isProduction(),
+    // The one-time Coexistence contact/history sync needs the token and the
+    // number id, in Production only. It does not need WHATSAPP_SEND.
+    syncAvailable: isProduction() && Boolean(c.accessToken && c.phoneNumberId),
     // The designated corporate sales number (MG_SALES_WHATSAPP). The Cloud
     // API phone number id, once connected, must belong to this number.
     salesNumber: salesWhatsApp.get().display,
@@ -152,6 +155,16 @@ function normalizeContent(m) {
   };
 }
 
+// True when the event belongs to the corporate number: same phone number
+// id when WHATSAPP_PHONE_NUMBER_ID is set, otherwise the same digits as
+// the corporate sales number (MG_SALES_WHATSAPP).
+function isOwnNumber(phoneNumberId, business) {
+  const c = env();
+  if (c.phoneNumberId && phoneNumberId) return String(phoneNumberId) === String(c.phoneNumberId);
+  if (business) return business === salesWhatsApp.get().number;
+  return true;
+}
+
 // Webhook body -> flat list of events. Unknown shapes are skipped, never
 // guessed at.
 function parseWebhook(body) {
@@ -163,6 +176,12 @@ function parseWebhook(body) {
       const v = change.value || {};
       const business = digits(v.metadata && v.metadata.display_phone_number);
       const phoneNumberId = (v.metadata && v.metadata.phone_number_id) || null;
+      // Only the corporate sales number is synchronized. If the Meta app
+      // ever receives events for another number, they are skipped.
+      if (!isOwnNumber(phoneNumberId, business)) {
+        events.push({ kind: "ignored", field: String(field || ""), reason: "other_number" });
+        return;
+      }
       if (field === "messages") {
         const names = {};
         (v.contacts || []).forEach((c) => {
@@ -185,6 +204,14 @@ function parseWebhook(body) {
         });
       } else if (field === "history") {
         (v.history || []).forEach((h) => {
+          // The business declined to share its history (code 2593109) or
+          // Meta reported another history error.
+          (h.errors || []).forEach((e) => {
+            events.push({ kind: "history_error", code: Number(e && e.code) || null, title: String((e && e.title) || "").slice(0, 120) });
+          });
+          if (h.metadata) {
+            events.push({ kind: "history_progress", phase: Number(h.metadata.phase), chunk: Number(h.metadata.chunk_order), progress: Number(h.metadata.progress) });
+          }
           (h.threads || []).forEach((t) => {
             const customer = digits(t.id);
             if (!customer) return;
@@ -196,6 +223,20 @@ function parseWebhook(body) {
             });
           });
         });
+      } else if (field === "smb_app_state_sync") {
+        // Contacts saved in the WhatsApp Business app: only the name is
+        // kept, to label conversations. Nothing is created in the CRM.
+        (v.state_sync || []).forEach((st) => {
+          if (!st || st.type !== "contact" || !st.contact) return;
+          const phone = digits(st.contact.phone_number);
+          if (!phone) return;
+          events.push({ kind: "contact", phone, action: st.action === "remove" ? "remove" : "add", name: String(st.contact.full_name || st.contact.first_name || "").slice(0, 120) });
+        });
+      } else if (field === "account_update") {
+        // Connection changes, e.g. the number was disconnected from the
+        // app after ~14 days without opening WhatsApp Business.
+        const info = v.disconnection_info || v.ban_info || {};
+        events.push({ kind: "account", event: String(v.event || "").slice(0, 60), reason: String(info.reason || v.reason || "").slice(0, 60), at: Date.now() });
       } else {
         events.push({ kind: "ignored", field: String(field || "") });
       }
@@ -237,8 +278,42 @@ async function sendText(to, text) {
   return id ? { id: String(id) } : { error: "graph_no_id" };
 }
 
+// Coexistence, once per onboarding and within 24 hours of it: asks Meta
+// to send the app's contacts ("smb_app_state_sync") or its chat history
+// ("history") to the webhook. Same guards as sending.
+async function requestSync(syncType) {
+  if (["smb_app_state_sync", "history"].indexOf(syncType) === -1) return { error: "invalid_sync_type" };
+  const s = status();
+  if (!s.syncAvailable) return { error: "sync_unavailable" };
+  const c = env();
+  let res;
+  try {
+    res = await transport("https://graph.facebook.com/" + c.graphVersion + "/" + encodeURIComponent(c.phoneNumberId) + "/smb_app_data", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + c.accessToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", sync_type: syncType }),
+    });
+  } catch (err) {
+    return { error: "network_error" };
+  }
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+  if (!res.ok) {
+    const e = (data && data.error) || {};
+    return { error: "graph_error", status: res.status, code: e.code || null, title: String(e.message || "").slice(0, 200) };
+  }
+  return { ok: true, requestId: data.request_id ? String(data.request_id) : null };
+}
+
 module.exports = {
   TYPE_LABELS,
+  requestSync,
+  isOwnNumber,
+  phoneNumberId: () => env().phoneNumberId,
   setTransport,
   status,
   verifySubscription,

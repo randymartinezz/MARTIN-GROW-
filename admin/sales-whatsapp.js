@@ -97,6 +97,8 @@
     simulation_disabled: "La simulación solo existe en Preview.",
     network_error: "Sin conexión con el servidor.",
     do_not_contact: "Este prospecto pidió no ser contactado.",
+    sync_unavailable: "La sincronización solo está disponible en Producción con la Cloud API conectada.",
+    sync_already_requested: "Esta sincronización ya se pidió. Meta solo la permite una vez por conexión.",
   };
   function errText(res) {
     var e = res && res.data && res.data.error;
@@ -626,6 +628,7 @@
       state.convs = res.data.conversations || [];
       state.labels = res.data.labels || [];
       state.wa = res.data.whatsapp || state.wa;
+      state.waState = res.data.wa || null;
       renderBanner();
       renderConvList();
     });
@@ -639,8 +642,32 @@
     if (!wa.webhookReady) parts.push("<b>WhatsApp aún no está conectado.</b> Esta bandeja se llenará cuando el número corporativo" + (wa.salesNumber ? " " + esc(wa.salesNumber) : "") + " se conecte con Coexistence y Meta envíe los mensajes al webhook. Hasta entonces no hay mensajes reales.");
     if (wa.sendBlockedReason === "preview") parts.push("Este es el entorno <b>Preview</b>: responder desde el CRM está bloqueado y los mensajes de prueba se marcan como simulación.");
     else if (wa.sendBlockedReason) parts.push("Responder desde el CRM está desactivado. Responde desde la app WhatsApp Business.");
+    var ws = state.waState;
+    if (ws && ws.connection) parts.push("<b>Último aviso de Meta sobre el número:</b> " + esc(ws.connection.event || "actualización") + (ws.connection.reason ? " (" + esc(ws.connection.reason) + ")" : "") + " · " + esc(new Date(ws.connection.at).toLocaleString("es-DO")) + ". Si se desconectó, abre la app WhatsApp Business en el teléfono principal.");
+    if (ws && ws.sync && ws.sync.historyDeclined) parts.push("En la conexión se eligió no compartir el historial de chats. Solo aparecen mensajes nuevos.");
+    var syncBtns = "";
+    if (wa.syncAvailable && user && user.role === "owner" && ws) {
+      ["contacts", "history"].forEach(function (k) {
+        var done = ws.sync && ws.sync[k];
+        syncBtns += done
+          ? '<span class="sw-muted">' + (k === "contacts" ? "Contactos" : "Historial") + " pedido el " + esc(new Date(done.requestedAt).toLocaleString("es-DO")) + ".</span> "
+          : '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-wa-sync="' + k + '">' + (k === "contacts" ? "Sincronizar contactos" : "Sincronizar historial (180 días)") + "</button> ";
+      });
+      if (!(ws.sync && ws.sync.contacts && ws.sync.history)) parts.push("Sincronización inicial de Coexistence. Meta la permite una sola vez y en las 24 horas siguientes a la conexión: " + syncBtns);
+    }
     el.innerHTML = parts.map(function (x) { return "<p>" + x + "</p>"; }).join("");
     el.hidden = parts.length === 0;
+    Array.prototype.forEach.call(el.querySelectorAll("[data-wa-sync]"), function (b) {
+      b.addEventListener("click", function () {
+        var kind = b.getAttribute("data-wa-sync");
+        if (!window.confirm("Meta permite esta sincronización una sola vez por conexión. ¿Pedirla ahora?")) return;
+        b.disabled = true;
+        call("wa-sync", "POST", { kind: kind }).then(function (r) {
+          if (r.ok) { toast("Sincronización pedida. Los datos llegarán por el webhook.", "success"); loadConversations(); }
+          else { b.disabled = false; toast(errText(r), "error"); }
+        });
+      });
+    });
   }
 
   function convName(c) { return c.business || c.profileName || phoneFmt(c.phone); }
@@ -864,8 +891,15 @@
     return Notification.requestPermission().then(function (perm) {
       if (perm !== "granted") { toast("Permiso no concedido.", "error"); return; }
       return registration().then(function (reg) {
+        var key = urlB64ToUint8Array(publicKey);
+        var fresh = function () { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); };
         return reg.pushManager.getSubscription().then(function (sub) {
-          return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(publicKey) });
+          if (!sub) return fresh();
+          // A subscription made with an older VAPID key can't receive
+          // pushes signed with the new one: replace it.
+          var old = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+          var same = old && old.length === key.length && Array.prototype.every.call(old, function (b, i) { return b === key[i]; });
+          return same ? sub : sub.unsubscribe().then(fresh);
         });
       }).then(function (sub) {
         return call("push", "POST", { subscription: sub.toJSON() });

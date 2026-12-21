@@ -14,6 +14,10 @@
      wa:convs                 zset of convIds, score = last activity
      wa:errors                list, newest first, capped: integration
                               errors (no secrets, no message text)
+     wa:contact:<digits>      name saved in the WhatsApp Business app
+                              (Coexistence contact sync), label only
+     wa:connection            last account_update (e.g. disconnected)
+     wa:sync                  one-time Coexistence sync state
 
    Every message records its origin, shown in the panel:
      api        received through the Cloud API webhook (verified)
@@ -31,6 +35,7 @@ const outreach = require("./outreach");
 const whatsapp = require("./whatsapp");
 const classifier = require("./wa-classify");
 const notify = require("./notify");
+const salesWhatsApp = require("./sales-whatsapp");
 
 const SEEN_SECONDS = 90 * 24 * 3600;
 const ERROR_CAP = 200;
@@ -88,6 +93,7 @@ async function ensureConversation(phone, profileName, at) {
     await cmd(["set", "wa:conv:phone:" + phone, id, "NX"]);
   }
   if (profileName) conv.profileName = String(profileName).slice(0, 120);
+  if (!conv.profileName) conv.profileName = (await cmd(["get", "wa:contact:" + phone])) || "";
   conv.prospectId = prospect ? prospect.id : conv.prospectId;
   conv.contactId = contact ? contact.id : conv.contactId;
   conv.owner = (prospect && prospect.owner) || (contact && contact.owner) || conv.owner || null;
@@ -115,14 +121,57 @@ async function recipients(owner) {
 // One parsed webhook event. options.simulated marks Preview test events.
 // Returns { stored, duplicate, convId } — never throws for a bad event.
 async function ingest(ev, options) {
-  const simulated = Boolean(options && options.simulated);
   if (ev.kind === "status") return applyStatus(ev);
+  if (ev.kind === "contact") return applyContact(ev);
+  if (ev.kind === "account") return applyAccount(ev);
+  if (ev.kind === "history_error" || ev.kind === "history_progress") return applyHistoryState(ev);
   if (["message", "echo", "history"].indexOf(ev.kind) === -1) return { ignored: true };
   if (!ev.id || !ev.phone) return { ignored: true };
 
   const first = await cmd(["set", "wa:seen:" + ev.id, "1", "NX", "EX", String(SEEN_SECONDS)]);
   if (first !== "OK") return { duplicate: true };
+  try {
+    return await storeMessage(ev, options);
+  } catch (err) {
+    // Release the marker so Meta's retry stores the message instead of
+    // treating it as already received.
+    await cmd(["del", "wa:seen:" + ev.id]).catch(() => {});
+    throw err;
+  }
+}
 
+// Events in one webhook delivery. Conversations run in parallel (a few
+// at a time, so a large history batch fits in the function's time) and
+// each conversation's events in order. Returns the number of failures.
+async function ingestBatch(events, options) {
+  const groups = new Map();
+  events.forEach((ev) => {
+    // Events without a phone (account, history state) share one ordered group.
+    const k = ev.phone || "_account";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(ev);
+  });
+  const queue = [...groups.values()];
+  let failed = 0;
+  async function worker() {
+    while (queue.length) {
+      const list = queue.shift();
+      for (const ev of list) {
+        try {
+          await ingest(ev, options);
+        } catch (err) {
+          failed++;
+          await logError("ingest_failed", { kind: ev.kind, field: ev.field || null, error: String((err && err.message) || "").slice(0, 80) }).catch(() => {});
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
+  return { failed, total: events.length };
+}
+
+async function storeMessage(ev, options) {
+  const simulated = Boolean(options && options.simulated);
   const conv = await ensureConversation(ev.phone, ev.kind === "message" ? ev.profileName : "", ev.at);
   const origin = simulated ? "simulated" : ev.kind === "message" ? "api" : ev.kind === "echo" ? "app_echo" : "history";
   const msg = {
@@ -244,6 +293,81 @@ async function applyStatus(ev) {
   return { updated: true };
 }
 
+// A contact from the WhatsApp Business app: its name labels the
+// conversation. No CRM contact or prospect is created from it.
+async function applyContact(ev) {
+  if (ev.action === "remove") {
+    await cmd(["del", "wa:contact:" + ev.phone]);
+    return { updated: true };
+  }
+  if (!ev.name) return { ignored: true };
+  await cmd(["set", "wa:contact:" + ev.phone, ev.name]);
+  const id = await cmd(["get", "wa:conv:phone:" + ev.phone]);
+  const conv = id ? await getJson("wa:conv:" + id) : null;
+  if (conv && !conv.profileName) {
+    conv.profileName = ev.name;
+    await setJson("wa:conv:" + conv.id, conv);
+  }
+  return { updated: true };
+}
+
+// A connection change of the number. Owners are told once per event.
+async function applyAccount(ev) {
+  const entry = { event: ev.event, reason: ev.reason, at: new Date(ev.at || Date.now()).toISOString() };
+  await setJson("wa:connection", entry);
+  await logError("account_update", { event: ev.event, reason: ev.reason });
+  const users = (await store.listUsers()).filter((u) => !u.disabled && u.role === "owner");
+  for (const u of users) {
+    await notify.notify(u.username, {
+      type: "whatsapp_account",
+      key: "acct:" + ev.event + ":" + entry.at,
+      title: "WhatsApp: cambio en la conexión del número",
+      body: (ev.event || "Actualización") + (ev.reason ? " (" + ev.reason + ")" : "") + ". Revisa la bandeja.",
+      url: "/admin/#/inbox",
+    });
+  }
+  return { updated: true };
+}
+
+async function applyHistoryState(ev) {
+  const sync = (await getJson("wa:sync")) || {};
+  if (ev.kind === "history_error") {
+    sync.historyError = { code: ev.code, title: ev.title, at: new Date().toISOString() };
+    if (ev.code === 2593109) sync.historyDeclined = true;
+  } else {
+    sync.historyProgress = { phase: ev.phase, chunk: ev.chunk, progress: ev.progress, at: new Date().toISOString() };
+  }
+  await setJson("wa:sync", sync);
+  return { updated: true };
+}
+
+async function syncState() {
+  const [sync, connection] = await Promise.all([getJson("wa:sync"), getJson("wa:connection")]);
+  return { sync: sync || {}, connection: connection || null };
+}
+
+// Owner only, Production only, once each: asks Meta for the contacts or
+// the history of the WhatsApp Business app (Coexistence, within 24 hours
+// of onboarding). A failed request can be tried again.
+async function requestSync(session, kind) {
+  if (session.role !== "owner") return { error: "forbidden" };
+  const syncType = kind === "contacts" ? "smb_app_state_sync" : kind === "history" ? "history" : null;
+  if (!syncType) return { error: "invalid_sync_type" };
+  if (!whatsapp.status().syncAvailable) return { error: "sync_unavailable" };
+  const claimed = await cmd(["set", "wa:sync:lock:" + kind, session.username, "NX"]);
+  if (claimed !== "OK") return { error: "sync_already_requested" };
+  const res = await whatsapp.requestSync(syncType);
+  if (res.error) {
+    await cmd(["del", "wa:sync:lock:" + kind]);
+    await logError("sync_failed", { kind, error: res.error, code: res.code || null });
+    return res;
+  }
+  const sync = (await getJson("wa:sync")) || {};
+  sync[kind] = { requestedAt: new Date().toISOString(), by: session.username, requestId: res.requestId };
+  await setJson("wa:sync", sync);
+  return { ok: true, sync };
+}
+
 /* ------------------------------- Read -------------------------------- */
 
 function canSeeConv(session, conv) {
@@ -355,7 +479,7 @@ async function correctClassification(session, messageId, label) {
 function simulatedPayload(kind, phone, text, profileName) {
   const id = "wamid.SIM" + crypto.randomBytes(12).toString("hex");
   const ts = String(Math.floor(Date.now() / 1000));
-  const metadata = { display_phone_number: "18090000000", phone_number_id: "SIMULATED" };
+  const metadata = { display_phone_number: salesWhatsApp.get().number, phone_number_id: whatsapp.phoneNumberId() || "SIMULATED" };
   if (kind === "echo") {
     return { object: "whatsapp_business_account", entry: [{ id: "SIM", changes: [{ field: "smb_message_echoes", value: { messaging_product: "whatsapp", metadata, message_echoes: [{ from: metadata.display_phone_number, to: phone, id, timestamp: ts, type: "text", text: { body: text } }] } }] }] };
   }
@@ -387,6 +511,9 @@ async function simulate(session, body) {
 module.exports = {
   convIdFor,
   ingest,
+  ingestBatch,
+  syncState,
+  requestSync,
   listConversations,
   getConversation,
   markRead,

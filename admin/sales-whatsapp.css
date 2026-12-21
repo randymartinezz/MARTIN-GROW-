@@ -178,3 +178,5 @@
 .sw-inline select option, .sw-msg__cls select option { color: var(--adm-ink-on-sand); }
 .sw-composer textarea:disabled { opacity: 0.55; }
 .sw-conv__meta .sw-origin { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.18rem 0.45rem; border-radius: 9999px; background: rgba(240, 200, 120, 0.12); }
+
+.sw-muted { color: var(--muted, #6b7280); font-size: 0.85em; }
