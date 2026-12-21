@@ -36,4 +36,24 @@ async function sendLeadEmail({ subject, text }) {
   return res.json();
 }
 
-module.exports = { isConfigured, sendLeadEmail };
+// Internal staff notification (Prospección handoff) to one address.
+// Same provider and sender as the lead email; never sent to prospects.
+async function sendInternalEmail({ to, subject, text }) {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + process.env.RESEND_API_KEY,
+    },
+    body: JSON.stringify({
+      from: process.env.RESEND_FROM_EMAIL || "Mvrtin Grow® <leads@martingrow.com>",
+      to: [to],
+      subject,
+      text,
+    }),
+  });
+  if (!res.ok) throw new Error("resend_error: " + res.status);
+  return res.json();
+}
+
+module.exports = { isConfigured, sendLeadEmail, sendInternalEmail };

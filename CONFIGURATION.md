@@ -206,3 +206,46 @@ is done.
   small-agency lead volume; tell me if you need more and I'll add
   pagination. The four dashboard metrics themselves are always exact,
   regardless of total volume.
+
+---
+
+## Step 7 — Prospección with Apollo.io (pilot, optional)
+
+The **Prospección** page (`/admin/#/prospecting`, code in
+`api/_lib/prospecting.js`, `api/_lib/apollo.js`,
+`api/admin/prospecting.js`, `admin/prospecting.js`) runs outbound
+email prospecting through Apollo. Until every step below is done it
+runs in **simulation**: no Apollo write call is made, nothing is sent,
+and simulated records are labelled and kept out of the verified
+metrics. Preview is always simulation.
+
+Live sending needs all four, in this order, and only after Randy's
+written authorization:
+
+1. **Apollo account ready:** a sending mailbox connected in Apollo
+   (preferably on a secondary domain with SPF, DKIM and DMARC, and
+   warmed up), and a sequence whose text matches the copy approved in
+   the panel, with Apollo's unsubscribe link on, a low daily limit
+   (10–20) and "finish contact on reply" on.
+2. **`APOLLO_API_KEY`** in Vercel → Environment Variables
+   (Production), a **master** key from Apollo → Settings →
+   Integrations → API. Never pasted into chat. Mark it Sensitive.
+3. **`PROSPECTING_LIVE=enabled`** in Vercel (Production), then redeploy.
+4. The **owner** clicks "Activar envío real…" on the Prospección page
+   and types `ACTIVAR`. "Desactivar envío" and "Detener todo" (stops
+   every active contact in Apollo) are always available.
+
+Apollo has no outbound webhooks for sequence events, so delivery,
+bounces, unsubscribes and replies are read by polling: when someone
+opens Prospección (at most every 10 minutes), with "Sincronizar ahora",
+and optionally on a schedule — set `CRON_SECRET` in Vercel and add a
+cron for `/api/admin/prospecting?r=cron` to `vercel.json` (Hobby plans
+only allow a daily cron; Pro allows e.g. every 15 minutes).
+
+Apollo does not return the text of replies through its API: the panel
+shows Apollo's reply classification, and the reply itself is read in
+the sending mailbox or in Apollo.
+
+Positive replies notify the assigned salesperson by internal email
+through Resend (Step 3), to the email in their profile, or
+`LEAD_NOTIFY_EMAIL` when they have none.

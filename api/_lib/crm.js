@@ -348,7 +348,8 @@ async function createManualContact(fields, by) {
     leadIds: [],
     qualification: [],
     possibleDuplicateOf: [],
-    source: "manual",
+    // "prospeccion": created at the Prospección handoff (prospecting.js).
+    source: fields.source === "prospeccion" ? "prospeccion" : "manual",
     createdAt: now,
     updatedAt: now,
     updatedBy: by,
@@ -363,7 +364,7 @@ async function createManualContact(fields, by) {
   await saveContact(contact);
   await touchContact(id);
   if (contact.possibleDuplicateOf.length) await cmd(["sadd", "crm:review", id]);
-  await logActivity(id, "contact_created", by, { source: "manual" });
+  await logActivity(id, "contact_created", by, { source: contact.source });
   return { contact };
 }
 

@@ -36,6 +36,7 @@ function install() {
     exists: (ks) => ks.filter((k) => get(k)).length,
     expire: ([k, s]) => { const e = get(k); if (!e) return 0; e.expireAt = now() + Number(s) * 1000; return 1; },
     incr: ([k]) => { const e = get(k); const v = (e ? Number(e.value) : 0) + 1; kv.set(k, { type: "string", value: String(v), expireAt: e ? e.expireAt : null }); return v; },
+    incrby: ([k, n]) => { const e = get(k); const v = (e ? Number(e.value) : 0) + Number(n); kv.set(k, { type: "string", value: String(v), expireAt: e ? e.expireAt : null }); return v; },
     sadd: ([k, ...m]) => { const e = ensure(k, "set", () => new Set()); let n = 0; m.forEach((x) => { if (!e.value.has(x)) { e.value.add(x); n++; } }); return n; },
     srem: ([k, ...m]) => { const e = get(k); if (!e) return 0; let n = 0; m.forEach((x) => { if (e.value.delete(x)) n++; }); return n; },
     smembers: ([k]) => { const e = get(k); return e ? [...e.value] : []; },

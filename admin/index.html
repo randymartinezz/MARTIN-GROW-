@@ -52,6 +52,7 @@
           <button type="button" class="mg-nav__item" data-view-tab="leads" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><span>Prospectos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="contacts" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg><span>Contactos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="pipeline" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1.3"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.3"/><rect x="16" y="4" width="4.5" height="7" rx="1.3"/></svg><span>Pipeline</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="prospecting" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5h17v11h-17z"/><path d="M3.5 7l8.5 6.5L20.5 7"/></svg><span>Prospección</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="tasks" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 12.2l2.6 2.6L16.2 9"/></svg><span>Seguimientos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="clients" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5V8l8.5-4.5L20.5 8v12.5"/><path d="M9 20.5v-6h6v6"/></svg><span>Clientes</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="projects" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Proyectos</span></button>
@@ -288,6 +289,66 @@
           <div class="admin-kanban" id="pipeline-board"></div>
           <p class="admin-empty" id="pipeline-empty" hidden>No hay oportunidades.</p>
         </section>
+
+        <div data-page="prospecting" hidden id="view-prospecting">
+        <div class="pros-mode admin-card" id="pros-mode">
+          <div>
+            <strong id="pros-mode-title">Cargando…</strong>
+            <p class="admin-hint" id="pros-mode-text" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <div class="admin-btn-row" id="pros-mode-actions"></div>
+        </div>
+
+        <div class="admin-metrics pros-metrics" id="pros-metrics"></div>
+        <p class="admin-hint pros-note" id="pros-metrics-note"></p>
+
+        <section class="admin-section admin-card" id="pros-campaigns-card">
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Campañas</h2>
+            <div class="admin-filters">
+              <button type="button" class="admin-btn admin-btn--ghost" id="pros-sync">Sincronizar ahora</button>
+              <button type="button" class="admin-btn admin-btn--ghost" id="pros-campaign-new">+ Campaña</button>
+            </div>
+          </div>
+          <p class="admin-hint" id="pros-sync-state"></p>
+          <div class="admin-meeting-list" id="pros-campaigns"></div>
+        </section>
+
+        <section class="admin-section admin-card">
+          <div class="admin-section__head">
+            <h2 class="admin-section__title">Prospección <small class="admin-count" id="pros-count"></small></h2>
+            <div class="admin-filters">
+              <input type="search" id="pros-search" placeholder="Buscar negocio, contacto o sector…" />
+              <select id="pros-filter" aria-label="Estado"><option value="">Estado — todos</option></select>
+              <button type="button" class="admin-btn admin-btn--ghost" id="pros-import" data-pros-manager>Importar lista</button>
+              <button type="button" class="admin-btn" id="pros-new" data-pros-manager>+ Prospecto</button>
+            </div>
+          </div>
+          <div class="admin-filters pros-enroll-bar" id="pros-enroll-bar" data-pros-manager>
+            <span id="pros-selected">0 seleccionados</span>
+            <select id="pros-enroll-campaign" aria-label="Campaña"></select>
+            <button type="button" class="admin-btn" id="pros-enroll" disabled>Inscribir en la campaña</button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th data-pros-manager aria-label="Seleccionar"></th>
+                  <th>Negocio</th>
+                  <th>Contacto</th>
+                  <th>Puntuación</th>
+                  <th>Estado</th>
+                  <th>Respuesta</th>
+                  <th>Responsable</th>
+                  <th>Próxima acción</th>
+                </tr>
+              </thead>
+              <tbody id="pros-tbody"></tbody>
+            </table>
+          </div>
+          <p class="admin-empty" id="pros-empty" hidden>No hay prospectos en esta vista.</p>
+        </section>
+        </div>
 
         <section class="admin-section admin-card" id="view-tasks" data-page="tasks" hidden>
           <div class="admin-section__head">
@@ -1181,6 +1242,87 @@
       </div>
     </div>
 
+    <div class="admin-modal-backdrop" id="pros-modal-backdrop" hidden>
+      <div class="admin-modal admin-card pros-modal">
+        <div class="admin-modal__head">
+          <div>
+            <div class="admin-modal__title" id="pros-modal-title">Prospecto</div>
+            <p class="admin-hint" id="pros-modal-sub" style="margin:0.25rem 0 0;"></p>
+          </div>
+          <button type="button" class="admin-modal__close" data-pros-close aria-label="Cerrar">✕</button>
+        </div>
+        <div id="pros-modal-status"></div>
+        <form id="pros-form" class="admin-crm-form">
+          <div class="admin-field"><label for="pf-businessName">Negocio</label><input id="pf-businessName" type="text" maxlength="160" required /></div>
+          <div class="admin-field"><label for="pf-website">Sitio web</label><input id="pf-website" type="url" maxlength="200" placeholder="https://" /></div>
+          <div class="admin-field"><label for="pf-industry">Sector</label><input id="pf-industry" type="text" maxlength="80" /></div>
+          <div class="admin-field"><label for="pf-location">Ubicación</label><input id="pf-location" type="text" maxlength="120" /></div>
+          <div class="admin-field"><label for="pf-contactName">Contacto</label><input id="pf-contactName" type="text" maxlength="120" /></div>
+          <div class="admin-field"><label for="pf-role">Cargo</label><input id="pf-role" type="text" maxlength="120" />
+            <label class="pros-check"><input id="pf-roleVerified" type="checkbox" /> Cargo verificado</label></div>
+          <div class="admin-field"><label for="pf-email">Email profesional</label><input id="pf-email" type="email" maxlength="160" />
+            <label class="pros-check"><input id="pf-emailVerified" type="checkbox" /> Email verificado</label></div>
+          <div class="admin-field"><label for="pf-emailSource">Cómo se verificó el email</label><input id="pf-emailSource" type="text" maxlength="120" placeholder="Ej. Apollo (verified), sitio web" /></div>
+          <div class="admin-field"><label for="pf-source">Fuente del contacto</label><input id="pf-source" type="text" maxlength="120" required placeholder="Ej. Investigación IA, Apollo, referido" /></div>
+          <div class="admin-field"><label for="pf-score">Puntuación (0–100)</label><input id="pf-score" type="number" min="0" max="100" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="pf-findings">Hallazgos de la investigación</label><textarea id="pf-findings" maxlength="4000"></textarea></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="pf-opportunities">Oportunidades identificadas</label><textarea id="pf-opportunities" maxlength="4000"></textarea></div>
+          <div class="admin-field"><label for="pf-owner">Responsable</label><select id="pf-owner"></select></div>
+          <div class="admin-field"><label for="pf-nextActionDate">Fecha próxima acción</label><input id="pf-nextActionDate" type="date" /></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="pf-nextAction">Próxima acción</label><input id="pf-nextAction" type="text" maxlength="200" /></div>
+          <div class="admin-crm-form__actions admin-btn-row" style="grid-column:1/-1;">
+            <button type="submit" class="admin-btn">Guardar</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="pros-approve" hidden>Aprobar para campaña</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="pros-reject" hidden>Rechazar</button>
+            <p class="admin-error-text" id="pros-form-error" hidden></p>
+          </div>
+        </form>
+        <div class="pros-sim" id="pros-sim" hidden>
+          <h3 class="admin-crm-h">Simular respuesta de Apollo (solo Preview)</h3>
+          <p class="admin-hint">Nada se envía. Pasa por el mismo proceso que un evento real de Apollo, marcado como simulación.</p>
+          <div class="admin-btn-row" id="pros-sim-buttons"></div>
+        </div>
+        <h3 class="admin-crm-h">Historial</h3>
+        <ol class="admin-crm-timeline" id="pros-history"></ol>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="pros-import-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title">Importar lista de prospectos</div>
+          <button type="button" class="admin-modal__close" data-pros-close aria-label="Cerrar">✕</button>
+        </div>
+        <p class="admin-hint">Pega una lista en JSON (máximo 50). Campos: businessName, website, industry, location, contactName, role, roleVerified, email, emailVerified, emailSource, source, findings, opportunities, score, owner. Todo entra como «Pendiente de aprobación»; los duplicados, los contactos ya en el CRM y los emails dados de baja se rechazan.</p>
+        <div class="admin-field"><label for="pros-import-text">Lista (JSON)</label><textarea id="pros-import-text" rows="10" placeholder='[{"businessName": "…", "email": "…", "source": "Investigación IA"}]'></textarea></div>
+        <div class="admin-btn-row"><button type="button" class="admin-btn" id="pros-import-run">Importar</button></div>
+        <ol class="admin-crm-timeline" id="pros-import-result"></ol>
+      </div>
+    </div>
+
+    <div class="admin-modal-backdrop" id="pros-campaign-backdrop" hidden>
+      <div class="admin-modal admin-card">
+        <div class="admin-modal__head">
+          <div class="admin-modal__title" id="pros-campaign-title">Campaña</div>
+          <button type="button" class="admin-modal__close" data-pros-close aria-label="Cerrar">✕</button>
+        </div>
+        <form id="pros-campaign-form" class="admin-crm-form">
+          <div class="admin-field" style="grid-column:1/-1;"><label for="pc-name">Nombre</label><input id="pc-name" type="text" maxlength="120" required /></div>
+          <div class="admin-field"><label for="pc-sequence">Secuencia de Apollo</label><select id="pc-sequence"></select></div>
+          <div class="admin-field"><label for="pc-account">Buzón de envío</label><select id="pc-account"></select></div>
+          <div class="admin-field"><label for="pc-daily">Inscripciones por día (máx. 25)</label><input id="pc-daily" type="number" min="1" max="25" value="10" /></div>
+          <div class="admin-field"><label for="pc-owner">Responsable por defecto</label><select id="pc-owner"></select></div>
+          <div class="admin-field" style="grid-column:1/-1;"><label for="pc-copy">Texto de la campaña (asunto y cada paso, igual que en Apollo)</label><textarea id="pc-copy" rows="10" maxlength="12000" required></textarea></div>
+          <p class="admin-hint" style="grid-column:1/-1;" id="pc-hint">Cambiar el texto o la secuencia anula la aprobación. Piloto: máximo 10 contactos por campaña.</p>
+          <div class="admin-crm-form__actions admin-btn-row" style="grid-column:1/-1;">
+            <button type="submit" class="admin-btn">Guardar campaña</button>
+            <button type="button" class="admin-btn admin-btn--ghost" id="pc-approve" hidden>Aprobar texto</button>
+            <p class="admin-error-text" id="pros-campaign-error" hidden></p>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div class="admin-modal-backdrop" id="task-modal-backdrop" hidden>
       <div class="admin-modal admin-card">
         <div class="admin-modal__head">
@@ -1505,6 +1647,7 @@
     <script src="/admin/finance-calc.js"></script>
     <script src="/admin/night-mode.js"></script>
     <script src="/admin/integration-logos.js"></script>
+    <script src="/admin/prospecting.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>
