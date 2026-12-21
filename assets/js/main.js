@@ -154,6 +154,52 @@
 })();
 
 /* ================================================================== */
+/*  Corporate sales WhatsApp — every [data-wa-link] opens the official */
+/*  wa.me Click-to-Chat with the greeting prefilled (the visitor can   */
+/*  edit it before sending). The number comes from the page's         */
+/*  <meta name="mg:sales-whatsapp"> and, when set, from the server's   */
+/*  MG_SALES_WHATSAPP via /api/config. Clicks are counted with only    */
+/*  the button's context, never the visitor's data.                    */
+/* ================================================================== */
+(function salesWhatsApp() {
+  "use strict";
+  var GREETING = "Hola, equipo de MARTIN GROW®. Me gustaría conocer más sobre sus servicios de transformación digital.";
+  var links = document.querySelectorAll("[data-wa-link]");
+  if (!links.length) return;
+
+  function digits(v) {
+    var d = String(v || "").replace(/\D/g, "");
+    return d.length >= 8 && d.length <= 15 ? d : "";
+  }
+  function apply(number) {
+    if (!number) return;
+    var href = "https://wa.me/" + number + "?text=" + encodeURIComponent(GREETING);
+    for (var i = 0; i < links.length; i++) links[i].setAttribute("href", href);
+  }
+
+  var meta = document.querySelector('meta[name="mg:sales-whatsapp"]');
+  apply(digits(meta && meta.getAttribute("content")));
+
+  if (window.fetch) {
+    var load = function () {
+      fetch("/api/config", { headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (cfg) { apply(digits(cfg && cfg.salesWhatsapp && cfg.salesWhatsapp.number)); })
+        .catch(function () {});
+    };
+    if ("requestIdleCallback" in window) window.requestIdleCallback(load, { timeout: 3000 });
+    else setTimeout(load, 1500);
+  }
+
+  var track = window.MG && window.MG.track ? window.MG.track : function () {};
+  for (var j = 0; j < links.length; j++) {
+    links[j].addEventListener("click", function (e) {
+      track("whatsapp_click", { context: e.currentTarget.getAttribute("data-wa-link") || "link" });
+    });
+  }
+})();
+
+/* ================================================================== */
 /*  Booking modal — a multi-step qualification form (contact →        */
 /*  business → goals) followed by an embedded Calendly scheduler.     */
 /*  Calendly is the source of truth for availability, event creation  */

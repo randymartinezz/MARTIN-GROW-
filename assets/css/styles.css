@@ -2059,7 +2059,17 @@ mark {
   box-shadow:
     0 1px 2px rgba(17, 17, 17, 0.08),
     0 14px 28px -14px rgba(17, 17, 17, 0.35);
-  transition: background-color 0.2s ease, transform 0.2s ease;
+  transition: background-color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.whatsapp-float__bubble {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+.whatsapp-float:focus-visible {
+  outline: none;
+}
+.whatsapp-float:focus-visible .whatsapp-float__icon {
+  outline: 2px solid #111111;
+  outline-offset: 3px;
 }
 .whatsapp-float__icon svg {
   width: 22px;
@@ -2078,7 +2088,19 @@ mark {
 @media (hover: hover) and (pointer: fine) {
   .whatsapp-float:hover .whatsapp-float__icon {
     background: #7591ac;
-    transform: scale(1.05);
+    transform: translateY(-2px) scale(1.05);
+  }
+  .whatsapp-float:hover .whatsapp-float__bubble {
+    transform: translateY(-2px);
+    box-shadow:
+      0 1px 2px rgba(17, 17, 17, 0.06),
+      0 16px 32px -14px rgba(17, 17, 17, 0.32);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .whatsapp-float__icon,
+  .whatsapp-float__bubble {
+    transition: none;
   }
 }
 
