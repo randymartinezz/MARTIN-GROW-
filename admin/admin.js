@@ -251,6 +251,9 @@
       el.hidden = !allowed(el);
     });
     show(viewDashboard);
+    // Notifications button, badges and push work from every page, not only
+    // after opening Astra or WhatsApp.
+    if (window.MGSalesWhatsApp) window.MGSalesWhatsApp.init(currentUser);
     if (currentUser.role === "sales") {
       // Sales reps work only in the CRM (their own deals and contacts);
       // lead metrics and the calendar stay with owner/manager, and the
