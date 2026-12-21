@@ -1167,3 +1167,15 @@ body.client-body {
 .client-pill,
 .client-phase,
 .client-daypanel__today { font-weight: 600; }
+
+/* Minimal login brand: just the logo, centred, with a quiet one-line label. */
+.mg-auth-logo { display: flex; justify-content: center; margin: 0.25rem 0 0.6rem; }
+.mg-auth-logo img { display: block; height: 1.15rem; width: auto; }
+p.mg-auth-hint {
+  text-align: center;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin: 0 0 2rem;
+}
