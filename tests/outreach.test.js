@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { install, call } = require("./redis-mock");
+const { setTestVapid } = require("./vapid-keys");
 
 const mock = install();
 const store = require("../api/_lib/store");
@@ -222,9 +223,7 @@ test("signed inbound reply: stored once, prospect replied, owner notified, inter
   const { id, prospect } = await approvedAndAssigned();
   process.env.WHATSAPP_APP_SECRET = "app-secret";
   const pushes = [];
-  process.env.VAPID_PUBLIC_KEY = "pub";
-  process.env.VAPID_PRIVATE_KEY = "priv";
-  process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  setTestVapid();
   notify.setPushSender(async (sub, payload) => pushes.push(JSON.parse(payload)));
   await notify.subscribe("ana", { endpoint: "https://push.example/ana", keys: { p256dh: "k", auth: "a" } });
 
@@ -376,9 +375,7 @@ test("push: subscribe needs VAPID, expired devices are removed, notifications de
   const ana = await staff("ana", "sales");
   const noCfg = await call(api, { method: "POST", query: { r: "push" }, body: { subscription: { endpoint: "https://push.example/1", keys: { p256dh: "k", auth: "a" } } }, cookie: ana });
   assert.equal(noCfg.data.error, "push_not_configured");
-  process.env.VAPID_PUBLIC_KEY = "pub";
-  process.env.VAPID_PRIVATE_KEY = "priv";
-  process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  setTestVapid();
   const sub = await call(api, { method: "POST", query: { r: "push" }, body: { subscription: { endpoint: "https://push.example/1", keys: { p256dh: "k", auth: "a" } } }, cookie: ana });
   assert.equal(sub.status, 201);
   notify.setPushSender(async () => { const e = new Error("gone"); e.statusCode = 410; throw e; });

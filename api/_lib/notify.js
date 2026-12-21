@@ -37,18 +37,53 @@ function cmd(parts) {
   return store.cmd(parts);
 }
 
+// Environment values as pasted: surrounding spaces, line breaks and quotes
+// are removed (a common copy/paste problem in the Vercel dashboard).
+function envValue(name) {
+  return String(process.env[name] || "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
+function b64urlBytes(v) {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(v)) return null;
+  return Buffer.from(v.replace(/=+$/, ""), "base64url");
+}
+
+// Checks the VAPID settings without ever returning a key. problems lists
+// short codes; keyId is a non-secret fingerprint of the public key, used
+// to tell whether a device subscribed with the current key.
+function vapidCheck() {
+  const pub = envValue("VAPID_PUBLIC_KEY");
+  const priv = envValue("VAPID_PRIVATE_KEY");
+  const subject = envValue("VAPID_SUBJECT");
+  const problems = [];
+  const pubBytes = pub ? b64urlBytes(pub) : null;
+  const privBytes = priv ? b64urlBytes(priv) : null;
+  if (!pub) problems.push("public_key_missing");
+  else if (!pubBytes || pubBytes.length !== 65 || pubBytes[0] !== 4) problems.push("public_key_format");
+  if (!priv) problems.push("private_key_missing");
+  else if (!privBytes || privBytes.length !== 32) problems.push("private_key_format");
+  if (!subject) problems.push("subject_missing");
+  else if (!/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subject) && !/^https:\/\/[^\s]+$/.test(subject)) problems.push("subject_format");
+  if (!problems.length) {
+    try {
+      const ecdh = crypto.createECDH("prime256v1");
+      ecdh.setPrivateKey(privBytes);
+      if (!ecdh.getPublicKey().equals(pubBytes)) problems.push("keys_do_not_match");
+    } catch (err) {
+      problems.push("private_key_format");
+    }
+  }
+  const keyId = pubBytes ? crypto.createHash("sha256").update(pubBytes).digest("hex").slice(0, 8) : null;
+  return { ok: problems.length === 0, problems, keyId, publicKey: problems.length ? null : pub, privateKey: priv, subject };
+}
+
 function vapid() {
-  const e = process.env;
-  const pub = e.VAPID_PUBLIC_KEY || "";
-  const priv = e.VAPID_PRIVATE_KEY || "";
-  const subject = e.VAPID_SUBJECT || "";
-  const ok = Boolean(pub && priv && /^(mailto:|https:\/\/)/.test(subject));
-  return { ok, publicKey: ok ? pub : null, privateKey: priv, subject };
+  return vapidCheck();
 }
 
 function pushConfig() {
-  const v = vapid();
-  return { configured: v.ok, publicKey: v.publicKey };
+  const v = vapidCheck();
+  return { configured: v.ok, publicKey: v.publicKey, keyId: v.keyId, problems: v.problems };
 }
 
 async function getPrefs(username) {
@@ -90,7 +125,7 @@ async function subscribe(username, sub, userAgent) {
   const ids = (await cmd(["smembers", "push:subs:" + username])) || [];
   const h = subHash(s.endpoint);
   if (ids.indexOf(h) === -1 && ids.length >= MAX_SUBS) return { error: "too_many_devices" };
-  await cmd(["set", "push:sub:" + username + ":" + h, JSON.stringify(Object.assign(s, { ua: String(userAgent || "").slice(0, 160), at: new Date().toISOString() }))]);
+  await cmd(["set", "push:sub:" + username + ":" + h, JSON.stringify(Object.assign(s, { ua: String(userAgent || "").slice(0, 160), at: new Date().toISOString(), keyId: vapidCheck().keyId }))]);
   await cmd(["sadd", "push:subs:" + username, h]);
   return { ok: true, id: h };
 }
@@ -112,27 +147,93 @@ async function listSubscriptions(username) {
   return subs.filter(Boolean);
 }
 
+// web-push 4 is an ES module. A dynamic import loads it from this CommonJS
+// file on every Node version Vercel runs; require() fails on older ones.
+let webPushModule = null;
+async function loadWebPush() {
+  if (!webPushModule) {
+    const mod = await import("web-push");
+    webPushModule = mod.sendNotification ? mod : mod.default;
+  }
+  return webPushModule;
+}
+
 async function defaultSender(sub, payload, options) {
-  const webpush = require("web-push");
+  const webpush = await loadWebPush();
   return webpush.sendNotification(sub, payload, options);
 }
 
-// Sends to every device of one user. Expired subscriptions (404/410) are
-// removed. Returns { sent, failed, removed, configured }.
+// Push service answer -> short, non-sensitive category.
+function categorize(err) {
+  const status = err && err.statusCode ? Number(err.statusCode) : null;
+  if (!status) {
+    const msg = String((err && err.message) || "");
+    if (err && (err.code === "ERR_REQUIRE_ESM" || /Cannot find module|import/.test(msg))) return { status, category: "library_not_loaded" };
+    if (/vapid|subject|private key|public key/i.test(msg)) return { status, category: "vapid_rejected_locally" };
+    if (err && /ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED/.test(String(err.code || msg))) return { status, category: "network_error" };
+    return { status, category: "send_error" };
+  }
+  if (status === 404 || status === 410) return { status, category: "subscription_expired" };
+  if (status === 401 || status === 403) return { status, category: "vapid_rejected" };
+  if (status === 400) return { status, category: "bad_request" };
+  if (status === 413) return { status, category: "payload_too_large" };
+  if (status === 429) return { status, category: "rate_limited" };
+  if (status >= 500) return { status, category: "push_service_unavailable" };
+  return { status, category: "push_service_error" };
+}
+
+// Short reason from the push service, with anything that looks like a URL
+// or a token removed.
+function safeReason(err) {
+  const raw = String((err && (err.body || err.message)) || "");
+  return raw.replace(/https?:\/\/\S+/g, "[url]").replace(/[A-Za-z0-9_-]{24,}/g, "[…]").replace(/\s+/g, " ").trim().slice(0, 140);
+}
+
+function browserName(ua) {
+  ua = String(ua || "");
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/Chrome\//.test(ua)) return "Chrome";
+  if (/Firefox\//.test(ua)) return "Firefox";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "Navegador";
+}
+
+// Sends to every device of one user. Expired subscriptions (404/410) and
+// subscriptions made with a previous VAPID key are removed. Returns
+// { configured, sent, failed, removed, results } — results hold only the
+// push service host, status and category per device, never the endpoint.
 async function pushToUser(username, message) {
-  const v = vapid();
-  if (!v.ok) return { configured: false, sent: 0, failed: 0, removed: 0 };
+  const v = vapidCheck();
+  if (!v.ok) return { configured: false, problems: v.problems, sent: 0, failed: 0, removed: 0, results: [] };
   const subs = await listSubscriptions(username);
   const send = pushSender || defaultSender;
   let sent = 0;
   let failed = 0;
   let removed = 0;
+  const results = [];
   // Push services cap payloads at 4 KB: shorten the text, never the JSON.
   const payload = JSON.stringify(Object.assign({}, message, {
     title: String(message.title || "").slice(0, 120),
     body: String(message.body || "").slice(0, 600),
   }));
+  const drop = async (s) => {
+    await cmd(["del", "push:sub:" + username + ":" + s.id]);
+    await cmd(["srem", "push:subs:" + username, s.id]);
+    removed++;
+  };
   for (const s of subs) {
+    let host = "";
+    try {
+      host = new URL(s.endpoint).host;
+    } catch (err) {
+      host = "";
+    }
+    const device = browserName(s.ua);
+    if (s.keyId && v.keyId && s.keyId !== v.keyId) {
+      await drop(s);
+      results.push({ device, host, status: null, category: "subscribed_with_old_key" });
+      continue;
+    }
     try {
       await send({ endpoint: s.endpoint, keys: s.keys }, payload, {
         TTL: 24 * 3600,
@@ -141,19 +242,17 @@ async function pushToUser(username, message) {
         vapidDetails: { subject: v.subject, publicKey: v.publicKey, privateKey: v.privateKey },
       });
       sent++;
+      results.push({ device, host, status: 201, category: "sent" });
     } catch (err) {
-      const code = err && err.statusCode;
-      if (code === 404 || code === 410) {
-        await cmd(["del", "push:sub:" + username + ":" + s.id]);
-        await cmd(["srem", "push:subs:" + username, s.id]);
-        removed++;
-      } else {
-        failed++;
-        console.error("push_failed", JSON.stringify({ user: username, status: code || null }));
-      }
+      const c = categorize(err);
+      if (c.category === "subscription_expired") await drop(s);
+      else failed++;
+      const entry = { device, host, status: c.status, category: c.category, reason: safeReason(err) };
+      results.push(entry);
+      console.error("push_failed", JSON.stringify({ user: username, device, host, status: c.status, category: c.category, reason: entry.reason }));
     }
   }
-  return { configured: true, sent, failed, removed };
+  return { configured: true, keyId: v.keyId, sent, failed, removed, results };
 }
 
 /* ------------------------------ Center ------------------------------- */
@@ -217,6 +316,8 @@ async function markRead(username, ids) {
 
 module.exports = {
   setPushSender,
+  vapidCheck,
+  categorize,
   pushConfig,
   getPrefs,
   setPrefs,

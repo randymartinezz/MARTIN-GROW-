@@ -845,12 +845,49 @@
     renderPushBox(body.querySelector("#sw-push-box"));
   }
 
+  var VAPID_PROBLEMS = {
+    public_key_missing: "falta VAPID_PUBLIC_KEY",
+    public_key_format: "VAPID_PUBLIC_KEY no tiene el formato correcto",
+    private_key_missing: "falta VAPID_PRIVATE_KEY",
+    private_key_format: "VAPID_PRIVATE_KEY no tiene el formato correcto",
+    subject_missing: "falta VAPID_SUBJECT",
+    subject_format: "VAPID_SUBJECT debe ser mailto:correo@dominio o una URL https",
+    keys_do_not_match: "la clave pública y la privada no son del mismo par",
+  };
+  var PUSH_CATEGORIES = {
+    sent: "Entregada al servicio push.",
+    subscription_expired: "La suscripción venció y se quitó. Vuelve a activar este dispositivo.",
+    subscribed_with_old_key: "Este dispositivo se activó con una clave anterior y se quitó. Pulsa «Activar notificaciones aquí».",
+    vapid_rejected: "El servicio push rechazó la firma VAPID. La suscripción no corresponde a la clave actual del servidor: desactiva y vuelve a activar este dispositivo; si sigue, revisa que Preview tenga un solo par de claves.",
+    vapid_rejected_locally: "El servidor no pudo firmar el envío con las claves VAPID.",
+    bad_request: "El servicio push no aceptó la solicitud.",
+    payload_too_large: "El aviso era demasiado grande.",
+    rate_limited: "Demasiados envíos seguidos. Espera un minuto.",
+    push_service_unavailable: "El servicio push no está disponible ahora. Prueba otra vez.",
+    push_service_error: "El servicio push devolvió un error.",
+    library_not_loaded: "El servidor no pudo cargar el módulo de envío push.",
+    network_error: "El servidor no pudo conectar con el servicio push.",
+    send_error: "Error al enviar.",
+  };
+
+  // Per-device result of the last test: push service host, HTTP status and
+  // a plain-language category. No endpoint, key or token is ever shown.
+  function showPushDiagnostic(box, p) {
+    var el = box.querySelector("#sw-push-diag");
+    if (!el) { el = document.createElement("div"); el.id = "sw-push-diag"; el.className = "admin-hint"; box.appendChild(el); }
+    var rows = (p.results || []).map(function (x) {
+      return "<li><b>" + esc(x.device || "Dispositivo") + "</b> · " + esc(x.host || "") + (x.status ? " · HTTP " + esc(String(x.status)) : "") + " — " + esc(PUSH_CATEGORIES[x.category] || x.category) + (x.reason && x.category !== "sent" ? ' <span class="sw-muted">(' + esc(x.reason) + ")</span>" : "") + "</li>";
+    });
+    if (!p.configured && (p.problems || []).length) rows.push("<li>" + esc(p.problems.map(function (c) { return VAPID_PROBLEMS[c] || c; }).join(" · ")) + "</li>");
+    el.innerHTML = rows.length ? "<b>Resultado de la prueba" + (p.keyId ? " (clave " + esc(p.keyId) + ")" : "") + ":</b><ul>" + rows.join("") + "</ul>" : "";
+  }
+
   function renderPushBox(box) {
     call("push").then(function (res) {
       if (!res.ok) { box.innerHTML = '<p class="admin-hint">' + esc(errText(res)) + "</p>"; return; }
       var cfg = res.data;
       var lines = ['<h3 class="sw-h">Avisos en este dispositivo</h3>'];
-      if (!cfg.configured) lines.push('<p class="admin-hint">Web Push aún no está configurado en el servidor (faltan las claves VAPID). Mientras tanto, los avisos quedan aquí, en el centro de notificaciones.</p>');
+      if (!cfg.configured) lines.push('<p class="admin-hint">Web Push aún no está configurado en el servidor' + ((cfg.problems || []).length ? ": " + esc(cfg.problems.map(function (c) { return VAPID_PROBLEMS[c] || c; }).join(" · ")) : " (faltan las claves VAPID)") + ". Mientras tanto, los avisos quedan aquí, en el centro de notificaciones.</p>");
       else if (!pushSupported()) {
         lines.push('<p class="admin-hint">' + (isIos() && !isStandalone()
           ? "En iPhone o iPad, los avisos solo funcionan desde el panel añadido a la pantalla de inicio (iOS 16.4 o superior): toca Compartir → «Añadir a pantalla de inicio», abre el panel desde ese icono y vuelve aquí."
@@ -868,7 +905,11 @@
         navigator.serviceWorker.getRegistration("/admin/").then(function (reg) {
           return reg ? reg.pushManager.getSubscription() : null;
         }).then(function (sub) {
-          here.textContent = sub ? "activado" : "no activado";
+          if (!sub) { here.textContent = "no activado"; return; }
+          var key = cfg.publicKey ? urlB64ToUint8Array(cfg.publicKey) : null;
+          var old = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+          var same = key && old && old.length === key.length && Array.prototype.every.call(old, function (b, i) { return b === key[i]; });
+          here.textContent = !key || !old || same ? "activado" : "activado con una clave anterior (pulsa «Activar notificaciones aquí»)";
         }).catch(function () { here.textContent = "no activado"; });
       }
       var on = box.querySelector("#sw-push-on");
@@ -879,11 +920,12 @@
       if (test) test.addEventListener("click", function () {
         call("push-test", "POST", {}).then(function (r) {
           var p = (r.data && r.data.push) || {};
-          var msg = !p.configured ? "Faltan las claves VAPID en el servidor."
-            : p.sent ? "Prueba enviada a " + p.sent + " dispositivo(s)." + (p.failed ? " " + p.failed + " fallaron." : "")
-            : p.failed ? "El servicio push rechazó el envío (" + p.failed + "). Desactiva y vuelve a activar este dispositivo."
-            : "No hay dispositivos activos para la prueba." + (p.removed ? " Se quitaron " + p.removed + " suscripciones vencidas." : "");
+          var msg = !p.configured ? "Web Push no está configurado en el servidor."
+            : p.sent && !p.failed ? "Prueba enviada a " + p.sent + " dispositivo(s)."
+            : p.sent || p.failed ? "Prueba enviada a " + (p.sent || 0) + " dispositivo(s); " + p.failed + " con error. Mira el detalle abajo."
+            : "No hay dispositivos activos para la prueba.";
           toast(msg, p.sent && !p.failed ? "success" : "error");
+          showPushDiagnostic(box, p);
           refreshBadges();
         });
       });

@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { install, call } = require("./redis-mock");
+const { setTestVapid } = require("./vapid-keys");
 
 const mock = install();
 const store = require("../api/_lib/store");
@@ -145,9 +146,7 @@ test("one-time sync: owner only, Production only, once per kind", async () => {
 });
 
 test("push payload stays valid JSON when the text is long", async () => {
-  process.env.VAPID_PUBLIC_KEY = "pub";
-  process.env.VAPID_PRIVATE_KEY = "priv";
-  process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  setTestVapid();
   const got = [];
   notify.setPushSender(async (sub, payload) => got.push(payload));
   await notify.subscribe("randy", { endpoint: "https://push.example/r", keys: { p256dh: "k", auth: "a" } });
@@ -160,15 +159,64 @@ test("push payload stays valid JSON when the text is long", async () => {
 });
 
 test("push carries the notification id and a CRM-only link", async () => {
-  process.env.VAPID_PUBLIC_KEY = "pub";
-  process.env.VAPID_PRIVATE_KEY = "priv";
-  process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  setTestVapid();
   const got = [];
   notify.setPushSender(async (sub, payload) => got.push(JSON.parse(payload)));
   await notify.subscribe("randy", { endpoint: "https://push.example/r", keys: { p256dh: "k", auth: "a" } });
   const r = await notify.notify("randy", { type: "test", title: "t", body: "b", url: "https://evil.example/" });
   assert.equal(got[0].id, r.notification.id);
   assert.equal(got[0].url, "/admin/");
+  delete process.env.VAPID_PRIVATE_KEY;
+  delete process.env.VAPID_SUBJECT;
+});
+
+test("VAPID check: trims pasted values, flags mismatched keys and bad subject, never returns the private key in config", () => {
+  setTestVapid();
+  const good = notify.vapidCheck();
+  assert.equal(good.ok, true);
+  const pub = process.env.VAPID_PUBLIC_KEY;
+  process.env.VAPID_PUBLIC_KEY = ' "' + pub + '"\n';
+  assert.equal(notify.vapidCheck().ok, true);
+  const cfg = notify.pushConfig();
+  assert.equal(cfg.configured, true);
+  assert.equal(JSON.stringify(cfg).includes(process.env.VAPID_PRIVATE_KEY), false);
+  const other = require("crypto").createECDH("prime256v1");
+  other.generateKeys();
+  process.env.VAPID_PUBLIC_KEY = other.getPublicKey().toString("base64url");
+  assert.deepEqual(notify.vapidCheck().problems, ["keys_do_not_match"]);
+  process.env.VAPID_PUBLIC_KEY = pub;
+  process.env.VAPID_SUBJECT = "randy@example.com";
+  assert.deepEqual(notify.vapidCheck().problems, ["subject_format"]);
+  process.env.VAPID_PRIVATE_KEY = "abc";
+  assert.ok(notify.vapidCheck().problems.includes("private_key_format"));
+  delete process.env.VAPID_PRIVATE_KEY;
+  delete process.env.VAPID_SUBJECT;
+});
+
+test("push results: categories per device, old-key devices removed, no endpoint in results", async () => {
+  setTestVapid();
+  await notify.subscribe("randy", { endpoint: "https://fcm.googleapis.com/fcm/send/AAA-secret-token", keys: { p256dh: "k", auth: "a" } }, "Mozilla/5.0 Chrome/131.0");
+  await notify.subscribe("randy", { endpoint: "https://web.push.apple.com/BBB-secret-token", keys: { p256dh: "k", auth: "a" } }, "Mozilla/5.0 Version/18 Safari/605.1");
+  notify.setPushSender(async (sub) => {
+    if (sub.endpoint.includes("fcm")) { const e = new Error("Received unexpected response code"); e.statusCode = 403; e.body = "the key in the authorization header does not correspond to the sender ID used to subscribe this user."; throw e; }
+    return { statusCode: 201 };
+  });
+  const r = await notify.pushToUser("randy", { title: "t", body: "b", url: "/admin/" });
+  assert.equal(r.sent, 1);
+  assert.equal(r.failed, 1);
+  const fcm = r.results.find((x) => x.host === "fcm.googleapis.com");
+  assert.equal(fcm.category, "vapid_rejected");
+  assert.equal(fcm.status, 403);
+  assert.equal(fcm.device, "Chrome");
+  assert.equal(JSON.stringify(r).includes("secret-token"), false);
+  // Rotating the key: devices subscribed with the old one are removed.
+  setTestVapid();
+  const r2 = await notify.pushToUser("randy", { title: "t", body: "b", url: "/admin/" });
+  assert.equal(r2.removed, 2);
+  assert.ok(r2.results.every((x) => x.category === "subscribed_with_old_key"));
+  assert.equal((await notify.listSubscriptions("randy")).length, 0);
+  assert.equal(notify.categorize({ code: "ERR_REQUIRE_ESM", message: "require() of ES Module" }).category, "library_not_loaded");
+  assert.equal(notify.categorize({ statusCode: 410 }).category, "subscription_expired");
   delete process.env.VAPID_PRIVATE_KEY;
   delete process.env.VAPID_SUBJECT;
 });
