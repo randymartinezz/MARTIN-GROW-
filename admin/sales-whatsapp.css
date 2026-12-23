@@ -180,3 +180,37 @@
 .sw-conv__meta .sw-origin { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.18rem 0.45rem; border-radius: 9999px; background: rgba(240, 200, 120, 0.12); }
 
 .sw-muted { color: var(--muted, #6b7280); font-size: 0.85em; }
+
+/* Astra import batches (grouped by day, business time zone) */
+.sw-viewseg { margin: 0 0 1rem; }
+.sw-allfilters { margin: 0 0 0.9rem; }
+.sw-day { margin: 0 0 1.1rem; }
+.sw-day__label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em; color: var(--adm-text-faint); margin: 0 0 0.5rem; }
+.sw-batch { border: 1px solid var(--adm-glass-border); border-radius: 0.9rem; background: rgba(255, 255, 255, 0.03); margin-bottom: 0.5rem; overflow: hidden; }
+.sw-batch.is-open { border-color: var(--adm-glass-border-strong); }
+.sw-batch__head {
+  display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.8rem 0.95rem;
+  border: 0; background: transparent; color: var(--adm-text); font: inherit; text-align: left; cursor: pointer;
+}
+.sw-batch__head:hover { background: rgba(255, 255, 255, 0.03); }
+.sw-batch__head:focus-visible { outline: 2px solid var(--mg-accent); outline-offset: -2px; }
+.sw-batch__chev { font-size: 0.7rem; color: var(--adm-text-faint); width: 0.9rem; flex: none; }
+.sw-batch__main { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; flex: 1 1 auto; }
+.sw-batch__name { font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
+.sw-batch__note { font-size: 0.74rem; color: #f0d39a; }
+.sw-batch__counts { display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: flex-end; flex: none; }
+.sw-chip { font-size: 0.72rem; color: var(--adm-text-muted); padding: 0.22rem 0.55rem; border-radius: 9999px; border: 1px solid var(--adm-glass-border); white-space: nowrap; }
+.sw-chip b { color: var(--adm-text); font-variant-numeric: tabular-nums; }
+.sw-chip--pending { border-color: rgba(240, 200, 120, 0.45); }
+.sw-chip--ok { border-color: rgba(159, 230, 180, 0.35); }
+.sw-batch__body { border-top: 1px solid var(--adm-glass-border); padding: 0.35rem 0.5rem 0.5rem; }
+.sw-batch__body[hidden] { display: none; }
+.sw-batch__loading { padding: 0.6rem 0.5rem; margin: 0; }
+.sw-more { display: flex; justify-content: center; }
+.sw-more [hidden] { display: none; }
+@media (max-width: 760px) {
+  .sw-batch__head { flex-wrap: wrap; }
+  .sw-batch__main { flex-basis: calc(100% - 2rem); }
+  .sw-batch__counts { justify-content: flex-start; flex: 1 1 100%; min-width: 0; padding-left: 1.65rem; box-sizing: border-box; }
+  .sw-chip { font-size: 0.68rem; padding: 0.2rem 0.45rem; }
+}

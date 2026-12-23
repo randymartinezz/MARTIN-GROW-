@@ -18,7 +18,15 @@
     wa: null,
     stageFilter: "",
     ownerFilter: "",
+    categoryFilter: "",
+    locationFilter: "",
     q: "",
+    astraView: "batches",
+    groups: [],
+    groupsNext: null,
+    groupsLoading: false,
+    openBatches: {},
+    batchItems: {},
     convs: [],
     labels: [],
     convQ: "",
@@ -158,6 +166,8 @@
   /* =============================== ASTRA =============================== */
   function astraRoot() { return document.getElementById("view-astra"); }
 
+  var TABLE_HEAD = "<th>Negocio</th><th>Puntuación</th><th>Etapa</th><th>Responsable</th><th>WhatsApp</th><th>Actualizado</th>";
+
   function renderAstraShell() {
     var root = astraRoot();
     if (root.getAttribute("data-ready")) return;
@@ -167,9 +177,6 @@
         '<div class="admin-section__head">' +
           '<h2 class="admin-section__title">Astra · Prospección <small class="admin-count" id="sw-count"></small></h2>' +
           '<div class="admin-filters">' +
-            '<input type="search" id="sw-q" placeholder="Buscar negocio, categoría o zona…" />' +
-            '<select id="sw-stage" aria-label="Etapa"><option value="">Todas las etapas</option></select>' +
-            '<select id="sw-owner" aria-label="Responsable" data-sw-manager><option value="">Todo el equipo</option><option value="__none">Sin asignar</option></select>' +
             '<button type="button" class="admin-btn admin-btn--ghost" id="sw-template" data-sw-manager>Plantilla CSV</button>' +
             '<button type="button" class="admin-btn admin-btn--ghost" id="sw-audit" data-sw-manager>Auditoría</button>' +
             '<button type="button" class="admin-btn" id="sw-import" data-sw-manager>Importar investigación</button>' +
@@ -177,18 +184,36 @@
         "</div>" +
         '<p class="admin-hint">Etapas de prospección, separadas del pipeline de ventas. Aprobar o asignar no crea oportunidades ni reuniones.</p>' +
         '<div class="sw-stagebar" id="sw-stagebar"></div>' +
-        '<div class="admin-table-wrap"><table class="admin-table sw-table"><thead><tr>' +
-          "<th>Negocio</th><th>Puntuación</th><th>Etapa</th><th>Responsable</th><th>WhatsApp</th><th>Actualizado</th>" +
-        '</tr></thead><tbody id="sw-tbody"></tbody></table></div>' +
-        '<p class="admin-empty" id="sw-empty" hidden>No hay prospectos en esta vista.</p>' +
-      "</section>" +
-      '<section class="admin-section admin-card" id="sw-batches-card" data-sw-manager hidden>' +
-        '<h2 class="admin-section__title">Importaciones recientes</h2>' +
-        '<div class="admin-meeting-list" id="sw-batches"></div>' +
+        '<div class="mg-seg sw-viewseg" role="tablist" aria-label="Vista">' +
+          '<button type="button" class="mg-seg__btn" role="tab" data-sw-view="batches">Por importación</button>' +
+          '<button type="button" class="mg-seg__btn" role="tab" data-sw-view="all">Todos los prospectos</button>' +
+        "</div>" +
+        '<div id="sw-view-batches">' +
+          '<div id="sw-groups"></div>' +
+          '<p class="admin-empty" id="sw-groups-empty" hidden>Todavía no hay importaciones.</p>' +
+          '<div class="sw-more"><button type="button" class="admin-btn admin-btn--ghost" id="sw-groups-more" hidden>Cargar importaciones anteriores</button></div>' +
+        "</div>" +
+        '<div id="sw-view-all" hidden>' +
+          '<div class="admin-filters sw-allfilters">' +
+            '<input type="search" id="sw-q" placeholder="Buscar negocio, categoría o zona…" />' +
+            '<select id="sw-category" aria-label="Categoría"><option value="">Todas las categorías</option></select>' +
+            '<select id="sw-location" aria-label="Ubicación"><option value="">Todas las ubicaciones</option></select>' +
+            '<select id="sw-stage" aria-label="Etapa"><option value="">Todas las etapas</option></select>' +
+            '<select id="sw-owner" aria-label="Responsable" data-sw-manager><option value="">Todo el equipo</option><option value="__none">Sin asignar</option></select>' +
+          "</div>" +
+          '<div class="admin-table-wrap"><table class="admin-table sw-table"><thead><tr>' + TABLE_HEAD + '</tr></thead><tbody id="sw-tbody"></tbody></table></div>' +
+          '<p class="admin-empty" id="sw-empty" hidden>No hay prospectos en esta vista.</p>' +
+        "</div>" +
       "</section>";
     root.querySelector("#sw-q").addEventListener("input", function (e) { state.q = e.target.value; renderProspects(); });
     root.querySelector("#sw-stage").addEventListener("change", function (e) { state.stageFilter = e.target.value; renderProspects(); });
     root.querySelector("#sw-owner").addEventListener("change", function (e) { state.ownerFilter = e.target.value; renderProspects(); });
+    root.querySelector("#sw-category").addEventListener("change", function (e) { state.categoryFilter = e.target.value; renderProspects(); });
+    root.querySelector("#sw-location").addEventListener("change", function (e) { state.locationFilter = e.target.value; renderProspects(); });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-sw-view]"), function (b) {
+      b.addEventListener("click", function () { setAstraView(b.getAttribute("data-sw-view")); });
+    });
+    root.querySelector("#sw-groups-more").addEventListener("click", function () { loadGroups(false); });
     root.querySelector("#sw-import").addEventListener("click", openImport);
     root.querySelector("#sw-template").addEventListener("click", downloadTemplate);
     root.querySelector("#sw-audit").addEventListener("click", openAudit);
@@ -215,9 +240,34 @@
       while (ow.options.length > 2) ow.remove(2);
       state.owners.forEach(function (u) { var o = document.createElement("option"); o.value = u; o.textContent = u; ow.appendChild(o); });
       ow.value = state.ownerFilter;
+      fillOptions("#sw-category", "category", state.categoryFilter, "Todas las categorías");
+      fillOptions("#sw-location", "location", state.locationFilter, "Todas las ubicaciones");
       renderProspects();
-      renderBatches();
+      setAstraView(state.astraView);
       if (openId) openProspect(openId);
+      return loadGroups(true);
+    });
+  }
+
+  // Category and location choices come from the prospects this user sees.
+  function fillOptions(sel, field, current, allLabel) {
+    var el = astraRoot().querySelector(sel);
+    var seen = {};
+    state.prospects.forEach(function (p) { var v = ((p.business || {})[field] || "").trim(); if (v) seen[v] = true; });
+    var values = Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, "es"); });
+    el.innerHTML = '<option value="">' + esc(allLabel) + "</option>" + values.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + "</option>"; }).join("");
+    el.value = values.indexOf(current) !== -1 ? current : "";
+  }
+
+  function setAstraView(v) {
+    state.astraView = v === "all" ? "all" : "batches";
+    var root = astraRoot();
+    root.querySelector("#sw-view-batches").hidden = state.astraView !== "batches";
+    root.querySelector("#sw-view-all").hidden = state.astraView !== "all";
+    Array.prototype.forEach.call(root.querySelectorAll("[data-sw-view]"), function (b) {
+      var on = b.getAttribute("data-sw-view") === state.astraView;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
     });
   }
 
@@ -227,8 +277,10 @@
       if (state.stageFilter && p.stage !== state.stageFilter) return false;
       if (state.ownerFilter === "__none" && p.owner) return false;
       if (state.ownerFilter && state.ownerFilter !== "__none" && p.owner !== state.ownerFilter) return false;
-      if (!q) return true;
       var b = p.business || {};
+      if (state.categoryFilter && (b.category || "").trim() !== state.categoryFilter) return false;
+      if (state.locationFilter && (b.location || "").trim() !== state.locationFilter) return false;
+      if (!q) return true;
       return [b.name, b.category, b.location, b.domain].join(" ").toLowerCase().indexOf(q) !== -1;
     });
   }
@@ -248,6 +300,7 @@
       b.addEventListener("click", function () {
         state.stageFilter = state.stageFilter === s.id ? "" : s.id;
         root.querySelector("#sw-stage").value = state.stageFilter;
+        if (state.stageFilter) setAstraView("all");
         renderProspects();
       });
       bar.appendChild(b);
@@ -256,7 +309,11 @@
     root.querySelector("#sw-count").textContent = list.length + (list.length !== state.prospects.length ? " de " + state.prospects.length : "");
     var tbody = root.querySelector("#sw-tbody");
     tbody.innerHTML = "";
-    list.forEach(function (p) {
+    list.forEach(function (p) { tbody.appendChild(prospectRow(p)); });
+    root.querySelector("#sw-empty").hidden = list.length > 0;
+  }
+
+  function prospectRow(p) {
       var b = p.business || {};
       var tr = document.createElement("tr");
       tr.className = "admin-row-click";
@@ -271,20 +328,148 @@
         "<td>" + esc(fmtDateTime(p.updatedAt)) + "</td>";
       tr.addEventListener("click", function () { openProspect(p.id); });
       tr.addEventListener("keydown", function (e) { if (e.key === "Enter") openProspect(p.id); });
-      tbody.appendChild(tr);
-    });
-    root.querySelector("#sw-empty").hidden = list.length > 0;
+      return tr;
   }
 
-  function renderBatches() {
-    var card = astraRoot().querySelector("#sw-batches-card");
-    var box = astraRoot().querySelector("#sw-batches");
-    card.hidden = !isManager() || !state.batches.length;
-    box.innerHTML = state.batches.map(function (b) {
-      return '<div class="admin-meeting-row admin-meeting-row--static"><div class="admin-meeting-row__main"><div class="admin-meeting-row__name">' + esc(b.name) + "</div>" +
-        '<div class="admin-meeting-row__sub">' + esc(fmtDateTime(b.createdAt) + " · " + b.createdBy + " · " + (b.filename || b.format.toUpperCase())) + "</div></div>" +
-        '<div class="sw-sub">' + esc(b.counts.imported + " importados · " + b.counts.duplicates + " duplicados · " + b.counts.invalid + " con errores") + "</div></div>";
-    }).join("");
+  /* --------------------------- Import batches --------------------------- */
+  // Dates and times always in the business time zone, whatever the device.
+  var TZ = "America/Santo_Domingo";
+  function dayKey(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return "";
+    return d.toLocaleDateString("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  }
+  function dayLabel(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return "Sin fecha";
+    return d.toLocaleDateString("es-DO", { timeZone: TZ, day: "2-digit", month: "short", year: "numeric" }).replace(/\./g, "").replace(/ de /g, " ").toUpperCase();
+  }
+  function timeLabel(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return "";
+    return d.toLocaleTimeString("es-DO", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+  }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function chip(cls, n, one, many) {
+    n = n || 0;
+    return '<span class="sw-chip ' + cls + '"><b>' + n + "</b> " + (n === 1 ? one : many) + "</span>";
+  }
+
+  function loadGroups(reset) {
+    if (state.groupsLoading) return Promise.resolve();
+    if (reset) { state.groups = []; state.groupsNext = 0; state.batchItems = {}; }
+    if (state.groupsNext === null) return Promise.resolve();
+    state.groupsLoading = true;
+    var more = astraRoot().querySelector("#sw-groups-more");
+    more.disabled = true;
+    return call("batches", null, null, "offset=" + state.groupsNext + "&limit=10").then(function (res) {
+      state.groupsLoading = false;
+      more.disabled = false;
+      if (!res.ok) { toast(errText(res), "error"); return; }
+      var have = {};
+      state.groups.forEach(function (g) { have[g.id] = true; });
+      (res.data.batches || []).forEach(function (g) { if (!have[g.id]) state.groups.push(g); });
+      state.groupsNext = res.data.nextOffset === undefined ? null : res.data.nextOffset;
+      renderGroups();
+      (res.data.batches || []).forEach(function (g) { if (state.openBatches[g.id]) fetchBatch(g.id); });
+    });
+  }
+
+  function renderGroups() {
+    var root = astraRoot();
+    var box = root.querySelector("#sw-groups");
+    box.innerHTML = "";
+    var lastDay = null;
+    var section = null;
+    state.groups.forEach(function (g) {
+      var key = g.legacy ? "legacy" : dayKey(g.createdAt);
+      if (key !== lastDay) {
+        lastDay = key;
+        section = document.createElement("div");
+        section.className = "sw-day";
+        section.innerHTML = '<h3 class="sw-day__label">' + esc(g.legacy ? "Sin lote" : dayLabel(g.createdAt)) + "</h3>";
+        box.appendChild(section);
+      }
+      section.appendChild(groupEl(g));
+    });
+    root.querySelector("#sw-groups-empty").hidden = state.groups.length > 0 || state.groupsLoading;
+    root.querySelector("#sw-groups-more").hidden = state.groupsNext === null;
+  }
+
+  function groupEl(g) {
+    var open = Boolean(state.openBatches[g.id]);
+    var c = g.counts || {};
+    var wrap = document.createElement("div");
+    wrap.className = "sw-batch" + (open ? " is-open" : "");
+    var meta = [];
+    if (!g.legacy) meta.push(timeLabel(g.createdAt));
+    meta.push(g.legacy ? "Importado antes de los lotes" : g.methodLabel);
+    if (g.createdBy) meta.push(g.createdBy);
+    if (g.filename) meta.push(g.filename);
+    var title = g.name + " — " + plural(c.visible || 0, "prospecto", "prospectos");
+    var report = g.importReport && (g.importReport.duplicates || g.importReport.invalid)
+      ? '<span class="sw-batch__note">' + esc("Al importar: " + plural(g.importReport.duplicates, "duplicado", "duplicados") + " · " + g.importReport.invalid + " con errores") + "</span>"
+      : "";
+    wrap.innerHTML =
+      '<button type="button" class="sw-batch__head" aria-expanded="' + open + '" aria-controls="sw-batch-' + esc(g.id) + '">' +
+        '<span class="sw-batch__chev" aria-hidden="true">' + (open ? "▼" : "▶") + "</span>" +
+        '<span class="sw-batch__main"><span class="sw-batch__name">' + esc(title) + "</span>" +
+          '<span class="sw-sub">' + esc(meta.filter(Boolean).join(" · ")) + "</span>" + report + "</span>" +
+        '<span class="sw-batch__counts">' +
+          (isManager() ? chip("sw-chip--pending", c.pending, "pendiente", "pendientes") : "") +
+          chip("", c.approved, "aprobado", "aprobados") +
+          chip("sw-chip--ok", c.contacted, "contactado", "contactados") +
+        "</span>" +
+      "</button>" +
+      '<div class="sw-batch__body" id="sw-batch-' + esc(g.id) + '"' + (open ? "" : " hidden") + "></div>";
+    wrap.querySelector(".sw-batch__head").addEventListener("click", function () { toggleBatch(g.id); });
+    if (open) fillBatchBody(wrap.querySelector(".sw-batch__body"), g.id);
+    return wrap;
+  }
+
+  function fillBatchBody(body, id) {
+    var items = state.batchItems[id];
+    if (!items) {
+      body.innerHTML = '<p class="sw-sub sw-batch__loading">Cargando prospectos…</p>';
+      return;
+    }
+    if (!items.length) {
+      body.innerHTML = '<p class="sw-sub sw-batch__loading">Ningún prospecto de este lote está visible para tu cuenta.</p>';
+      return;
+    }
+    body.innerHTML = '<div class="admin-table-wrap"><table class="admin-table sw-table"><thead><tr>' + TABLE_HEAD + "</tr></thead><tbody></tbody></table></div>";
+    var tb = body.querySelector("tbody");
+    items.forEach(function (p) { tb.appendChild(prospectRow(p)); });
+  }
+
+  function toggleBatch(id) {
+    state.openBatches[id] = !state.openBatches[id];
+    if (state.openBatches[id] && !state.batchItems[id]) fetchBatch(id);
+    renderGroups();
+  }
+
+  // Reloads one batch: its prospects and its live counts.
+  function fetchBatch(id) {
+    return call("batch", null, null, "id=" + encodeURIComponent(id)).then(function (res) {
+      if (!res.ok) {
+        if (res.status === 404) { state.groups = state.groups.filter(function (g) { return g.id !== id; }); delete state.openBatches[id]; }
+        else toast(errText(res), "error");
+        renderGroups();
+        return;
+      }
+      state.batchItems[id] = res.data.prospects || [];
+      for (var i = 0; i < state.groups.length; i++) if (state.groups[i].id === res.data.batch.id) state.groups[i] = res.data.batch;
+      renderGroups();
+    });
+  }
+
+  function groupIdFor(p) {
+    for (var id in state.batchItems) {
+      var items = state.batchItems[id] || [];
+      for (var i = 0; i < items.length; i++) if (items[i].id === p.id) return id;
+    }
+    var known = state.groups.some(function (g) { return g.id === p.batchId; });
+    return known ? p.batchId : null;
   }
 
   /* ------------------------------ Import ------------------------------- */
@@ -346,7 +531,9 @@
         renderReport(body.querySelector("#sw-import-report"), res.data);
         toast(res.data.counts.imported + " prospectos importados como pendientes de aprobación.", "success");
         btn.textContent = "Importado";
-        loadAstra();
+        if (res.data.batch) state.openBatches[res.data.batch.id] = true;
+        setAstraView("batches");
+        loadAstra().then(function () { if (res.data.batch) fetchBatch(res.data.batch.id); });
       });
     });
   }
@@ -408,7 +595,11 @@
 
   function replaceProspect(p) {
     for (var i = 0; i < state.prospects.length; i++) if (state.prospects[i].id === p.id) state.prospects[i] = p;
-    if (astraRoot().getAttribute("data-ready")) renderProspects();
+    if (!astraRoot().getAttribute("data-ready")) return;
+    renderProspects();
+    // Counts on the batch header follow the prospect's new stage.
+    var gid = groupIdFor(p);
+    if (gid) fetchBatch(gid);
   }
 
   function act(r, method, payload, okMsg) {

@@ -16,6 +16,10 @@
      ob:audit                list, newest first, capped: every manual action
      ob:batch:<id>           import batch JSON
      ob:batches              zset of batch ids, score = created ms
+     ob:batchitems:<id>      zset of prospect ids in one batch, score = created ms
+     ob:batchitems:_legacy   prospects with no batch record (older imports)
+     ob:batchindex:v1        set once the per-batch index was built from
+                             ob:prospects (adds index keys only)
 
    Stages (outreach status, NOT the sales pipeline)
      pending_approval -> approved -> assigned -> contact_pending ->
@@ -446,7 +450,16 @@ function buildProspect(f, batchId, by) {
 
 // dryRun: validate and report, write nothing. Otherwise saves every valid,
 // non-duplicate row as "pending_approval" in one batch.
-async function importBatch({ text, format, filename, batchName }, by, dryRun) {
+// method: how the rows arrived. Manual uploads are "manual_csv" or
+// "manual_json"; a future direct Astra Agent sync would pass "agent_sync"
+// and reuse this same batch record and index. Nothing sets it today.
+const BATCH_METHODS = {
+  manual_csv: "CSV manual",
+  manual_json: "JSON manual",
+  agent_sync: "Sincronización Astra Agent",
+};
+
+async function importBatch({ text, format, filename, batchName, method }, by, dryRun) {
   const parsed = parseInput(text, format);
   if (parsed.error) return { error: parsed.error };
   if (!parsed.rows.length) return { error: "no_rows" };
@@ -511,6 +524,7 @@ async function importBatch({ text, format, filename, batchName }, by, dryRun) {
       }
       await saveProspect(p);
       await cmd(["zadd", "ob:prospects", String(Date.parse(p.createdAt)), p.id]);
+      await cmd(["zadd", "ob:batchitems:" + batchId, String(Date.parse(p.createdAt)), p.id]);
       await audit(p, "imported", by, { batchId, row: i + 1 });
       line.id = p.id;
     }
@@ -526,6 +540,7 @@ async function importBatch({ text, format, filename, batchName }, by, dryRun) {
       name: clean(batchName, 120) || "Astra " + new Date().toISOString().slice(0, 10),
       source: "astra",
       format: parsed.format,
+      method: BATCH_METHODS[method] ? method : "manual_" + parsed.format,
       filename: clean(filename, 160),
       counts,
       createdAt: new Date().toISOString(),
@@ -541,6 +556,129 @@ async function listBatches(limit) {
   const ids = (await cmd(["zrevrange", "ob:batches", "0", String((limit || 50) - 1)])) || [];
   const out = await Promise.all(ids.map((id) => getJson("ob:batch:" + id)));
   return out.filter(Boolean);
+}
+
+/* ---------------------------- Batch groups ---------------------------- */
+
+const LEGACY_BATCH = "_legacy";
+const APPROVED_STAGES = STAGES.filter((s) => s !== "pending_approval");
+const CONTACTED_STAGES = ["contacted", "replied", "interested", "follow_up", "not_interested"];
+
+function batchMethod(b) {
+  if (b && BATCH_METHODS[b.method]) return b.method;
+  return b && b.format === "json" ? "manual_json" : "manual_csv";
+}
+
+// One-time: index prospects imported before ob:batchitems existed. Only
+// writes index keys; prospects themselves are never touched.
+async function ensureBatchIndex() {
+  if (await cmd(["get", "ob:batchindex:v1"])) return;
+  const ids = (await cmd(["zrange", "ob:prospects", "0", "-1"])) || [];
+  const known = {};
+  const batchExists = async (id) => {
+    if (!id) return false;
+    if (known[id] === undefined) known[id] = Boolean(await cmd(["exists", "ob:batch:" + id]));
+    return known[id];
+  };
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = await Promise.all(ids.slice(i, i + 50).map((id) => getProspect(id)));
+    for (const p of chunk) {
+      if (!p) continue;
+      const group = (await batchExists(p.batchId)) ? p.batchId : LEGACY_BATCH;
+      await cmd(["zadd", "ob:batchitems:" + group, String(Date.parse(p.createdAt) || 0), p.id]);
+    }
+  }
+  await cmd(["set", "ob:batchindex:v1", new Date().toISOString()]);
+}
+
+async function batchProspects(session, batchId) {
+  const ids = (await cmd(["zrange", "ob:batchitems:" + batchId, "0", "-1"])) || [];
+  const all = await Promise.all(ids.map((id) => getProspect(id)));
+  return all.filter((p) => p && canSee(session, p));
+}
+
+// Counts are computed from the prospects' current stage on every request,
+// and only over what this user may see.
+function batchCounts(list) {
+  return {
+    visible: list.length,
+    pending: list.filter((p) => p.stage === "pending_approval").length,
+    approved: list.filter((p) => APPROVED_STAGES.indexOf(p.stage) !== -1).length,
+    contacted: list.filter((p) => CONTACTED_STAGES.indexOf(p.stage) !== -1 || p.contactedAt).length,
+    rejected: list.filter((p) => p.stage === "rejected").length,
+  };
+}
+
+function batchSummary(session, b, list) {
+  const mgr = isManager(session);
+  const out = {
+    id: b.id,
+    name: b.name,
+    createdAt: b.createdAt,
+    method: batchMethod(b),
+    methodLabel: BATCH_METHODS[batchMethod(b)],
+    imported: b.counts ? b.counts.imported : list.length,
+    counts: batchCounts(list),
+    legacy: Boolean(b.legacy),
+  };
+  if (mgr && b.counts) {
+    out.createdBy = b.createdBy;
+    out.filename = b.filename || "";
+    out.importReport = { total: b.counts.total, duplicates: b.counts.duplicates, invalid: b.counts.invalid };
+  }
+  return out;
+}
+
+const BATCH_PAGE_MAX = 25;
+
+// Newest first. Sales only get batches holding a prospect assigned to
+// them. Prospects with no batch record come last as one "legacy" group.
+async function listBatchGroups(session, offset, limit) {
+  await ensureBatchIndex();
+  const start = Math.max(0, parseInt(offset, 10) || 0);
+  const size = Math.min(BATCH_PAGE_MAX, Math.max(1, parseInt(limit, 10) || 10));
+  const total = (await cmd(["zcard", "ob:batches"])) || 0;
+  const out = [];
+  let pos = start;
+  while (out.length < size && pos < total) {
+    const ids = (await cmd(["zrevrange", "ob:batches", String(pos), String(pos + size - 1)])) || [];
+    if (!ids.length) break;
+    const rows = await Promise.all(
+      ids.map(async (id) => {
+        const b = await getJson("ob:batch:" + id);
+        return b ? { b, list: await batchProspects(session, id) } : null;
+      })
+    );
+    for (const row of rows) {
+      pos++;
+      if (!row) continue;
+      if (!isManager(session) && !row.list.length) continue;
+      out.push(batchSummary(session, row.b, row.list));
+      if (out.length >= size) break;
+    }
+  }
+  const done = pos >= total;
+  if (done) {
+    const legacy = await batchProspects(session, LEGACY_BATCH);
+    if (legacy.length) {
+      const oldest = legacy.reduce((m, p) => (p.createdAt < m ? p.createdAt : m), legacy[0].createdAt);
+      out.push(batchSummary(session, { id: LEGACY_BATCH, name: "Registros anteriores sin lote", createdAt: oldest, legacy: true }, legacy));
+    }
+  }
+  return { batches: out, nextOffset: done ? null : pos, total };
+}
+
+async function getBatchGroup(session, id) {
+  id = String(id || "");
+  if (id !== LEGACY_BATCH && !ID_PATTERN.test(id)) return { error: "not_found" };
+  await ensureBatchIndex();
+  const b = id === LEGACY_BATCH ? { id, name: "Registros anteriores sin lote", legacy: true } : await getJson("ob:batch:" + id);
+  if (!b) return { error: "not_found" };
+  const list = await batchProspects(session, id);
+  if (!isManager(session) && !list.length) return { error: "not_found" };
+  if (b.legacy) b.createdAt = list.reduce((m, p) => (!m || p.createdAt < m ? p.createdAt : m), null);
+  list.sort((a, c) => (c.score || 0) - (a.score || 0) || (a.createdAt < c.createdAt ? -1 : 1));
+  return { batch: batchSummary(session, b, list), prospects: list.map((p) => view(session, p)) };
 }
 
 /* ------------------------------ Access ------------------------------- */
@@ -857,8 +995,12 @@ module.exports = {
   parseInput,
   validateRow,
   intlPhone,
+  BATCH_METHODS,
   importBatch,
   listBatches,
+  listBatchGroups,
+  getBatchGroup,
+  ensureBatchIndex,
   getProspect,
   listProspects,
   listHistory,

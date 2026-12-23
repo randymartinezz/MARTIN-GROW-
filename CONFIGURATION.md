@@ -224,6 +224,17 @@ result without saving; *Importar* saves the valid, non-duplicate rows as
 **Pendiente de aprobación**. Duplicates are checked by business name,
 website domain and phone, against earlier imports and the CRM contacts.
 
+Every import is its own batch. **Por importación** (the default view) groups
+batches by day, newest first, with the date and time in America/Santo_Domingo,
+the import method (CSV manual / JSON manual) and live counts of pending,
+approved and contacted prospects; click a batch to expand it. **Todos los
+prospectos** is the flat list with search and filters by category, location,
+stage and salesperson. Sales accounts only see batches that hold a prospect
+assigned to them. Prospects imported before batches were indexed appear in
+*Registros anteriores sin lote*; the index is built once on first load and
+never changes the prospects. A future direct Astra Agent sync would reuse the
+same batch records (method `agent_sync`); it is not enabled.
+
 ### 8.2 Web Push (free)
 
 1. Generate a VAPID key pair once, on your own computer:

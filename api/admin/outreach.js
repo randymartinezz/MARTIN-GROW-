@@ -125,10 +125,13 @@ module.exports = async (req, res) => {
       if (!p || !outreach.canSee(session, p)) return reply({ error: "not_found" });
       return reply({ prospect: outreach.view(session, p), history: await outreach.listHistory(p.id, 100), conversationId: p.waNumber ? inbox.convIdFor(p.waNumber) : null });
     }
+    if (m === "GET" && r === "batches") return reply(await outreach.listBatchGroups(session, q.offset, q.limit));
+    if (m === "GET" && r === "batch") return reply(await outreach.getBatchGroup(session, q.id));
     if (m === "POST" && r === "import") {
       if (!manager) return reply({ error: "forbidden" });
       if (typeof body.text !== "string" || body.text.length > MAX_IMPORT_CHARS) return reply({ error: "invalid_file" });
-      return reply(await outreach.importBatch(body, session.username, Boolean(body.dryRun)));
+      // method stays server-chosen: manual uploads only. Agent sync is not enabled.
+      return reply(await outreach.importBatch(Object.assign({}, body, { method: undefined }), session.username, Boolean(body.dryRun)));
     }
     if (m === "POST" && r === "review") return reply(await outreach.review(session, body.id, body));
     if (m === "POST" && r === "assign") return reply(await outreach.assign(session, body.id, body, await staffUsernames()));
