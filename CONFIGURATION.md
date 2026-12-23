@@ -345,7 +345,7 @@ anyone else stay as they are.
 
 ## Step 9 — Reflexión de lunes y viernes (nothing to configure)
 
-A short personal message appears in the panel on Mondays and Fridays
+A short personal message appears in a small glass window in the corner of the panel on Mondays and Fridays
 (America/Santo_Domingo), about 3 minutes after the person starts using it and
 only when they are not typing, scrolling or inside a dialog. Once per person and
 day, on any device. No push, email or external service.

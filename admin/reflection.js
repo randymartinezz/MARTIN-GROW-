@@ -133,7 +133,7 @@
     card.innerHTML =
       '<button type="button" class="mg-reflection__close" aria-label="Cerrar reflexión">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
-      '<div role="status"><p class="mg-reflection__title" id="mg-reflection-title"></p><p class="mg-reflection__text" id="mg-reflection-text"></p></div>';
+      '<div class="mg-reflection__body" role="status"><p class="mg-reflection__title" id="mg-reflection-title"></p><p class="mg-reflection__text" id="mg-reflection-text"></p></div>';
     card.querySelector("button").addEventListener("click", close);
     card.addEventListener("focusin", function (e) {
       if (e.relatedTarget && !this.contains(e.relatedTarget)) backTo = e.relatedTarget;

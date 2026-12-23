@@ -1,35 +1,40 @@
-/* Reflexión de lunes y viernes (admin/reflection.js): one floating black
-   window over the page. Above the page and its bars, below anything the
-   person opens (menu, dialogs, toasts). */
+/* Reflexión de lunes y viernes (admin/reflection.js): one small glass
+   window in the corner, with the panel's own glass recipe and a slightly
+   darker tint so the text reads over any content. Above the page and its
+   bars, below anything the person opens (menu, dialogs). */
 .mg-reflection {
   position: fixed;
   z-index: 50;
-  top: 50%;
-  left: 50%;
+  right: calc(1.25rem + env(safe-area-inset-right));
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  width: min(30rem, calc(100vw - 2.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 3.25rem 2.75rem 3rem;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 1.25rem;
-  background: #000;
-  color: #fff;
+  width: min(19rem, calc(100vw - 1.8rem));
+  max-height: calc(100vh - 2.5rem);
+  max-height: calc(100dvh - 2.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  padding: 1.05rem 1.2rem 1.2rem;
+  border: 1px solid var(--mg-glass-border);
+  border-radius: 1.15rem;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.58);
+  -webkit-backdrop-filter: blur(28px) saturate(125%);
+  backdrop-filter: blur(28px) saturate(125%);
+  box-shadow: var(--mg-glass-shadow);
+  color: var(--mg-text);
   font-family: var(--mg-font);
-  box-shadow: 0 2.5rem 6rem -1.5rem rgba(0, 0, 0, 0.8);
   opacity: 0;
-  transform: translate(-50%, calc(-50% + 0.6rem));
+  transform: translateY(0.6rem);
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
-.mg-reflection.is-in { opacity: 1; transform: translate(-50%, -50%); }
-.mg-reflection__title { margin: 0 0 1.1rem; padding-right: 1.5rem; font-size: 1.35rem; font-weight: 400; line-height: 1.35; letter-spacing: -0.01em; }
-.mg-reflection__text { margin: 0; font-size: 1.05rem; font-weight: 300; line-height: 1.75; color: rgba(255, 255, 255, 0.88); }
+/* Only the text scrolls (very low screens), so the X stays in view. */
+.mg-reflection__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.mg-reflection.is-in { opacity: 1; transform: none; }
+.mg-reflection__title { margin: 0 0 0.5rem; padding-right: 2rem; font-size: 0.95rem; font-weight: 500; line-height: 1.35; }
+.mg-reflection__text { margin: 0; font-size: 0.84rem; font-weight: 400; line-height: 1.55; color: rgba(243, 239, 232, 0.88); }
 .mg-reflection__close {
   position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: 0.1rem;
+  right: 0.1rem;
   width: 2.75rem;
   height: 2.75rem;
   display: inline-flex;
@@ -39,15 +44,25 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #fff;
+  color: var(--mg-text);
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.2s ease;
 }
-.mg-reflection__close svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.mg-reflection__close:hover { background: rgba(255, 255, 255, 0.12); }
-.mg-reflection__close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-@media (max-width: 480px) { .mg-reflection { padding: 3.25rem 1.6rem 2.25rem; } }
+.mg-reflection__close svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; opacity: 0.8; transition: opacity 0.2s ease; }
+.mg-reflection__close:hover svg { opacity: 1; }
+.mg-reflection__close:focus-visible { outline: 2px solid var(--mg-text); outline-offset: -7px; }
+/* Save and error messages use the same corner: while the window is open
+   they show at the top instead of covering it. */
+body:has(.mg-reflection) .mg-toasts { bottom: auto; top: calc(1.25rem + env(safe-area-inset-top)); }
+@media (max-width: 900px) {
+  /* On phones it always sits over content: a denser tint for the text. */
+  .mg-reflection { background: linear-gradient(160deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.78); }
+  .mg-reflection { right: calc(0.9rem + env(safe-area-inset-right)); bottom: calc(0.9rem + env(safe-area-inset-bottom)); }
+  body:has(.mg-reflection) .mg-toasts { top: calc(5.5rem + env(safe-area-inset-top)); }
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .mg-reflection { background: rgba(24, 22, 20, 0.96); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .mg-reflection { transform: translate(-50%, -50%); transition: none; }
+  .mg-reflection { transform: none; transition: none; }
 }
