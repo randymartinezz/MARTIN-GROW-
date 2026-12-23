@@ -364,8 +364,8 @@ the CRM keeps their master prompts and their tasks, and does not run them.
 
 - **Prompts:** owner and manager write them in the panel, as a draft or as a
   published version. Sales can only read and copy what is published. Until a prompt
-  is published the agent shows "Pending configuration". Business Smart starts with
-  Randy's own prompt as version 1 (`api/_lib/agent-prompts.js`).
+  is published the agent shows "Pending configuration". Sales and Business Smart
+  start with Randy's own prompts as version 1 (`api/_lib/agent-prompts.js`).
 - **Tasks:** marking an Astra prospect *Interesado* (by hand or from a classified
   WhatsApp reply) creates one diagnosis for Business Smart. Moving a deal to
   *Ganado* creates one task for Content Creator and one for Video Editor. If the
