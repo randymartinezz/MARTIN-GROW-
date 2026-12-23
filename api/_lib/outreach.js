@@ -591,7 +591,27 @@ async function ensureBatchIndex() {
   await cmd(["set", "ob:batchindex:v1", new Date().toISOString()]);
 }
 
-async function batchProspects(session, batchId) {
+// Rebuild one batch's index from ob:prospects. Covers prospects written by
+// code that predates the index (for example an older deployment sharing the
+// same database after the one-time index ran). Adds index entries only.
+async function repairBatchIndex(batchId) {
+  const ids = (await cmd(["zrange", "ob:prospects", "0", "-1"])) || [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = await Promise.all(ids.slice(i, i + 50).map((id) => getProspect(id)));
+    for (const p of chunk) {
+      if (p && p.batchId === batchId) await cmd(["zadd", "ob:batchitems:" + batchId, String(Date.parse(p.createdAt) || 0), p.id]);
+    }
+  }
+}
+
+// How many prospects the batch should still hold, from its own record.
+function expectedInBatch(b) {
+  if (!b || !b.counts) return 0;
+  return Math.max(0, (b.counts.imported || 0) - ((b.undo && b.undo.removedTotal) || 0));
+}
+
+async function batchProspects(session, batchId, b) {
+  if (b && !b.legacy && ((await cmd(["zcard", "ob:batchitems:" + batchId])) || 0) < expectedInBatch(b)) await repairBatchIndex(batchId);
   const ids = (await cmd(["zrange", "ob:batchitems:" + batchId, "0", "-1"])) || [];
   const all = await Promise.all(ids.map((id) => getProspect(id)));
   return all.filter((p) => p && canSee(session, p));
@@ -647,7 +667,7 @@ async function listBatchGroups(session, offset, limit) {
     const rows = await Promise.all(
       ids.map(async (id) => {
         const b = await getJson("ob:batch:" + id);
-        return b ? { b, list: await batchProspects(session, id) } : null;
+        return b ? { b, list: await batchProspects(session, id, b) } : null;
       })
     );
     for (const row of rows) {
@@ -675,7 +695,7 @@ async function getBatchGroup(session, id) {
   await ensureBatchIndex();
   const b = id === LEGACY_BATCH ? { id, name: "Registros anteriores sin lote", legacy: true } : await getJson("ob:batch:" + id);
   if (!b) return { error: "not_found" };
-  const list = await batchProspects(session, id);
+  const list = await batchProspects(session, id, b);
   if (!isManager(session) && !list.length) return { error: "not_found" };
   if (b.legacy) b.createdAt = list.reduce((m, p) => (!m || p.createdAt < m ? p.createdAt : m), null);
   list.sort((a, c) => (c.score || 0) - (a.score || 0) || (a.createdAt < c.createdAt ? -1 : 1));
@@ -698,6 +718,8 @@ async function undoBlocker(p) {
 }
 
 async function undoPlan(batchId) {
+  // Deleting is rare and permanent: always check the full prospect list.
+  await repairBatchIndex(batchId);
   const ids = (await cmd(["zrange", "ob:batchitems:" + batchId, "0", "-1"])) || [];
   const all = (await Promise.all(ids.map((id) => getProspect(id)))).filter((p) => p && p.batchId === batchId);
   const remove = [];
@@ -749,7 +771,7 @@ async function undoImport(session, batchId, confirm) {
     await cmd(["del", "ob:batchitems:" + batchId]);
     await cmd(["zrem", "ob:batches", batchId]);
   } else {
-    b.undo = { at: new Date().toISOString(), by, removed: removed.length, kept: left };
+    b.undo = { at: new Date().toISOString(), by, removed: removed.length, removedTotal: ((b.undo && b.undo.removedTotal) || 0) + removed.length, kept: left };
     await cmd(["set", "ob:batch:" + batchId, JSON.stringify(b)]);
   }
   return { removed: removed.length, kept: left, batchDeleted: !left, plan: summary };

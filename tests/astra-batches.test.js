@@ -257,3 +257,19 @@ test("undo of a fully untouched import deletes the batch; WhatsApp activity bloc
   assert.equal((await undo(owner, b.batch.id, false)).status, 404);
   assert.equal((await undo(owner, "_legacy", false)).status, 404);
 });
+
+test("a batch missing from the index (written by older code) is repaired, shown and undoable", async () => {
+  const owner = await staff("randy", "owner");
+  await batches(owner); // index already built
+  const b = await importFile(owner, { text: csv(["Viejo Uno", "Viejo Dos"]), batchName: "Lote viejo" });
+  await store.cmd(["del", "ob:batchitems:" + b.batch.id]);
+  assert.ok(await store.cmd(["get", "ob:batchindex:v1"]));
+  const g = (await batches(owner)).batches[0];
+  assert.equal(g.counts.visible, 2);
+  await store.cmd(["del", "ob:batchitems:" + b.batch.id]);
+  const dry = await undo(owner, b.batch.id, false);
+  assert.equal(dry.data.plan.removable, 2);
+  const go = await undo(owner, b.batch.id, true);
+  assert.equal(go.data.batchDeleted, true);
+  assert.equal(await store.cmd(["zcard", "ob:prospects"]), 0);
+});
