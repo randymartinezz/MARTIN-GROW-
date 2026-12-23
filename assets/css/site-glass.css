@@ -137,6 +137,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 .mg-site .hero-card:hover { border-color: rgba(255, 255, 255, 0.5); }
 .mg-site .hero-card__title { font-weight: 500; }
 .mg-site .hero-card .hero-card__icon, .mg-site .hero-card .hero-card__title { color: #fff; }
+.mg-site .hero-card .hero-card__text { color: rgba(255, 255, 255, 0.95); }
 .mg-site .hero-card .hero-card__arrow { color: rgba(255, 255, 255, 0.55); }
 .mg-site .hero-card--accent .hero-card__icon { color: var(--site-blue-soft); }
 @media (min-width: 768px) {
@@ -152,6 +153,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   .mg-site .hero__primary, .mg-site .hero__secondary { padding: 0.6rem 0.7rem; font-size: 0.84rem; }
   .mg-site .hero-card { gap: 0.45rem; padding: 0.8rem 0.7rem; border-radius: 1rem; }
   .mg-site .hero-card__title { font-size: 0.82rem; line-height: 1.25; }
+  .mg-site .hero-card__text { font-size: 0.74rem; line-height: 1.35; hyphens: none; }
 }
 @media (max-width: 359px) {
   .mg-site .nav__tagline { font-size: 0.6rem; max-width: 7.6rem; }
@@ -159,6 +161,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   .mg-site .hero__cards { gap: 0.4rem; }
   .mg-site .hero-card { padding: 0.7rem 0.5rem; }
   .mg-site .hero-card__title { font-size: 0.76rem; }
+  .mg-site .hero-card__text { font-size: 0.68rem; }
 }
 
 /* -------------------------- Section frame ------------------------- */
