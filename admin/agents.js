@@ -16,7 +16,10 @@
     claude: { name: "Claude Cloud", url: "https://claude.ai/", label: "Abrir Claude" },
   };
 
-  // box, shape and eyes are percentages of the office image (shape: of the box).
+  // Geometry of the render, in percentages of the office image. box: hotspot;
+  // shape: its outline; tag and plate: where its label goes
+  // (below the desk, or over the nameplate on phones); head and arms: x, y, width, height and the point they
+  // turn around; eyes: inside the head; screen: SVG matrix of the monitor.
   var AGENTS = [
     {
       key: "sales", name: "Sales Agent", role: "Prospecting & Sales Intelligence", platform: "astra",
@@ -105,15 +108,36 @@
       limits: ["No está verificado que pueda renderizar o editar videos directamente.", "La conexión con herramientas de video se confirma caso por caso."],
     },
   ];
+  var SIZE = [1800, 1116];
+  var GLASS = [
+    "11.73% 50.26%, 10.08% 21.39%, 29.43% 16.76%, 30.26% 44.89%",
+    "30.61% 44.79%, 29.80% 16.67%, 50.18% 11.79%, 50.18% 39.11%",
+    "50.51% 39.02%, 50.52% 11.71%, 68.66% 7.36%, 67.96% 33.96%",
+    "68.90% 34.11%, 69.63% 7.49%, 79.78% 18.16%, 78.58% 46.52%",
+    "78.77% 46.76%, 79.98% 18.37%, 91.03% 29.98%, 89.23% 60.17%",
+    "71.70% 35.66%, 70.90% 34.89%, 69.84% 34.26%, 68.60% 33.83%, 67.26% 33.61%, 65.90% 33.62%, 64.62% 33.86%, 13.20% 51.82%, 11.80% 52.38%, 10.58% 53.16%, 9.62% 54.12%, 9.00% 55.21%, 8.75% 56.34%, 8.90% 57.45%, 21.61% 95.35%, 22.37% 96.83%, 23.56% 98.04%, 25.11% 98.90%, 26.90% 99.34%, 28.80% 99.31%, 30.66% 98.83%, 92.73% 74.87%, 94.02% 74.16%, 94.95% 73.17%, 95.49% 71.98%, 95.58% 70.68%, 95.24% 69.36%, 94.50% 68.10%",
+  ];
   var GEOMETRY = {
-    sales: { box: [39.08, 42.36, 20.5, 32.64], tag: [49.33, 75.8], blink: 0, eyes: [[43.99, 49.56, 0.77, 1.92], [45.93, 49.25, 0.7, 1.93]],
-      shape: "0% 55%, 6% 13%, 15% 4%, 19% 2%, 25% 0%, 33% 1%, 89% 20%, 100% 53%, 96% 80%, 82% 84%, 39% 94%, 17% 100%, 5% 86%, 0% 56%" },
-    business: { box: [62.08, 33.06, 19.0, 30.0], tag: [71.58, 63.86], blink: 2.3, eyes: [[66.23, 39.58, 0.7, 1.79], [68.07, 39.6, 0.68, 1.79]],
-      shape: "0% 56%, 4% 15%, 13% 5%, 17% 2%, 22% 0%, 29% 0%, 89% 19%, 100% 54%, 94% 81%, 57% 91%, 29% 97%, 21% 99%, 7% 90%, 3% 86%, 0% 56%" },
-    content: { box: [22.42, 30.69, 18.33, 30.28], tag: [31.58, 61.77], blink: 4.1, eyes: [[27.2, 37.76, 0.72, 1.77], [28.97, 37.34, 0.64, 1.78]],
-      shape: "0% 56%, 8% 17%, 15% 3%, 24% 0%, 30% 0%, 92% 21%, 100% 50%, 98% 83%, 82% 86%, 18% 99%, 12% 96%, 7% 89%, 0% 58%" },
-    video: { box: [46.08, 23.89, 16.67, 27.92], tag: [57, 52.61], blink: 5.2, eyes: [[50.12, 29.94, 0.65, 1.69], [51.81, 29.82, 0.62, 1.69]],
-      shape: "0% 56%, 6% 15%, 12% 7%, 19% 2%, 26% 0%, 34% 1%, 95% 20%, 100% 49%, 100% 61%, 100% 75%, 99% 84%, 89% 86%, 18% 100%, 12% 95%, 0% 57%" },
+    sales: {
+      box: [35.67, 43.28, 24.94, 38.44], tag: [48.14, 82.52], plate: [49.8, 72.6], screen: [1.55, -0.177, -0.03, 1.359, 883.584, 590.118],
+      head: [37.67, 43.19, 9.11, 12.63, 49.8, 88.33], arml: [38.33, 58.6, 5.28, 5.38, 25.36, 8.91], armr: [44.67, 56.36, 2.56, 6.72, 16.45, 14.64], eyes: [[43.79, 67.47, 7.58, 13.79], [69.81, 64.64, 6.93, 13.84]],
+      shape: "0% 55%, 6% 14%, 7% 12%, 15% 4%, 18% 2%, 21% 1%, 25% 0%, 29% 0%, 89% 19%, 100% 53%, 96% 80%, 94% 82%, 90% 83%, 40% 94%, 16% 100%, 12% 96%, 6% 88%, 5% 85%, 0% 56%",
+    },
+    business: {
+      box: [61.22, 29.21, 22.67, 34.77], tag: [72.56, 64.78], plate: [74.4, 55.9], screen: [1.377, -0.147, -0.117, 1.275, 1324.872, 421.435],
+      head: [62.83, 29.12, 8.33, 11.38, 47.68, 90.49], arml: [63.33, 43.28, 5.17, 4.66, 22.97, 9.6], armr: [69.22, 41.49, 2.11, 5.73, 1.22, 13.77], eyes: [[39.52, 67.14, 7.42, 14.01], [65.87, 67.33, 7.19, 14.0]],
+      shape: "0% 56%, 4% 14%, 13% 5%, 16% 3%, 19% 1%, 24% 0%, 28% 0%, 89% 19%, 100% 53%, 95% 81%, 89% 84%, 80% 86%, 74% 87%, 23% 98%, 18% 99%, 10% 93%, 3% 86%, 0% 57%",
+    },
+    content: {
+      box: [16.5, 29.03, 22.0, 35.66], tag: [27.5, 65.5], plate: [29.1, 54.7], screen: [1.451, -0.148, 0.047, 1.279, 516.384, 428.365],
+      head: [18.44, 28.94, 8.44, 12.19, 51.58, 91.02], arml: [19.17, 43.91, 4.67, 4.75, 27.67, 9.52], armr: [24.83, 42.03, 2.72, 5.91, 28.13, 14.76], eyes: [[46.05, 69.46, 7.63, 13.15], [71.59, 65.38, 6.79, 13.21]],
+      shape: "0% 56%, 8% 16%, 16% 3%, 19% 1%, 29% 0%, 93% 21%, 100% 49%, 95% 84%, 68% 89%, 22% 98%, 17% 99%, 11% 95%, 7% 88%, 6% 86%, 0% 58%",
+    },
+    video: {
+      box: [42.5, 18.55, 19.72, 31.81], tag: [52.36, 51.16], plate: [55.4, 43], screen: [1.306, -0.126, -0.042, 1.207, 970.146, 295.193],
+      head: [44.17, 18.46, 7.72, 10.66, 49.16, 91.44], arml: [44.67, 31.72, 4.56, 4.3, 25.32, 11.1], armr: [50.11, 30.2, 2.11, 5.2, 12.26, 14.43], eyes: [[40.71, 65.85, 7.45, 14.08], [66.93, 64.62, 7.08, 14.09]],
+      shape: "0% 56%, 6% 15%, 13% 7%, 15% 5%, 19% 2%, 23% 1%, 30% 0%, 35% 1%, 95% 20%, 100% 48%, 99% 85%, 29% 99%, 23% 100%, 4% 78%, 0% 57%",
+    },
   };
 
   var TABS = [["overview", "Overview"], ["tasks", "Tareas"], ["flow", "Workflow"], ["prompt", "Prompt"], ["notes", "Notas"]];
@@ -172,7 +196,6 @@
   }
   function icon(d) { return '<svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>"; }
   var ICON = {
-    close: '<path d="M6 6l12 12M18 6L6 18"/>',
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6a1.8 1.8 0 0 0-1.8-1.8H6.3A1.8 1.8 0 0 0 4.5 6v7.6a1.8 1.8 0 0 0 1.8 1.8h2.2"/>',
     next: '<path d="M9.5 6l6 6-6 6"/>',
   };
@@ -183,27 +206,51 @@
     if (!r) return { cls: "unknown", text: failed ? "No disponible" : "Cargando…" };
     return r.status === "ready" ? { cls: "ready", text: "Configurado" } : { cls: "pending", text: "Pending configuration" };
   }
-  function pill(key) { var s = status(key); return '<span class="ag-pill is-' + s.cls + '">' + s.text + "</span>"; }
+  function pill(key) { var s = status(key); return '<span class="admin-pill admin-pill--' + { ready: "active", pending: "pending", unknown: "nuevo" }[s.cls] + '">' + s.text + "</span>"; }
 
   /* ------------------------------- Page -------------------------------- */
   function pct(v) { return v + "%"; }
-  function station(a) {
+  // What each agent's monitor shows, drawn on a 100 x 57 screen.
+  var SCREENS = {
+    sales: [8, 24, 40].map(function (y, i) {
+      return '<g class="ag-s-row" style="animation-delay:' + i * 0.7 + 's"><circle cx="14" cy="' + (y + 4) + '" r="5"/><rect x="25" y="' + y + '" width="' + [44, 34, 40][i] + '" height="3.4" rx="1.7"/><rect x="25" y="' + (y + 6) + '" width="26" height="2.6" rx="1.3" opacity=".45"/><path d="M82 ' + (y + 4) + 'l3 3 6-6"/></g>';
+    }).join(""),
+    business: [16, 24, 20, 32, 40].map(function (h, i) {
+      return '<rect class="ag-s-bar" style="animation-delay:' + i * 0.25 + 's" x="' + (14 + i * 15) + '" y="' + (49 - h) + '" width="9" height="' + h + '" rx="1.5"/>';
+    }).join(""),
+    content: [70, 78, 58, 74, 40].map(function (w, i) {
+      return '<rect class="ag-s-line" style="animation-delay:' + i * 0.9 + 's" x="11" y="' + (9 + i * 9) + '" width="' + w + '" height="3.6" rx="1.8"/>';
+    }).join(""),
+    video: '<path class="ag-s-play" d="M44 8l14 8-14 8z"/><g opacity=".6"><rect x="10" y="33" width="34" height="6" rx="1.5"/><rect x="47" y="33" width="22" height="6" rx="1.5"/><rect x="72" y="33" width="18" height="6" rx="1.5"/><rect x="10" y="43" width="20" height="6" rx="1.5"/><rect x="33" y="43" width="44" height="6" rx="1.5"/></g><rect class="ag-s-head" x="10" y="29" width="1.6" height="24" rx=".8"/>',
+  };
+  function place(r) { return "left:" + pct(r[0]) + ";top:" + pct(r[1]) + ";width:" + pct(r[2]) + ";height:" + pct(r[3]); }
+  function part(key, name, inner) {
+    var r = GEOMETRY[key][name];
+    return '<div class="ag-part ag-' + name + '" style="' + place(r) + ";transform-origin:" + pct(r[4]) + " " + pct(r[5]) + '"><img src="/admin/office/' + key + "-" + name + '.webp" alt="" />' + (inner || "") + "</div>";
+  }
+  function station(a, i) {
     var g = GEOMETRY[a.key];
-    var b = g.box;
-    return '<div class="ag-lit" data-lit="' + a.key + '" style="--ag-mask:url(/admin/office/mask-' + a.key + '.webp)"><i></i></div>' +
-      g.eyes.map(function (e) {
-        return '<i class="ag-eye" style="left:' + pct(e[0]) + ";top:" + pct(e[1]) + ";width:" + pct(e[2]) + ";height:" + pct(e[3]) + ";animation-delay:" + g.blink + 's"></i>';
-      }).join("") +
-      '<button type="button" class="ag-spot" data-agent="' + a.key + '" aria-haspopup="dialog" style="left:' + pct(b[0]) + ";top:" + pct(b[1]) + ";width:" + pct(b[2]) + ";height:" + pct(b[3]) + ";clip-path:polygon(" + g.shape + ')"><span class="ag-sr">' + esc(a.name) + "</span></button>" +
-      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="left:' + pct(g.tag[0]) + ";top:" + pct(g.tag[1]) + '"><i></i><b>' + esc(a.name.replace(/ Agent$/, "")) + "</b><small></small></span>";
+    var eyes = '<span class="ag-eyes">' + g.eyes.map(function (e) { return '<i style="' + place(e) + '"></i>'; }).join("") + "</span>";
+    return '<div class="ag-lit" data-lit="' + a.key + '" style="--ag-mask:url(/admin/office/mask-' + a.key + '.webp)"></div>' +
+      '<div class="ag-bot" data-bot="' + a.key + '" style="--ag-at:' + -1.7 * i + 's">' +
+        '<svg viewBox="0 0 ' + SIZE.join(" ") + '" aria-hidden="true"><g transform="matrix(' + g.screen.join(" ") + ')">' + SCREENS[a.key] + "</g></svg>" +
+        part(a.key, "arml") + part(a.key, "armr") + part(a.key, "head", eyes) +
+      "</div>";
+  }
+  // On top of the four desks, so no robot covers another one's hotspot.
+  function hotspot(a) {
+    var g = GEOMETRY[a.key];
+    return '<button type="button" class="ag-spot" data-agent="' + a.key + '" aria-haspopup="dialog" style="' + place(g.box) + ";clip-path:polygon(" + g.shape + ')"><span class="ag-sr">' + esc(a.name) + "</span></button>" +
+      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="--x:' + pct(g.tag[0]) + ";--y:" + pct(g.tag[1]) + ";--plate-x:" + pct(g.plate[0]) + ";--plate-y:" + pct(g.plate[1]) + '"><i></i><b>' + esc(a.name.replace(/ Agent$/, "")) + "</b><small></small></span>";
   }
   function render() {
     root.innerHTML =
       '<div class="ag-layout"><div class="ag-main">' +
         '<div class="mg-page-head"><div><h1 class="mg-greeting">Agent Office</h1><p class="mg-page-sub ag-sub">Centro operativo de los agentes internos de Mvrtin Grow®.</p></div></div>' +
         '<section class="ag-office" aria-label="Oficina virtual"><div class="ag-stage">' +
-          '<img class="ag-office__img" src="/admin/office/office.webp" srcset="/admin/office/office-1100.webp 1100w, /admin/office/office.webp 2016w" sizes="(max-width: 900px) 135vw, 70vw" width="2016" height="1209" alt="Oficina en 3D con cuatro robots trabajando, cada uno en su escritorio." />' +
-          AGENTS.map(station).join("") +
+          GLASS.map(function (p) { return '<div class="ag-glass" style="clip-path:polygon(' + p + ')"></div>'; }).join("") +
+          '<img class="ag-office__img" src="/admin/office/office.webp" srcset="/admin/office/office-1000.webp 1000w, /admin/office/office.webp ' + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina de cristal en 3D con cuatro robots trabajando, cada uno en su escritorio." />' +
+          AGENTS.map(station).join("") + AGENTS.map(hotspot).join("") +
         "</div></section>" +
         '<p class="admin-error-text ag-load-error" role="alert" hidden></p>' +
         '<dl class="ag-stats"><div class="admin-card"><dt>Agentes</dt><dd>' + AGENTS.length + '</dd></div><div class="admin-card"><dt>Configurados</dt><dd id="ag-n-ready">—</dd></div><div class="admin-card"><dt>Pending configuration</dt><dd id="ag-n-pending">—</dd></div></dl>' +
@@ -213,7 +260,7 @@
               '<span class="ag-card__text"><b>' + esc(a.name) + "</b><small>" + esc(a.role) + '</small><span data-pill="' + a.key + '"></span></span>' + icon(ICON.next) + "</button>";
           }).join("") +
         "</div></section>" +
-      '</div><div class="ag-scrim" hidden></div><aside class="ag-panel" role="dialog" aria-labelledby="ag-title" hidden></aside></div>';
+      '</div><div class="ag-scrim" hidden></div><aside class="admin-card ag-panel" role="dialog" aria-labelledby="ag-title" hidden></aside></div>';
     panel = $(".ag-panel");
     all("[data-agent]").forEach(function (b) {
       var key = b.getAttribute("data-agent");
@@ -230,6 +277,7 @@
     var on = hover || current;
     $(".ag-stage").classList.toggle("has-lit", Boolean(on));
     all("[data-lit]").forEach(function (el) { el.classList.toggle("is-on", el.getAttribute("data-lit") === on); });
+    all("[data-bot]").forEach(function (el) { el.classList.toggle("is-on", el.getAttribute("data-bot") === on); });
     all("[data-tag]").forEach(function (el) { el.classList.toggle("is-on", el.getAttribute("data-tag") === on); });
   }
   function paint() {
@@ -280,8 +328,8 @@
     return '<form class="ag-editor admin-field"><label for="ag-text">' + label + '</label><textarea id="ag-text" spellcheck="false" maxlength="' + (kind === "notes" ? 8000 : 60000) + '" placeholder="' + (kind === "notes" ? "Acuerdos, ajustes y cosas que el equipo debe saber." : "Pega o escribe aquí el prompt completo.") + '">\n' + esc(source ? source.text : "") + "</textarea>" +
       (kind === "prompt" ? '<p class="admin-hint">Publicar crea la versión ' + ((r.prompt ? r.prompt.version : 0) + 1) + ". El borrador solo lo ven owner y manager.</p>" : "") +
       '<div class="admin-btn-row">' + (kind === "prompt"
-        ? '<button type="submit" class="admin-btn ag-primary">Publicar prompt</button><button type="button" class="admin-btn admin-btn--ghost" data-do="draft">Guardar borrador</button>'
-        : '<button type="submit" class="admin-btn ag-primary">Guardar notas</button>') +
+        ? '<button type="submit" class="admin-btn">Publicar prompt</button><button type="button" class="admin-btn admin-btn--ghost" data-do="draft">Guardar borrador</button>'
+        : '<button type="submit" class="admin-btn">Guardar notas</button>') +
       '<button type="button" class="admin-btn admin-btn--ghost" data-do="cancel">Cancelar</button></div><p class="admin-error-text" role="alert" hidden></p></form>';
   }
   function body(a) {
@@ -305,10 +353,10 @@
     var a = agent(current);
     panel.innerHTML =
       '<header class="ag-panel__head"><img src="/admin/office/avatar-' + a.key + '.webp" width="160" height="160" alt="" /><div><h2 id="ag-title" tabindex="-1">' + esc(a.name) + "</h2><p>" + esc(a.role) + "</p><p>Opera en: <b>" + esc(PLATFORMS[a.platform].name) + "</b></p>" + pill(a.key) + "</div>" +
-      '<button type="button" class="ag-close" data-do="close" aria-label="Cerrar">' + icon(ICON.close) + "</button></header>" +
-      '<div class="ag-tabs" role="tablist" aria-label="Secciones del agente">' + TABS.map(function (t) {
+      '<button type="button" class="admin-modal__close" data-do="close" aria-label="Cerrar">' + "✕</button></header>" +
+      '<div class="admin-view-toggle ag-tabs" role="tablist" aria-label="Secciones del agente">' + TABS.map(function (t) {
         var on = t[0] === tab;
-        return '<button type="button" role="tab" id="ag-tab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="ag-body" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + t[1] + "</button>";
+        return '<button type="button" role="tab" class="' + (on ? "is-active" : "") + '" id="ag-tab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="ag-body" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + t[1] + "</button>";
       }).join("") + '</div><div class="ag-body" id="ag-body" role="tabpanel" aria-labelledby="ag-tab-' + tab + '">' + body(a) + "</div>";
     var active = panel.querySelector('[aria-selected="true"]');
     var strip = active.parentNode;

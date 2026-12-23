@@ -368,5 +368,6 @@ the CRM keeps their master prompts and does not run them or log their work.
 - **Storage:** Redis keys `agents:*`. Preview and Production use separate databases,
   so a prompt saved in one is not in the other.
 - **Descriptions** (responsibilities, workflow, input, output): `AGENTS` in `admin/agents.js`.
-- **Image:** `admin/office/`, a render made for this project. The clickable areas and
-  the eyes in `admin/agents.js` are percentages of that image; a new render needs new ones.
+- **Image:** `admin/office/`, a transparent render made for this project, with each
+  robot's head and arms as separate images that CSS moves. Their positions and the
+  clickable areas in `admin/agents.js` belong to that render; a new one needs new ones.
