@@ -381,18 +381,52 @@ async function createManualContact(fields, by) {
 
 /* ------------------------- Confirmed bookings ------------------------ */
 
-// A confirmed Calendly booking for an application: link the application
-// to its contact if that hasn't happened yet (older leads), record the
-// booking, and move the open deal to "Llamada agendada" when it is still
-// in an earlier stage. Never throws into the booking flow.
+const BOOKING_LOG_TTL = 400 * 86400;
+
+// Records one confirmed booking on a contact: history entry, and the open
+// deal moved to "Llamada agendada" when it is still in an earlier stage. A
+// contact whose deals are all closed (or that has none) gets a new one, the
+// same rule as a meeting created in the panel. `bookingKey` (Calendly's
+// invitee id) makes it happen once, whether the visitor's browser, the
+// webhook or both report the booking.
+async function recordContactBooking(contactId, bookingKey, type, data) {
+  const key = bookingKey ? "crm:bookinglog:" + bookingKey : null;
+  if (key && (await cmd(["set", key, contactId, "NX", "EX", String(BOOKING_LOG_TTL)])) !== "OK") return false;
+  try {
+    await logActivity(contactId, type, "calendly", data);
+    if (!(await pipeline().advanceForMeeting(contactId, "calendly"))) {
+      const r = await pipeline().createOpp(contactId, { stage: "llamada_agendada", source: "calendly" }, "calendly");
+      if (r.error === "open_opportunity_exists") await pipeline().advanceForMeeting(contactId, "calendly");
+      else if (r.error) throw new Error(r.error);
+    }
+  } catch (err) {
+    if (key) await cmd(["del", key]).catch(() => {}); // let a retry record it
+    throw err;
+  }
+  return true;
+}
+
+// Calendly's invitee id, from the invitee URI ("" when there is none).
+function inviteeId(uri) {
+  const m = /\/invitees\/([A-Za-z0-9-]{8,64})$/.exec(typeof uri === "string" ? uri : "");
+  return m ? m[1] : "";
+}
+
+// A confirmed Calendly booking for an application: links the application
+// to its contact if that hasn't happened yet (older leads) and records the
+// booking. Throws on failure, so the webhook can ask Calendly to retry.
+async function confirmLeadBooking(leadId, lead, via, type, extra) {
+  let contactId = await contactIdForLead(leadId);
+  if (!contactId && lead) contactId = (await linkLead(leadId, lead, "calendly")).contactId;
+  if (!contactId) return null;
+  await recordContactBooking(contactId, inviteeId(lead && lead.calendlyInviteeUri), type || "booking_confirmed", Object.assign({ leadId, via }, extra));
+  return contactId;
+}
+
+// Same, but never throws into the visitor's booking flow.
 async function onBookingConfirmed(leadId, lead, via) {
   try {
-    let contactId = await contactIdForLead(leadId);
-    if (!contactId && lead) contactId = (await linkLead(leadId, lead, "calendly")).contactId;
-    if (!contactId) return null;
-    await logActivity(contactId, "booking_confirmed", "calendly", { leadId, via });
-    await pipeline().advanceForMeeting(contactId, "calendly");
-    return contactId;
+    return await confirmLeadBooking(leadId, lead, via);
   } catch (err) {
     console.error("crm booking link failed", err && err.message);
     return null;
@@ -606,6 +640,9 @@ async function addNote(contactId, text, by) {
 module.exports = {
   createManualContact,
   onBookingConfirmed,
+  confirmLeadBooking,
+  recordContactBooking,
+  inviteeId,
   normalizeEmail,
   normalizePhone,
   websiteDomain,

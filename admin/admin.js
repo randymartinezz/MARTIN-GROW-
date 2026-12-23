@@ -297,6 +297,13 @@
     en_negociacion: "En negociación", ganado: "Ganado", perdido: "Perdido",
   };
 
+  // lead.bookingStatus -> [pill class, label]
+  var BOOKING_PILL = {
+    confirmed: ["confirmed", "Agendado"],
+    canceled: ["canceled", "Cancelada"],
+    pending: ["pending", "Sin agendar"],
+  };
+
   function fmtDate(iso) {
     if (!iso) return "—";
     var d = new Date(iso);
@@ -335,8 +342,8 @@
         "<td>" + escapeHtml(lead.company || "—") + "</td>" +
         "<td>" + escapeHtml(lead.industry || "—") + "</td>" +
         "<td>" + fmtDate(lead.receivedAt) + "</td>" +
-        "<td><span class=\"admin-pill admin-pill--" + (lead.bookingStatus === "confirmed" ? "confirmed" : "pending") + "\">" +
-          (lead.bookingStatus === "confirmed" ? "Agendado" : "Sin agendar") + "</span></td>" +
+        "<td><span class=\"admin-pill admin-pill--" + (BOOKING_PILL[lead.bookingStatus] || BOOKING_PILL.pending)[0] + "\">" +
+          (BOOKING_PILL[lead.bookingStatus] || BOOKING_PILL.pending)[1] + "</span></td>" +
         "<td><span class=\"admin-pill admin-pill--" + (lead.salesStatus || "nuevo") + "\">" +
           (SALES_LABELS[lead.salesStatus] || "Nuevo") + "</span></td>";
       tr.addEventListener("click", function () { openLead(lead.id); });
@@ -398,7 +405,10 @@
         ["Cita Calendly", lead.bookingStatus === "confirmed"
           ? "Confirmada" + (lead.calendlyConfirmedAt ? " — " + fmtDate(lead.calendlyConfirmedAt) : "") +
             (lead.serverVerified ? " (verificada por servidor)" : " (confirmación del navegador del visitante)")
-          : "Sin confirmar"],
+          : lead.bookingStatus === "canceled"
+            ? "Cancelada" + (lead.calendlyCanceledAt ? " — " + fmtDate(lead.calendlyCanceledAt) : "") +
+              (lead.calendlyCancelReason ? " · " + escapeHtml(lead.calendlyCancelReason) : "")
+            : "Sin confirmar"],
       ];
       rows.forEach(function (r) { detailGrid.appendChild(detailItem(r[0], r[1])); });
 
@@ -472,6 +482,8 @@
     sales_status: "Estado de venta cambiado",
     lead_notes_edited: "Notas internas del prospecto editadas",
     booking_confirmed: "Cita confirmada en Calendly",
+    booking_rescheduled: "Cita reprogramada en Calendly",
+    booking_canceled: "Cita cancelada en Calendly",
     duplicate_dismissed: "Marcado como persona distinta",
     outreach_linked: "Vinculado a un prospecto de Astra",
     outreach_assigned: "Prospecto de Astra asignado",
@@ -637,6 +649,7 @@
       var d = a.data || {};
       if (a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
       if (a.type === "stage_changed" || a.type === "opp_created" || a.type === "opp_updated" || a.type === "opp_owner_changed") text = activityText(a);
+      if (/^booking_/.test(a.type) || a.type === "contact_created") text = activityText(a);
       if (a.type === "sales_status") text += ": " + (SALES_LABELS[d.from] || d.from) + " → " + (SALES_LABELS[d.to] || d.to);
       if (a.type === "contact_updated" && d.fields) text += " (" + d.fields.map(function (f) { return FIELD_LABELS[f] || f; }).join(", ") + ")";
       li.innerHTML = escapeHtml(text) +
@@ -674,7 +687,7 @@
       row.className = "admin-meeting-row";
       var booking = l.bookingStatus === "confirmed"
         ? "Cita confirmada" + (l.serverVerified ? " (verificada por servidor)" : "")
-        : "Sin cita";
+        : l.bookingStatus === "canceled" ? "Cita cancelada" : "Sin cita";
       row.innerHTML =
         '<div class="admin-meeting-row__main">' +
           '<div class="admin-meeting-row__name">' + escapeHtml(fmtDate(l.receivedAt)) + " · " + escapeHtml(SALES_LABELS[l.salesStatus] || "Nuevo") + "</div>" +
@@ -849,6 +862,8 @@
     var d = a.data || {};
     var text = ACTIVITY_LABELS[a.type] || a.type;
     if (a.type === "contact_created" && d.source === "manual") text = "Contacto creado a mano";
+    if (a.type === "contact_created" && /^cal-/.test(d.leadId || "")) text = "Contacto creado desde una reserva en Calendly";
+    if (/^booking_/.test(a.type) && d.start) text += " · " + fmtDateTime(d.start);
     if (a.type === "stage_changed") text += ": " + (STAGE_LABELS[d.from] || d.from) + " → " + (STAGE_LABELS[d.to] || d.to);
     if (a.type === "opp_owner_changed" || a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
     if (a.type === "opp_updated" && d.fields) text += " (" + d.fields.map(function (f) { return OPP_FIELD_LABELS[f] || f; }).join(", ") + ")";

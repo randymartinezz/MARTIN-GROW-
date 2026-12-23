@@ -180,6 +180,12 @@ using Calendly's webhooks, which are available on the Free plan.
    `api/calendly-webhook.js` directly — the admin dashboard will show
    "verificada por servidor" on confirmed leads. No redeploy needed —
    the signing key lives in Redis, not in an env var.
+5. The webhook handles `invitee.created` and `invitee.canceled` (a
+   reschedule sends both). A subscription registered before
+   cancellations were supported only sends `invitee.created`: call
+   `/api/admin/connect-calendly` once more with `{"force": true}`, after
+   deploying, to replace it. The matching rules (lead id, replaced
+   booking, exact email, else a new lead) are in `api/_lib/bookings.js`.
 
 ---
 

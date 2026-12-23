@@ -167,6 +167,10 @@ async function markLeadConfirmed(id) {
   await cmd(["sadd", "leads:confirmed", id]);
 }
 
+async function unmarkLeadConfirmed(id) {
+  await cmd(["srem", "leads:confirmed", id]);
+}
+
 async function countConfirmedLeads() {
   return Number((await cmd(["scard", "leads:confirmed"])) || 0);
 }
@@ -308,6 +312,7 @@ module.exports = {
   listLeadIds,
   getLeadsByIds,
   markLeadConfirmed,
+  unmarkLeadConfirmed,
   countConfirmedLeads,
   getUser,
   saveUser,

@@ -625,6 +625,24 @@
     return url + sep + params.join("&");
   }
 
+  // Calendly's own page, for the "open in a new tab" fallback. Carries the
+  // same lead id and prefill as the embed, so a booking made there is still
+  // matched to this application.
+  function directCalendlyUrl(url) {
+    var params = {
+      name: fields.name,
+      email: fields.email,
+      utm_source: "martingrow_site",
+      utm_campaign: "booking_modal",
+      utm_content: state.leadId || "",
+    };
+    var query = Object.keys(params)
+      .filter(function (k) { return params[k]; })
+      .map(function (k) { return k + "=" + encodeURIComponent(params[k]); })
+      .join("&");
+    return url + (url.indexOf("?") === -1 ? "?" : "&") + query;
+  }
+
   function initCalendly() {
     if (state.scheduleInitialized) return;
     state.scheduleInitialized = true;
@@ -670,12 +688,12 @@
             // staring at a calendar clipped down to a blank sliver.
             window.setTimeout(function () {
               if (!state.scheduleHeightConfirmed) {
-                showScheduleFallback("No pudimos mostrar el calendario correctamente.", calendlyUrl);
+                showScheduleFallback("No pudimos mostrar el calendario correctamente.", directCalendlyUrl(calendlyUrl));
               }
             }, 8000);
           })
           .catch(function () {
-            showScheduleFallback("No pudimos cargar el calendario en este momento.", calendlyUrl);
+            showScheduleFallback("No pudimos cargar el calendario en este momento.", directCalendlyUrl(calendlyUrl));
           });
       })
       .catch(function () {
