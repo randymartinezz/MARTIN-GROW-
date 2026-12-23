@@ -380,8 +380,8 @@
     contacted_verified: "Contacto verificado por WhatsApp", stage_changed: "Etapa cambiada", authorization_set: "Autorización registrada",
     authorization_revoked: "Autorización retirada", do_not_contact_set: "Marcado «No contactar»", do_not_contact_cleared: "Quitado «No contactar»",
     classified: "Respuesta clasificada", classification_corrected: "Clasificación corregida",
-    pipeline_linked: "Vinculado al Pipeline",
   };
+  ACTIONS.pipeline_linked = "Vinculado al Pipeline";
   function auditLine(a) {
     var d = a.data || {};
     var extra = "";
