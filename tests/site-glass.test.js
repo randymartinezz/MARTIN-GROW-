@@ -17,10 +17,14 @@ test("local images, video, styles and scripts exist", () => {
 });
 
 test("booking CTAs, WhatsApp links and project links are kept", () => {
-  assert.equal((html.match(/href="#book"/g) || []).length, 3);
-  assert.equal((html.match(/data-cta="apply"/g) || []).length, 3);
+  assert.equal((html.match(/href="#book"/g) || []).length, 2);
+  assert.equal((html.match(/data-cta="apply"/g) || []).length, 2);
   assert.equal((html.match(/data-wa-link=/g) || []).length, 2);
   for (const url of ["https://veranodesert.com", "https://noverty.com.do", "https://mymission.app"]) assert.ok(html.includes(`href="${url}"`), url);
+});
+
+test("every in-page link points to a section that exists", () => {
+  for (const [, id] of html.matchAll(/href="#([\w-]+)"/g)) assert.ok(id === "book" || html.includes(`id="${id}"`), id);
 });
 
 test("one video only, closed until the first scroll, muted, with an X", () => {

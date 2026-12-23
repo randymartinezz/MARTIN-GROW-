@@ -983,21 +983,6 @@
   });
 })();
 
-/* Secondary text is open in the markup (and without JavaScript). Phones
-   start with it folded; desktop always shows it. */
-(function foldDetails() {
-  "use strict";
-  var items = document.querySelectorAll("details[data-desktop-open]");
-  if (!items.length || !window.matchMedia) return;
-  var desktop = window.matchMedia("(min-width: 768px)");
-  function apply() {
-    Array.prototype.forEach.call(items, function (d) { d.open = desktop.matches; });
-  }
-  apply();
-  if (desktop.addEventListener) desktop.addEventListener("change", apply);
-  else if (desktop.addListener) desktop.addListener(apply);
-})();
-
 /* Footer background clip: downloaded and played only while it is on
    screen, and never when the visitor asked for less motion. */
 (function ambientVideo() {
