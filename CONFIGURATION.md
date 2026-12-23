@@ -342,3 +342,16 @@ counts as the confirmation too; *No interesado* never creates a deal. Confirming
 also completes the first-contact task. Reassigning a prospect moves the previous
 salesperson's open tasks and linked open deal to the new one; records owned by
 anyone else stay as they are.
+
+## Step 9 — Reflexión de lunes y viernes (nothing to configure)
+
+A short personal message appears in a small glass window in the corner of the panel on Mondays and Fridays
+(America/Santo_Domingo), about 3 minutes after the person starts using it and
+only when they are not typing, scrolling or inside a dialog. Once per person and
+day, on any device. No push, email or external service.
+
+- Texts: `api/_lib/reflections.js` (52 Monday/Friday pairs, one pair per week).
+- Greeting: the first name saved in *Configuración → Mi perfil*. Without one, the
+  message starts with "Recuerda algo:".
+- To review it any day in a Preview deployment, open `/admin/?reflexion=ver`. This
+  does not use up the day's reflection and does nothing in Production.
