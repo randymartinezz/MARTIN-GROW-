@@ -14,29 +14,37 @@
 html { background: #141312; color-scheme: dark; }
 
 body.mg-site {
-  /* Same denser tint the CRM uses over the photo. */
-  --mg-glass-tint: rgba(24, 22, 20, 0.5);
+  /* Clearer glass than the CRM's: a thin tint and a short blur, so the
+     photo stays recognisable behind every panel. Bright edges carry the
+     shape instead of dark shadows. */
+  --mg-glass-tint: rgba(24, 22, 20, 0.2);
+  --mg-glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 55%), var(--mg-glass-tint);
+  --mg-glass-blur: blur(9px) saturate(140%) brightness(0.84);
+  --mg-glass-border: rgba(255, 255, 255, 0.26);
+  --mg-glass-border-strong: rgba(255, 255, 255, 0.42);
+  --mg-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 14px 32px -22px rgba(0, 0, 0, 0.28);
   --mg-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --site-blue: #8aabca;
-  --site-blue-soft: #bcd6ff;
+  --site-blue-soft: #dbe8ff;
+  --mg-text: #fff;
   --site-gutter: 1rem;
 
   /* styles.css reads these: point them at the CRM palette. */
   --paper: transparent;
   --ink: var(--mg-text);
-  --muted: rgba(243, 239, 232, 0.8);
-  --faint: rgba(243, 239, 232, 0.74);
+  --muted: rgba(255, 255, 255, 0.95);
+  --faint: rgba(255, 255, 255, 0.92);
   --line: var(--mg-line);
   --line-strong: var(--mg-line-strong);
 }
 @media (min-width: 640px) { body.mg-site { --site-gutter: 2rem; } }
 /* Phones: a lighter blur radius keeps scrolling smooth on mobile Safari. */
-@media (max-width: 767px) { body.mg-site { --mg-glass-blur: blur(14px) saturate(125%); --mg-radius: 1.25rem; } }
+@media (max-width: 767px) { body.mg-site { --mg-glass-blur: blur(7px) saturate(140%) brightness(0.84); --mg-radius: 1.25rem; } }
 
 /* The photo keeps its size while the iOS address bar collapses. */
 body.mg-site::before { bottom: auto; height: 100vh; height: 100lvh; }
-/* Headings sit directly on the photo here, so the wash is a bit deeper. */
-body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56) 0%, rgba(14, 13, 12, 0.6) 50%, rgba(14, 13, 12, 0.66) 100%); }
+/* An even, light wash: enough for the headings set on the photo. */
+body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34) 0%, rgba(14, 13, 12, 0.38) 100%); }
 
 .mg-site ::selection { background: rgba(255, 255, 255, 0.85); color: #141312; }
 .mg-site :focus-visible { outline: 2px solid rgba(255, 255, 255, 0.75); outline-offset: 3px; }
@@ -73,7 +81,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
   border: 1px solid rgba(255, 255, 255, 0.32);
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.02) 60%), rgba(255, 255, 255, 0.12);
   color: #fff;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 16px 36px -20px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 12px 28px -20px rgba(0, 0, 0, 0.3);
 }
 .mg-site .btn--glass::before { display: none; }
 /* On the bright side of the Hero photo: darker glass under white text. */
@@ -91,7 +99,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
   border: 1px solid rgba(255, 255, 255, 0.4);
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 55%), var(--site-blue);
   color: #10151a;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 16px 36px -20px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 12px 28px -20px rgba(0, 0, 0, 0.3);
 }
 .mg-site main .btn--accent:hover { background-color: #9dbad5; border-color: rgba(255, 255, 255, 0.6); }
 
@@ -104,7 +112,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
   background: var(--mg-glass-bg);
   -webkit-backdrop-filter: var(--mg-glass-blur);
   backdrop-filter: var(--mg-glass-blur);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -30px rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 32px -28px rgba(0, 0, 0, 0.3);
 }
 .mg-site .nav .brand-logo-plate { padding-inline: 0; background: none; }
 .mg-site .nav__tagline { font-family: var(--mg-font); font-size: 0.72rem; color: var(--muted); }
@@ -119,18 +127,18 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 .mg-site .hero-card {
   border: 1px solid var(--mg-glass-border-strong);
   border-radius: var(--mg-radius);
-  background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 55%), rgba(24, 22, 20, 0.38);
+  background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 55%), rgba(24, 22, 20, 0.2);
   -webkit-backdrop-filter: var(--mg-glass-blur);
   backdrop-filter: var(--mg-glass-blur);
   box-shadow: var(--mg-glass-shadow);
   font-family: var(--mg-font);
 }
 .mg-site .hero-card::before { display: none; }
-.mg-site .hero-card--accent { background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.5) 0%, rgba(138, 171, 202, 0.2) 70%), rgba(24, 30, 38, 0.52); border-color: rgba(188, 214, 255, 0.42); }
+.mg-site .hero-card--accent { background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.5) 0%, rgba(138, 171, 202, 0.2) 70%), rgba(24, 30, 38, 0.28); border-color: rgba(188, 214, 255, 0.42); }
 .mg-site .hero-card:hover { border-color: rgba(255, 255, 255, 0.5); }
 .mg-site .hero-card__title { font-weight: 500; }
 .mg-site .hero-card .hero-card__icon, .mg-site .hero-card .hero-card__title { color: #fff; }
-.mg-site .hero-card .hero-card__text { color: rgba(255, 255, 255, 0.82); }
+.mg-site .hero-card .hero-card__text { color: rgba(255, 255, 255, 0.95); }
 .mg-site .hero-card .hero-card__arrow { color: rgba(255, 255, 255, 0.55); }
 .mg-site .hero-card--accent .hero-card__icon { color: var(--site-blue-soft); }
 @media (min-width: 768px) {
@@ -159,8 +167,13 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 
 /* -------------------------- Section frame ------------------------- */
 /* Text set straight on the photo, without glass behind it. */
-.mg-site .sec-head, .mg-site .chapter__statement, .mg-site .deliverables-note { text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55); }
-.mg-site .chapter__label, .mg-site .sec-head .chapter__subtitle, .mg-site .deliverables-note { color: rgba(243, 239, 232, 0.92); }
+.mg-site .sec-head, .mg-site .chapter__statement, .mg-site .deliverables-note { text-shadow: 0 0 3px rgba(0, 0, 0, 0.45), 0 1px 14px rgba(0, 0, 0, 0.5); }
+.mg-site .chapter__label, .mg-site .sec-head .chapter__subtitle, .mg-site .deliverables-note { color: #fff; }
+.mg-site .sec-head .chapter__subtitle, .mg-site .chapter__statement { text-shadow: 0 0 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(0, 0, 0, 0.5), 0 0 16px rgba(0, 0, 0, 0.4); }
+/* Clear glass lets the bright window through: a soft halo hugs the
+   letters so the panel itself can stay transparent. */
+.mg-site .glass, .mg-site .glass-inner, .mg-site .contrast__col, .mg-site .hero-card, .mg-site .btn--frost, .mg-site .btn--cta-pulse { text-shadow: 0 0 3px rgba(0, 0, 0, 0.4), 0 0 10px rgba(0, 0, 0, 0.3); }
+.mg-site main .btn--accent { text-shadow: none; }
 .mg-site .nowrap { white-space: nowrap; }
 .mg-site .chapter { padding-block: 1.6rem; border: 0; background: none; font-family: var(--mg-font); }
 .mg-site .chapter > .container { padding-inline: var(--site-gutter); }
@@ -227,9 +240,9 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
   padding: 0.35rem 0.6rem 0.6rem;
   border: 1px solid var(--mg-glass-border);
   border-radius: 1.15rem;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.58);
-  -webkit-backdrop-filter: blur(28px) saturate(125%);
-  backdrop-filter: blur(28px) saturate(125%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.3);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
   box-shadow: var(--mg-glass-shadow);
   color: var(--mg-text);
   font-family: var(--mg-font);
@@ -250,9 +263,10 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 .video-float__controls button:hover { background: rgba(16, 15, 14, 0.85); }
 .video-float__controls button:first-child { margin-right: auto; }
 @media (max-width: 767px) {
-  .video-float { right: calc(0.75rem + env(safe-area-inset-right)); bottom: calc(4.4rem + env(safe-area-inset-bottom)); width: 14.5rem; padding: 0 0.45rem 0.45rem; background: linear-gradient(160deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.78); -webkit-backdrop-filter: var(--mg-glass-blur); backdrop-filter: var(--mg-glass-blur); }
+  .video-float { right: calc(0.75rem + env(safe-area-inset-right)); width: 14.5rem; padding: 0 0.45rem 0.45rem; }
   .video-float__title { font-size: 0.88rem; }
 }
+@media (max-width: 639px) { .video-float { bottom: calc(4.1rem + env(safe-area-inset-bottom)); } }
 @media (max-height: 480px) { .video-float { width: 13rem; } }
 @media (prefers-reduced-motion: reduce) { .video-float { transform: none; transition: none; } }
 
@@ -312,7 +326,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
   .mg-site .carousel-nav__dots i { width: 0.4rem; height: 0.4rem; border-radius: 999px; background: rgba(255, 255, 255, 0.28); transition: width 0.2s var(--mg-ease), background-color 0.2s var(--mg-ease); }
   .mg-site .carousel-nav__dots i.is-on { width: 1.4rem; background: var(--site-blue); }
   .mg-site .carousel-nav__btns { display: flex; gap: 0.5rem; }
-  .mg-site .carousel-nav button { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--mg-glass-border); border-radius: 999px; background: rgba(24, 22, 20, 0.5); color: var(--mg-text); touch-action: manipulation; }
+  .mg-site .carousel-nav button { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--mg-glass-border); border-radius: 999px; background: rgba(24, 22, 20, 0.28); color: var(--mg-text); touch-action: manipulation; }
   .mg-site .carousel-nav button[aria-disabled="true"] { opacity: 0.4; }
   .mg-site .carousel-nav svg { width: 1.1rem; height: 1.1rem; }
   /* Inside a panel the panel dissolves: its cards become the glass. */
@@ -358,7 +372,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 .mg-site .contrast { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; align-items: stretch; margin-top: 1.1rem; }
 .mg-site .contrast__col { padding: 1rem 0.95rem 1.1rem; border-radius: var(--mg-radius); }
 /* "Before" is thin, flat and dashed; "after" is full glass with blue. */
-.mg-site .contrast__col--before { border: 1px dashed rgba(255, 255, 255, 0.22); background: rgba(24, 22, 20, 0.42); }
+.mg-site .contrast__col--before { border: 1px dashed rgba(255, 255, 255, 0.34); background: rgba(24, 22, 20, 0.16); }
 .mg-site .contrast__col--after { border-color: rgba(188, 214, 255, 0.4); background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.3) 0%, rgba(138, 171, 202, 0.08) 65%), var(--mg-glass-tint); }
 .mg-site .contrast__label { font-family: var(--mg-font); font-size: 0.76rem; font-weight: 500; letter-spacing: 0.12em; color: var(--muted); }
 .mg-site .contrast__col--after .contrast__label { color: var(--site-blue-soft); }
@@ -422,7 +436,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 .mg-site .site-footer { isolation: isolate; margin-top: 1rem; overflow: hidden; border-top: 1px solid var(--mg-glass-border); font-family: var(--mg-font); }
 /* The clip is already blurred, so no live filter runs over the video. */
 .mg-site .site-footer__video { z-index: -2; filter: none; transform: none; }
-.mg-site .site-footer::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(20, 19, 18, 0.88) 0%, rgba(20, 19, 18, 0.74) 100%); }
+.mg-site .site-footer::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(20, 19, 18, 0.62) 0%, rgba(20, 19, 18, 0.48) 100%); }
 .mg-site .site-footer__brand { max-width: 72rem; margin-inline: auto; padding: 1.5rem var(--site-gutter) calc(0.75rem + env(safe-area-inset-bottom)); }
 .mg-site .site-footer__card { padding: 1.35rem 1.2rem; }
 .mg-site .site-footer__brand-top { gap: 0.35rem; }
@@ -444,16 +458,9 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 }
 
 /* ------------------------------ WhatsApp -------------------------- */
-.mg-site .whatsapp-float__bubble { border: 1px solid var(--mg-glass-border-strong); background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.72); -webkit-backdrop-filter: var(--mg-glass-blur); backdrop-filter: var(--mg-glass-blur); box-shadow: var(--mg-glass-shadow); }
-.mg-site .whatsapp-float__text { font-family: var(--mg-font); color: var(--mg-text); }
-.mg-site .whatsapp-float__icon { border: 1px solid rgba(255, 255, 255, 0.4); color: #10151a; }
+/* The button is the original one from styles.css, always with its photo
+   and text; only the focus ring changes, to show on the dark photo. */
 .mg-site .whatsapp-float:focus-visible .whatsapp-float__icon { outline-color: #fff; }
-.is-scrolled .whatsapp-float:not(:hover):not(:focus-visible) .whatsapp-float__bubble { display: none; }
-/* Phones: only the round button, so it never covers a card's text. */
-@media (max-width: 767px) {
-  .mg-site .whatsapp-float__bubble { display: none; }
-  .mg-site .whatsapp-float__icon { width: 3rem; height: 3rem; }
-}
 
 /* ------------------------------- Reveal --------------------------- */
 /* A finished reveal releases its layer; left on, will-change would keep
@@ -469,9 +476,9 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 
 /* --------------------- Progressive enhancement -------------------- */
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .mg-site .glass, .mg-site .site-header, .mg-site .hero-card, .mg-site .whatsapp-float__bubble, .mg-site .panel > .cards > .glass-inner { background: var(--mg-glass-fallback); }
+  .mg-site .glass, .mg-site .site-header, .mg-site .hero-card, .mg-site .panel > .cards > .glass-inner { background: var(--mg-glass-fallback); }
   .video-float { background: rgba(24, 22, 20, 0.96); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .mg-site .glass, .mg-site .site-header, .mg-site .hero-card, .mg-site .whatsapp-float__bubble, .mg-site .panel > .cards > .glass-inner, .mg-site .video-float { background: #1f1d1b; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mg-site .glass, .mg-site .site-header, .mg-site .hero-card, .mg-site .panel > .cards > .glass-inner, .mg-site .video-float { background: #1f1d1b; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
