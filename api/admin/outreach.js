@@ -76,6 +76,7 @@ const STATUS = {
   window_closed: 409,
   sending_disabled: 409,
   sync_unavailable: 409,
+  nothing_to_undo: 409,
   sync_already_requested: 409,
   invalid_sync_type: 400,
   simulation_disabled: 403,
@@ -127,6 +128,7 @@ module.exports = async (req, res) => {
     }
     if (m === "GET" && r === "batches") return reply(await outreach.listBatchGroups(session, q.offset, q.limit));
     if (m === "GET" && r === "batch") return reply(await outreach.getBatchGroup(session, q.id));
+    if (m === "POST" && r === "batch-undo") return reply(await outreach.undoImport(session, body.id, body.confirm === true));
     if (m === "POST" && r === "import") {
       if (!manager) return reply({ error: "forbidden" });
       if (typeof body.text !== "string" || body.text.length > MAX_IMPORT_CHARS) return reply({ error: "invalid_file" });

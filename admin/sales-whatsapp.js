@@ -86,6 +86,7 @@
 
   var ERRORS = {
     forbidden: "No tienes permiso para esta acción.",
+    nothing_to_undo: "No hay prospectos sin trabajar en este lote.",
     not_found: "No se encontró el registro.",
     version_conflict: "Alguien cambió este prospecto. Se recargó la versión actual.",
     authorization_required: "Elige la base de autorización para contactar antes de aprobar.",
@@ -440,6 +441,58 @@
     body.innerHTML = '<div class="admin-table-wrap"><table class="admin-table sw-table"><thead><tr>' + TABLE_HEAD + "</tr></thead><tbody></tbody></table></div>";
     var tb = body.querySelector("tbody");
     items.forEach(function (p) { tb.appendChild(prospectRow(p)); });
+    if (isManager() && id !== "_legacy") {
+      var foot = document.createElement("div");
+      foot.className = "sw-batch__foot";
+      foot.innerHTML = '<button type="button" class="admin-btn admin-btn--ghost mg-btn-danger sw-undo-btn">Deshacer importación</button>';
+      foot.querySelector("button").addEventListener("click", function () { openUndo(id); });
+      body.appendChild(foot);
+    }
+  }
+
+  var KEEP_REASONS = {
+    in_progress: "ya fue aprobado, asignado o vinculado al CRM",
+    reviewed: "ya fue revisado y rechazado",
+    whatsapp: "tiene actividad de WhatsApp",
+    do_not_contact: "tiene «No contactar» registrado",
+  };
+
+  // Two steps: the server reports what it would remove, then the person confirms.
+  function openUndo(id) {
+    var g = state.groups.filter(function (x) { return x.id === id; })[0] || {};
+    var body = modal("sw-undo-modal", "Deshacer importación");
+    body.innerHTML = '<p class="sw-sub">Revisando el lote…</p>';
+    call("batch-undo", "POST", { id: id, confirm: false }).then(function (res) {
+      if (!res.ok) { body.innerHTML = '<p class="sw-err">' + esc(errText(res)) + "</p>"; return; }
+      var plan = res.data.plan;
+      var keep = plan.keep || [];
+      body.innerHTML =
+        "<p><strong>" + esc(plan.name || g.name || "") + "</strong></p>" +
+        (plan.removable
+          ? "<p>Se eliminarán <b>" + plural(plan.removable, "prospecto", "prospectos") + "</b> que entraron con este archivo y nadie ha trabajado todavía. Los negocios que ya existían antes de esta importación no se tocan.</p>"
+          : "<p>No hay nada que eliminar: todos los prospectos de este lote ya tienen trabajo.</p>") +
+        (keep.length
+          ? '<h4 class="sw-h4">Se conservan ' + keep.length + "</h4><ul class=\"sw-list\">" + keep.map(function (k) { return "<li>" + esc(k.name) + ' <span class="sw-sub">· ' + esc(KEEP_REASONS[k.reason] || k.reason) + "</span></li>"; }).join("") + "</ul>"
+          : "") +
+        (plan.removable ? '<p class="sw-warn">Esta acción no se puede deshacer. Quedará registrada en la auditoría.</p>' : "") +
+        '<div class="admin-btn-row">' +
+          '<button type="button" class="admin-btn admin-btn--ghost" id="sw-undo-cancel">Cancelar</button>' +
+          (plan.removable ? '<button type="button" class="admin-btn mg-btn-danger" id="sw-undo-go">Eliminar ' + plural(plan.removable, "prospecto", "prospectos") + "</button>" : "") +
+        "</div>";
+      body.querySelector("#sw-undo-cancel").addEventListener("click", function () { document.getElementById("sw-undo-modal").hidden = true; });
+      var go = body.querySelector("#sw-undo-go");
+      if (go) go.addEventListener("click", function () {
+        go.disabled = true;
+        call("batch-undo", "POST", { id: id, confirm: true }).then(function (r2) {
+          if (!r2.ok) { go.disabled = false; toast(errText(r2), "error"); return; }
+          document.getElementById("sw-undo-modal").hidden = true;
+          toast(plural(r2.data.removed, "prospecto eliminado", "prospectos eliminados") + (r2.data.kept ? " · " + r2.data.kept + " conservados" : " · lote eliminado"), "success");
+          delete state.batchItems[id];
+          if (r2.data.batchDeleted) delete state.openBatches[id];
+          loadAstra();
+        });
+      });
+    });
   }
 
   function toggleBatch(id) {
@@ -559,6 +612,7 @@
     contacted_verified: "Contacto verificado por WhatsApp", stage_changed: "Etapa cambiada", authorization_set: "Autorización registrada",
     authorization_revoked: "Autorización retirada", do_not_contact_set: "Marcado «No contactar»", do_not_contact_cleared: "Quitado «No contactar»",
     classified: "Respuesta clasificada", classification_corrected: "Clasificación corregida",
+    import_undone: "Eliminado al deshacer la importación",
   };
   function auditLine(a) {
     var d = a.data || {};
@@ -569,6 +623,7 @@
     else if (a.action === "rejected") extra = d.reason || "";
     else if (a.action === "classified" || a.action === "classification_corrected") extra = d.label + (d.source ? " · " + d.source : "");
     else if (a.action === "marked_contacted") extra = d.note || "";
+    else if (a.action === "import_undone") extra = d.batchName || "";
     if (d.simulated) extra += " (simulación)";
     return '<li><div><b>' + esc(ACTIONS[a.action] || a.action) + "</b>" + (extra ? " · " + esc(extra) : "") + "</div><small>" + esc(fmtDateTime(a.at) + " · " + a.by) + "</small></li>";
   }

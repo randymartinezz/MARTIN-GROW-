@@ -183,3 +183,77 @@ test("the API never lets a client mark an import as agent sync", async () => {
   const bad = await call(api, { method: "GET", query: { r: "batch", id: "../x" }, cookie: owner });
   assert.equal(bad.status, 404);
 });
+
+async function undo(cookie, id, confirm) {
+  return call(api, { method: "POST", query: { r: "batch-undo" }, body: { id, confirm }, cookie });
+}
+
+test("undo import: preview first, then removes only untouched prospects of that file", async () => {
+  const owner = await staff("randy", "owner");
+  await staff("ana", "sales");
+  // An earlier import that the second file repeats: must survive the undo.
+  const first = await importFile(owner, { text: csv(["Previo Uno"]), batchName: "Antes" });
+  const b = await importFile(owner, { text: csv(["Undo Uno", "Undo Dos", "Undo Tres", "Undo Cuatro"]) + "\nPrevio Uno,Restaurante,Bávaro,,8095550000,https://previouno.example,70", batchName: "Error" });
+  assert.equal(b.counts.imported, 4);
+  assert.equal(b.counts.duplicates, 1);
+  const [u1, u2, u3] = b.report.map((l) => l.id);
+  // u1 approved + assigned; u2 rejected; u3 do-not-contact; u4 untouched.
+  let p = await outreach.getProspect(u1);
+  const ok = await call(api, { method: "POST", query: { r: "review" }, body: { id: u1, version: p.version, decision: "approve", basis: "opt_in" }, cookie: owner });
+  await call(api, { method: "POST", query: { r: "assign" }, body: { id: u1, version: ok.data.prospect.version, owner: "ana" }, cookie: owner });
+  p = await outreach.getProspect(u2);
+  await call(api, { method: "POST", query: { r: "review" }, body: { id: u2, version: p.version, decision: "reject", reason: "x" }, cookie: owner });
+  p = await outreach.getProspect(u3);
+  await call(api, { method: "PATCH", query: { r: "authorization" }, body: { id: u3, version: p.version, doNotContact: true, reason: "Pidió no escribir" }, cookie: owner });
+
+  const ana = "mg_admin_session=tok-ana";
+  assert.equal((await undo(ana, b.batch.id, false)).status, 403);
+
+  const total = await store.cmd(["zcard", "ob:prospects"]);
+  const dry = await undo(owner, b.batch.id, false);
+  assert.equal(dry.status, 200);
+  assert.equal(dry.data.dryRun, true);
+  assert.equal(dry.data.plan.removable, 1);
+  assert.deepEqual(dry.data.plan.keep.map((k) => k.reason).sort(), ["do_not_contact", "in_progress", "reviewed"]);
+  assert.equal(await store.cmd(["zcard", "ob:prospects"]), total);
+
+  const go = await undo(owner, b.batch.id, true);
+  assert.equal(go.status, 200);
+  assert.equal(go.data.removed, 1);
+  assert.equal(go.data.kept, 3);
+  assert.equal(go.data.batchDeleted, false);
+  assert.equal(await store.cmd(["zcard", "ob:prospects"]), total - 1);
+  assert.equal(await outreach.getProspect(b.report[3].id), null);
+  assert.ok(await outreach.getProspect(first.report[0].id), "earlier import untouched");
+  assert.ok(await outreach.getProspect(u1));
+
+  const g = (await batches(owner)).batches.find((x) => x.id === b.batch.id);
+  assert.equal(g.counts.visible, 3);
+  assert.equal(g.undo.removed, 1);
+  const log = await call(api, { method: "GET", query: { r: "audit" }, cookie: owner });
+  assert.ok(log.data.audit.some((a) => a.action === "import_undone" && a.business === "Undo Cuatro"));
+
+  // The removed business can be imported again: its duplicate keys were freed.
+  const again = await importFile(owner, { text: csv(["Undo Cuatro"]), batchName: "Reintento" });
+  assert.equal(again.counts.imported, 1);
+  // Nothing left to remove now.
+  assert.equal((await undo(owner, b.batch.id, true)).status, 409);
+});
+
+test("undo of a fully untouched import deletes the batch; WhatsApp activity blocks removal", async () => {
+  const owner = await staff("randy", "owner");
+  const b = await importFile(owner, { text: csv(["Limpio Uno", "Limpio Dos"]), batchName: "Limpio" });
+  const p2 = await outreach.getProspect(b.report[1].id);
+  await store.cmd(["set", "wa:conv:phone:" + p2.waNumber, "wc-test"]);
+  const go = await undo(owner, b.batch.id, true);
+  assert.equal(go.data.removed, 1);
+  assert.equal(go.data.plan.keep[0].reason, "whatsapp");
+  await store.cmd(["del", "wa:conv:phone:" + p2.waNumber]);
+  const last = await undo(owner, b.batch.id, true);
+  assert.equal(last.data.batchDeleted, true);
+  assert.equal(await store.cmd(["get", "ob:batch:" + b.batch.id]), null);
+  assert.deepEqual((await batches(owner)).batches, []);
+  assert.equal(await store.cmd(["zcard", "ob:prospects"]), 0);
+  assert.equal((await undo(owner, b.batch.id, false)).status, 404);
+  assert.equal((await undo(owner, "_legacy", false)).status, 404);
+});

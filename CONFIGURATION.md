@@ -235,6 +235,15 @@ assigned to them. Prospects imported before batches were indexed appear in
 never changes the prospects. A future direct Astra Agent sync would reuse the
 same batch records (method `agent_sync`); it is not enabled.
 
+**Deshacer importación** (owner/manager, inside an expanded batch) first shows
+what it would do, then removes only the prospects from that file that nobody
+has worked on: still pending approval, no owner, no CRM link, no WhatsApp
+activity and no "do not contact" record. Approved, assigned, contacted or
+rejected ones stay. Businesses that already existed were never part of the
+batch, so they are not touched. Each removal is kept in the audit log and
+frees the duplicate keys, so the business can be imported again. When
+nothing is left, the batch record is deleted too.
+
 ### 8.2 Web Push (free)
 
 1. Generate a VAPID key pair once, on your own computer:

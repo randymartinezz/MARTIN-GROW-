@@ -625,6 +625,7 @@ function batchSummary(session, b, list) {
     out.createdBy = b.createdBy;
     out.filename = b.filename || "";
     out.importReport = { total: b.counts.total, duplicates: b.counts.duplicates, invalid: b.counts.invalid };
+    out.undo = b.undo || null;
   }
   return out;
 }
@@ -679,6 +680,79 @@ async function getBatchGroup(session, id) {
   if (b.legacy) b.createdAt = list.reduce((m, p) => (!m || p.createdAt < m ? p.createdAt : m), null);
   list.sort((a, c) => (c.score || 0) - (a.score || 0) || (a.createdAt < c.createdAt ? -1 : 1));
   return { batch: batchSummary(session, b, list), prospects: list.map((p) => view(session, p)) };
+}
+
+/* --------------------------- Undo an import --------------------------- */
+
+// Why a prospect from the batch is kept when the import is undone. Only
+// prospects nobody has worked on are removed; anything with a decision,
+// an owner, a CRM link, a WhatsApp trace or a do-not-contact record stays.
+async function undoBlocker(p) {
+  if (p.stage === "rejected") return "reviewed";
+  if (p.stage !== "pending_approval") return "in_progress";
+  if (p.owner || p.contactId) return "in_progress";
+  if (p.chatOpenedAt || p.contactedAt || p.lastInboundAt || p.classification) return "whatsapp";
+  if (p.doNotContact) return "do_not_contact";
+  if (p.waNumber && (await cmd(["exists", "wa:conv:phone:" + p.waNumber]))) return "whatsapp";
+  return null;
+}
+
+async function undoPlan(batchId) {
+  const ids = (await cmd(["zrange", "ob:batchitems:" + batchId, "0", "-1"])) || [];
+  const all = (await Promise.all(ids.map((id) => getProspect(id)))).filter((p) => p && p.batchId === batchId);
+  const remove = [];
+  const keep = [];
+  for (const p of all) {
+    const reason = await undoBlocker(p);
+    if (reason) keep.push({ id: p.id, name: p.business.name, stage: p.stage, reason });
+    else remove.push(p);
+  }
+  return { remove, keep };
+}
+
+// Owner/manager. confirm=false only reports what would happen. Removes the
+// batch's untouched prospects and frees their duplicate keys, so the same
+// businesses can be imported again. Businesses that already existed before
+// this file were reported as duplicates at import and never joined it.
+async function undoImport(session, batchId, confirm) {
+  if (!isManager(session)) return { error: "forbidden" };
+  batchId = String(batchId || "");
+  if (!ID_PATTERN.test(batchId)) return { error: "not_found" };
+  await ensureBatchIndex();
+  const b = await getJson("ob:batch:" + batchId);
+  if (!b) return { error: "not_found" };
+  const plan = await undoPlan(batchId);
+  const summary = { batchId, name: b.name, removable: plan.remove.length, kept: plan.keep.length, keep: plan.keep };
+  if (!confirm) return { dryRun: true, plan: summary };
+  if (!plan.remove.length) return { error: "nothing_to_undo", plan: summary };
+
+  const by = session.username;
+  const removed = [];
+  for (const p of plan.remove) {
+    // Re-read right before deleting: someone may have acted on it meanwhile.
+    const cur = await getProspect(p.id);
+    if (!cur || (await undoBlocker(cur))) continue;
+    for (const k of matchKeys({ name: cur.business.name, domain: cur.business.domain, waNumber: cur.waNumber, phone: cur.business.phone })) {
+      if ((await cmd(["get", k.key])) === cur.id) await cmd(["del", k.key]);
+    }
+    await cmd(["zrem", "ob:prospects", cur.id]);
+    await cmd(["zrem", "ob:batchitems:" + batchId, cur.id]);
+    await cmd(["del", "ob:prospect:" + cur.id]);
+    // The global audit log keeps the record; the per-prospect history goes.
+    await audit(cur, "import_undone", by, { batchId, batchName: b.name });
+    await cmd(["del", "ob:history:" + cur.id]);
+    removed.push(cur.id);
+  }
+  const left = (await cmd(["zcard", "ob:batchitems:" + batchId])) || 0;
+  if (!left) {
+    await cmd(["del", "ob:batch:" + batchId]);
+    await cmd(["del", "ob:batchitems:" + batchId]);
+    await cmd(["zrem", "ob:batches", batchId]);
+  } else {
+    b.undo = { at: new Date().toISOString(), by, removed: removed.length, kept: left };
+    await cmd(["set", "ob:batch:" + batchId, JSON.stringify(b)]);
+  }
+  return { removed: removed.length, kept: left, batchDeleted: !left, plan: summary };
 }
 
 /* ------------------------------ Access ------------------------------- */
@@ -1000,6 +1074,7 @@ module.exports = {
   listBatches,
   listBatchGroups,
   getBatchGroup,
+  undoImport,
   ensureBatchIndex,
   getProspect,
   listProspects,
