@@ -306,3 +306,17 @@ connects the corporate number to Cloud API.
 Rules-based suggestions work for free. To use Claude instead, set
 `WA_CLASSIFIER=ai` and `ANTHROPIC_API_KEY`. If the AI call fails, the rules
 result is used and labeled as such.
+
+### 8.5 Astra → Pipeline (works now, nothing to configure)
+
+Importing, approving, assigning or opening WhatsApp never
+creates an opportunity. *Marcar como contactado* (or choosing *Contactado* in
+the stage list) is the first point that touches the pipeline
+(`api/_lib/contact-pipeline.js`): with no open deal it creates one in
+*Contacto iniciado* (owner = the Astra salesperson, source `astra`, last contact
+= today); an open deal in *Nuevo lead* moves to *Contacto iniciado*; later stages
+are kept. Value, notes, follow-up date, next action and owner are never
+overwritten. The step runs before Astra changes and is keyed by the prospect, so
+retries and double clicks never create a second deal. Future verified sends
+(WhatsApp Cloud API, connected email) can call the same function with their own
+channel; they are not wired yet.

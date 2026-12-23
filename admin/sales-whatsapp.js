@@ -88,6 +88,10 @@
     forbidden: "No tienes permiso para esta acción.",
     nothing_to_undo: "No hay prospectos sin trabajar en este lote.",
     not_found: "No se encontró el registro.",
+    contact_in_progress: "Ya se está registrando este contacto. Espera un momento.",
+    not_assigned: "El prospecto no tiene responsable asignado.",
+    crm_contact_missing: "El prospecto no tiene contacto en el CRM. Vuelve a asignarlo.",
+    pipeline_opp_busy: "El Pipeline está ocupado con este contacto. Inténtalo de nuevo.",
     version_conflict: "Alguien cambió este prospecto. Se recargó la versión actual.",
     authorization_required: "Elige la base de autorización para contactar antes de aprobar.",
     invalid_owner: "Elige un responsable activo.",
@@ -111,8 +115,12 @@
   };
   function errText(res) {
     var e = res && res.data && res.data.error;
+    if (!ERRORS[e] && /^pipeline_/.test(e || "")) return "No se pudo actualizar el Pipeline. El prospecto no cambió; inténtalo de nuevo.";
     return ERRORS[e] || "No se pudo completar (" + (e || res.status) + ").";
   }
+
+  var PIPELINE_OK = "Contacto registrado y oportunidad actualizada en Pipeline.";
+  var OPP_STAGE_LABELS = { nuevo_lead: "Nuevo lead", contacto_iniciado: "Contacto iniciado", llamada_agendada: "Llamada agendada", propuesta_enviada: "Propuesta enviada", negociacion: "Negociación", ganado: "Ganado", perdido: "Perdido" };
 
   var BLOCK_REASONS = {
     no_phone: "Sin número de WhatsApp válido.",
@@ -616,6 +624,7 @@
     classified: "Respuesta clasificada", classification_corrected: "Clasificación corregida",
     import_undone: "Eliminado al deshacer la importación",
   };
+  ACTIONS.pipeline_linked = "Vinculado al Pipeline";
   function auditLine(a) {
     var d = a.data || {};
     var extra = "";
@@ -750,6 +759,7 @@
         '<p class="admin-hint">Se abre WhatsApp Web o Desktop con el chat y el texto escritos. No hace falta guardar el contacto. El envío lo haces tú en WhatsApp; abrirlo no cuenta como enviado.</p>' +
         (canMark ? '<div class="sw-inline"><input id="sw-contacted-note" maxlength="300" placeholder="Nota opcional" /><button type="button" class="admin-btn admin-btn--ghost" id="sw-contacted">Marcar como contactado</button></div>' : "") +
         (p.contactedAt ? '<p class="admin-hint">Contactado ' + esc(fmtDateTime(p.contactedAt)) + " · " + (p.contactedVia === "manual" ? "registro manual" : p.contactedVia === "api_echo" ? "verificado por WhatsApp" : "simulación de Preview") + "</p>" : "") +
+        (p.pipeline && p.pipeline.oppId ? '<p class="admin-hint">Pipeline: ' + esc(OPP_STAGE_LABELS[p.pipeline.stage] || "oportunidad") + ' · <a href="#/pipeline/' + esc(p.pipeline.oppId) + '" class="sw-opp-link">Ver oportunidad</a></p>' : "") +
         (p.chatOpenedAt && !p.contactedAt ? '<p class="admin-hint">WhatsApp abierto ' + esc(fmtDateTime(p.chatOpenedAt)) + ". Falta confirmar el envío.</p>" : "") +
         "</div>";
 
@@ -805,10 +815,12 @@
       });
     });
     on("sw-contacted", function () {
-      act("contacted", "POST", { id: p.id, version: p.version, note: body.querySelector("#sw-contacted-note").value }, "Marcado como contactado.");
+      act("contacted", "POST", { id: p.id, version: p.version, note: body.querySelector("#sw-contacted-note").value }, PIPELINE_OK);
     });
     on("sw-stage-save", function () {
-      act("stage", "PATCH", { id: p.id, version: p.version, stage: body.querySelector("#sw-stage-set").value, note: body.querySelector("#sw-stage-note").value }, "Etapa actualizada.");
+      act("stage", "PATCH", { id: p.id, version: p.version, stage: body.querySelector("#sw-stage-set").value, note: body.querySelector("#sw-stage-note").value }, "Etapa actualizada.").then(function (d) {
+        if (d && d.pipeline && !d.pipeline.repeated) toast(PIPELINE_OK, "success");
+      });
     });
     on("sw-auth-save", function () {
       act("authorization", "PATCH", { id: p.id, version: p.version, basis: body.querySelector("#sw-auth-basis").value || null }, "Autorización actualizada.");
@@ -822,6 +834,8 @@
       act("authorization", "PATCH", { id: p.id, version: p.version, doNotContact: false }, "Se quitó «No contactar».");
     });
     on("sw-go-conv", function () { document.getElementById("sw-prospect-modal").hidden = true; });
+    var oppLink = body.querySelector(".sw-opp-link");
+    if (oppLink) oppLink.addEventListener("click", function () { document.getElementById("sw-prospect-modal").hidden = true; });
     function simulate(kind) {
       call("simulate", "POST", { prospectId: p.id, kind: kind, text: body.querySelector("#sw-sim-text").value }).then(function (res) {
         if (!res.ok) { toast(errText(res), "error"); return; }

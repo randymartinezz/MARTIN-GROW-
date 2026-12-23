@@ -82,6 +82,11 @@ const STATUS = {
   simulation_disabled: 403,
   graph_error: 502,
   network_error: 502,
+  contact_in_progress: 409,
+  not_assigned: 409,
+  pipeline_opp_busy: 409,
+  pipeline_crm_contact_missing: 409,
+  crm_contact_missing: 409,
 };
 
 module.exports = async (req, res) => {

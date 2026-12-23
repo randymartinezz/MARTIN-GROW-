@@ -37,6 +37,7 @@ const crypto = require("crypto");
 const store = require("./store");
 const crm = require("./crm");
 const comms = require("./int-comms");
+const contactPipeline = require("./contact-pipeline");
 
 const STAGES = [
   "pending_approval",
@@ -952,25 +953,73 @@ async function openChat(session, id, body) {
   return { url: waLink(p.waNumber, text), prospect: view(session, p) };
 }
 
-// Manual confirmation by the salesperson that the message went out.
-async function markContacted(session, id, body) {
-  const { p, error, prospect } = await load(session, id, body.version);
-  if (error) return { error, prospect };
+// Manual confirmation by the salesperson that the message went out. This
+// is the first point where Astra touches the sales pipeline (see
+// contact-pipeline.js): import, approval, assignment and opening the chat
+// never do.
+//
+// Order, so a failure can't leave the two halves out of step:
+//   1. claim a short lock on the prospect (concurrent clicks get 409)
+//   2. pipeline transition (idempotent, keyed by the prospect id)
+//   3. only then the Astra stage moves to "contacted"
+// If 2 fails, Astra is unchanged and the person can retry. If 3 fails
+// after 2, a retry finds the stored pipeline result and just finishes 3.
+// A repeat after success returns the same result and changes nothing.
+const CONTACT_LOCK_SECONDS = 30;
+
+async function confirmFirstContact(session, id, body, via) {
+  const first = await load(session, id);
+  if (first.error) return { error: first.error };
+  let p = first.p;
   if (!canWork(session, p)) return { error: "forbidden" };
+  if (p.contactedAt && p.pipeline && p.pipeline.oppId) {
+    return { prospect: view(session, p), pipeline: Object.assign({}, p.pipeline, { repeated: true }) };
+  }
+  if (!versionOk(p, body.version)) return { error: "version_conflict", prospect: view(session, p) };
   if (["assigned", "contact_pending"].indexOf(p.stage) === -1) return { error: "invalid_stage" };
   if (!p.authorization || p.doNotContact) return { error: "contact_blocked" };
+  if (!p.owner) return { error: "not_assigned" };
+  if (!p.contactId) return { error: "crm_contact_missing" };
+
   const by = session.username;
-  const from = p.stage;
-  p.stage = "contacted";
-  p.contactedAt = new Date().toISOString();
-  p.contactedBy = by;
-  p.contactedVia = "manual";
-  touch(p, by);
-  await saveProspect(p);
-  const note = clean(body.note, 300);
-  await audit(p, "marked_contacted", by, { stageFrom: from, note, verified: false });
-  if (p.contactId) await crm.logActivity(p.contactId, "whatsapp_manual", by, { prospectId: p.id, text: "Marcado como contactado a mano" + (note ? ": " + note : "") + ". Registro manual, no verificado por la API." });
-  return { prospect: view(session, p) };
+  const lockKey = "ob:contactlock:" + p.id;
+  const token = genId("lk");
+  if ((await cmd(["set", lockKey, token, "NX", "EX", String(CONTACT_LOCK_SECONDS)])) !== "OK") return { error: "contact_in_progress" };
+  try {
+    const pipe = await contactPipeline.recordConfirmedContact({
+      eventKey: "astra:" + p.id,
+      contactId: p.contactId,
+      title: p.business.name,
+      owner: p.owner,
+      channel: "whatsapp_manual",
+      prospectId: p.id,
+      by,
+    });
+    if (pipe.error) return { error: "pipeline_" + pipe.error };
+
+    // Re-read: the lock keeps other confirmations out, not every edit.
+    p = await getProspect(p.id);
+    if (!p) return { error: "not_found" };
+    const from = p.stage;
+    if (["assigned", "contact_pending"].indexOf(p.stage) !== -1) p.stage = "contacted";
+    p.contactedAt = p.contactedAt || new Date().toISOString();
+    p.contactedBy = p.contactedBy || by;
+    p.contactedVia = p.contactedVia || "manual";
+    p.pipeline = { oppId: pipe.oppId, action: pipe.action, stage: pipe.stage, at: pipe.at };
+    touch(p, by);
+    await saveProspect(p);
+    const note = clean(body.note, 300);
+    await audit(p, via === "stage" ? "stage_changed" : "marked_contacted", by, via === "stage" ? { from, to: p.stage, note } : { stageFrom: from, note, verified: false });
+    await audit(p, "pipeline_linked", by, { oppId: pipe.oppId, action: pipe.action, stage: pipe.stage, channel: pipe.channel });
+    await crm.logActivity(p.contactId, "whatsapp_manual", by, { prospectId: p.id, text: "Marcado como contactado a mano" + (note ? ": " + note : "") + ". Registro manual, no verificado por la API." });
+    return { prospect: view(session, p), pipeline: p.pipeline };
+  } finally {
+    if ((await cmd(["get", lockKey])) === token) await cmd(["del", lockKey]);
+  }
+}
+
+async function markContacted(session, id, body) {
+  return confirmFirstContact(session, id, body || {}, "button");
 }
 
 async function setStage(session, id, body) {
@@ -981,6 +1030,11 @@ async function setStage(session, id, body) {
   if (MANUAL_STAGES.indexOf(stage) === -1) return { error: "invalid_stage" };
   if (["pending_approval", "approved", "rejected"].indexOf(p.stage) !== -1) return { error: "not_assigned" };
   if (stage === p.stage) return { prospect: view(session, p) };
+  // Choosing "Contactado" before any confirmed contact is the same
+  // confirmation as the button, pipeline included.
+  if (stage === "contacted" && !p.contactedAt && ["assigned", "contact_pending"].indexOf(p.stage) !== -1) {
+    return confirmFirstContact(session, id, body, "stage");
+  }
   const by = session.username;
   const from = p.stage;
   p.stage = stage;

@@ -452,6 +452,9 @@ module.exports = async (req, res) => {
         body.owner = String(body.owner).toLowerCase();
       } else body.owner = null;
       body.source = "manual";
+      // Set only by the confirmed-contact transition, never from the form.
+      delete body.contactChannel;
+      delete body.astraProspectId;
       const result = await pipeline.createOpp(contact.id, body, session.username);
       if (result.error) {
         res.status(result.error === "open_opportunity_exists" ? 409 : 400).json(result);

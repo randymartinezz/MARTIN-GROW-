@@ -113,6 +113,8 @@ async function createOpp(contactId, fields, by) {
   if (!close.ok) return { error: "invalid_date" };
   const follow = parseDate(fields.nextFollowUpAt === undefined ? null : fields.nextFollowUpAt);
   if (!follow.ok) return { error: "invalid_date" };
+  const last = parseDate(fields.lastContactAt === undefined ? null : fields.lastContactAt);
+  if (!last.ok) return { error: "invalid_date" };
 
   const id = genId();
   if (CLOSED.indexOf(stage) === -1) {
@@ -130,12 +132,14 @@ async function createOpp(contactId, fields, by) {
     currency: CURRENCIES.indexOf(fields.currency) !== -1 ? fields.currency : "USD",
     owner: fields.owner || contact.owner || null,
     expectedCloseDate: close.value,
-    lastContactAt: null,
+    lastContactAt: last.value,
     nextFollowUpAt: follow.value,
     nextAction: cleanText(fields.nextAction, 160) || "",
     lostReason: "",
     source: fields.source || "manual",
     projectClientId: null,
+    contactChannel: fields.contactChannel || null,
+    astraProspectId: fields.astraProspectId || null,
     createdAt: fields.createdAt || now,
     updatedAt: now,
     updatedBy: by,
@@ -357,4 +361,5 @@ module.exports = {
   ensureOpenOppForApplication,
   updateOpp,
   summarize,
+  todayIso,
 };
