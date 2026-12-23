@@ -19,7 +19,12 @@
     });
   }
 
-  function show(el) { if (el) el.hidden = false; }
+  function show(el) {
+    var wasHidden = el.hidden;
+    el.hidden = false;
+    // On phones the dialog is its own scroller: always open it at the top.
+    if (wasHidden && el.classList.contains("admin-modal-backdrop")) el.querySelector(".admin-modal").scrollTop = 0;
+  }
   function hide(el) { if (el) el.hidden = true; }
 
   /* ------------------------------- Auth ------------------------------- */
@@ -110,6 +115,7 @@
   }
   menuOpenBtn.addEventListener("click", function () { setDrawer(true); });
   scrim.addEventListener("click", function () { setDrawer(false); });
+  document.getElementById("mg-menu-close").addEventListener("click", function () { setDrawer(false); menuOpenBtn.focus(); });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     if (!userMenu.hidden) setUserMenu(false);
@@ -3342,6 +3348,15 @@
   document.getElementById("appt-complete").addEventListener("click", function () {
     api("/api/admin/crm?r=appointment", { method: "PATCH", body: JSON.stringify({ id: currentAppt.uuid, version: currentAppt.version, action: "complete" }) })
       .then(function (res) { afterAppt(res, "Reunión marcada como realizada."); });
+  });
+
+  // Every dialog is announced as one, named by its title.
+  Array.prototype.forEach.call(document.querySelectorAll(".admin-modal"), function (m, i) {
+    var title = m.querySelector(".admin-modal__title");
+    if (!title.id) title.id = "admin-modal-title-" + i;
+    m.setAttribute("role", "dialog");
+    m.setAttribute("aria-modal", "true");
+    m.setAttribute("aria-labelledby", title.id);
   });
 
   // Escape closes the top-most open dialog.

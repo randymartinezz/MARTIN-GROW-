@@ -143,15 +143,17 @@
       el.className = "admin-modal-backdrop";
       el.id = id;
       el.hidden = true;
-      el.innerHTML = '<div class="admin-modal admin-card' + (wide ? " admin-modal--wide" : "") + '" role="dialog" aria-modal="true">' +
-        '<div class="admin-modal__head"><div class="admin-modal__title"></div><button type="button" class="admin-modal__close" aria-label="Cerrar">✕</button></div>' +
+      el.innerHTML = '<div class="admin-modal admin-card' + (wide ? " admin-modal--wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="' + id + '-title">' +
+        '<div class="admin-modal__head"><div class="admin-modal__title" id="' + id + '-title"></div><button type="button" class="admin-modal__close" aria-label="Cerrar">✕</button></div>' +
         '<div class="sw-modal-body"></div></div>';
       document.body.appendChild(el);
       el.querySelector(".admin-modal__close").addEventListener("click", function () { el.hidden = true; });
       el.addEventListener("click", function (e) { if (e.target === el) el.hidden = true; });
     }
     el.querySelector(".admin-modal__title").textContent = title;
+    var wasHidden = el.hidden;
     el.hidden = false;
+    if (wasHidden) el.querySelector(".admin-modal").scrollTop = 0;
     return el.querySelector(".sw-modal-body");
   }
 
@@ -411,16 +413,22 @@
     if (astraRoot().getAttribute("data-ready")) renderProspects();
   }
 
+  // A save that finishes after the dialog was closed must not reopen it.
+  function prospectIsOpen() {
+    var el = document.getElementById("sw-prospect-modal");
+    return Boolean(state.openProspectId && el && !el.hidden);
+  }
+
   function act(r, method, payload, okMsg) {
     return call(r, method, payload).then(function (res) {
       if (!res.ok) {
         toast(errText(res), "error");
-        if (res.data && res.data.error === "version_conflict" && state.openProspectId) openProspect(state.openProspectId);
+        if (res.data && res.data.error === "version_conflict" && prospectIsOpen()) openProspect(state.openProspectId);
         return null;
       }
       if (res.data.prospect) { replaceProspect(res.data.prospect); }
       if (okMsg) toast(okMsg, "success");
-      if (state.openProspectId && res.data.prospect) openProspect(state.openProspectId);
+      if (prospectIsOpen() && res.data.prospect) openProspect(state.openProspectId);
       return res.data;
     });
   }
@@ -547,7 +555,7 @@
         if (w) w.location.href = res.data.url; else window.location.href = res.data.url;
         replaceProspect(res.data.prospect);
         toast("WhatsApp abierto. Cuando lo envíes, márcalo como contactado.", "success");
-        openProspect(p.id);
+        if (prospectIsOpen()) openProspect(p.id);
       });
     });
     on("sw-contacted", function () {
