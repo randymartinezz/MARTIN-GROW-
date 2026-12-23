@@ -108,14 +108,18 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
    is the original one in styles.css; only its surface is the glass. */
 .mg-site .site-header {
   padding-top: env(safe-area-inset-top);
-  border-bottom: 1px solid var(--mg-glass-border);
-  background: var(--mg-glass-bg);
-  -webkit-backdrop-filter: var(--mg-glass-blur);
-  backdrop-filter: var(--mg-glass-blur);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 32px -28px rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid var(--mg-glass-border-strong);
+  /* Lighter than the panels: a white tint instead of the dark one. The
+     low contrast() keeps bright cards passing behind from washing out
+     the white logo. */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.1) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%) contrast(0.55) brightness(0.92);
+  backdrop-filter: blur(14px) saturate(150%) contrast(0.55) brightness(0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .mg-site .nav .brand-logo-plate { padding-inline: 0; background: none; }
-.mg-site .nav__tagline { font-family: var(--mg-font); font-size: 0.72rem; color: var(--muted); }
+.mg-site .nav .brand-logo { filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.35)); }
+.mg-site .nav__tagline { font-family: var(--mg-font); font-size: 0.72rem; color: var(--muted); text-shadow: 0 0 6px rgba(0, 0, 0, 0.45); }
 @media (max-width: 639px) { .mg-site .nav__tagline { font-size: 0.66rem; line-height: 1.3; white-space: normal; max-width: 9.5rem; } }
 
 /* -------------------------------- Hero ---------------------------- */
