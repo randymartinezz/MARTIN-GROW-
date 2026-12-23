@@ -352,17 +352,25 @@ function matchKeys(f) {
   return keys;
 }
 
-const KIND_LABEL = { name: "nombre", domain: "dominio web", phone: "teléfono" };
+const KIND_LABEL = { name: "nombre", domain: "dominio web", phone: "teléfono", email: "email" };
 
 // Existing prospect or CRM record matching any key. Returns [{in, kind, id}].
-async function findDuplicates(f) {
+// crmNames (crm.companyIdsByName) covers companies the CRM keys by website:
+// their name has no key of its own.
+async function findDuplicates(f, crmNames) {
+  const keys = matchKeys(f);
+  const [found, contactId] = await Promise.all([
+    Promise.all(keys.map((k) => Promise.all([cmd(["get", k.key]), cmd(["get", k.crm])]))),
+    crm.contactIdForEmail(f.email),
+  ]);
   const out = [];
-  for (const k of matchKeys(f)) {
-    const pid = await cmd(["get", k.key]);
+  keys.forEach((k, i) => {
+    const pid = found[i][0];
+    const cid = found[i][1] || (k.kind === "name" ? crmNames[nameKey(f.name)] : null);
     if (pid) out.push({ in: "prospect", kind: k.kind, id: pid });
-    const cid = await cmd(["get", k.crm]);
     if (cid) out.push({ in: "crm", kind: k.kind, id: cid });
-  }
+  });
+  if (contactId) out.push({ in: "crm", kind: "email", id: contactId });
   return out;
 }
 
@@ -472,6 +480,22 @@ async function importBatch({ text, format, filename, batchName, method }, by, dr
   let imported = 0;
   let duplicates = 0;
   let invalid = 0;
+  const crmNames = await crm.companyIdsByName();
+
+  // Saved before its first prospect: an import cut off midway still has a
+  // batch, so it can be seen, continued or undone. Final counts at the end.
+  const batch = {
+    id: batchId,
+    name: clean(batchName, 120) || "Astra " + new Date().toISOString().slice(0, 10),
+    source: "astra",
+    format: parsed.format,
+    method: BATCH_METHODS[method] ? method : "manual_" + parsed.format,
+    filename: clean(filename, 160),
+    counts: { total: parsed.rows.length, imported: 0, duplicates: 0, invalid: 0 },
+    createdAt: new Date().toISOString(),
+    createdBy: by,
+  };
+  let batchSaved = false;
 
   for (let i = 0; i < parsed.rows.length; i++) {
     const { fields, errors, warnings } = validateRow(parsed.rows[i]);
@@ -493,7 +517,7 @@ async function importBatch({ text, format, filename, batchName, method }, by, dr
       continue;
     }
     matchKeys(fields).forEach((k) => (seen[k.key] = i + 1));
-    const dups = await findDuplicates(fields);
+    const dups = await findDuplicates(fields, crmNames);
     if (dups.length) {
       line.status = "duplicate";
       line.duplicateOf = dups[0];
@@ -523,6 +547,11 @@ async function importBatch({ text, format, filename, batchName, method }, by, dr
         report.push(line);
         continue;
       }
+      if (!batchSaved) {
+        await cmd(["set", "ob:batch:" + batchId, JSON.stringify(batch)]);
+        await cmd(["zadd", "ob:batches", String(Date.parse(batch.createdAt)), batchId]);
+        batchSaved = true;
+      }
       await saveProspect(p);
       await cmd(["zadd", "ob:prospects", String(Date.parse(p.createdAt)), p.id]);
       await cmd(["zadd", "ob:batchitems:" + batchId, String(Date.parse(p.createdAt)), p.id]);
@@ -534,23 +563,11 @@ async function importBatch({ text, format, filename, batchName, method }, by, dr
   }
 
   const counts = { total: parsed.rows.length, imported, duplicates, invalid };
-  let batch = null;
-  if (!dryRun && imported) {
-    batch = {
-      id: batchId,
-      name: clean(batchName, 120) || "Astra " + new Date().toISOString().slice(0, 10),
-      source: "astra",
-      format: parsed.format,
-      method: BATCH_METHODS[method] ? method : "manual_" + parsed.format,
-      filename: clean(filename, 160),
-      counts,
-      createdAt: new Date().toISOString(),
-      createdBy: by,
-    };
+  if (batchSaved) {
+    batch.counts = counts;
     await cmd(["set", "ob:batch:" + batchId, JSON.stringify(batch)]);
-    await cmd(["zadd", "ob:batches", String(Date.now()), batchId]);
   }
-  return { dryRun: Boolean(dryRun), format: parsed.format, counts, batch, report };
+  return { dryRun: Boolean(dryRun), format: parsed.format, counts, batch: batchSaved ? batch : null, report };
 }
 
 async function listBatches(limit) {
@@ -864,10 +881,54 @@ async function review(session, id, body) {
   return { prospect: view(session, p) };
 }
 
+// Runs fn while holding a short per-prospect lock; a second click or
+// person acting at the same moment gets "contact_in_progress" (409).
+const LOCK_SECONDS = 30;
+
+async function withLock(kind, id, fn) {
+  const key = "ob:" + kind + "lock:" + id;
+  const token = genId("lk");
+  if ((await cmd(["set", key, token, "NX", "EX", String(LOCK_SECONDS)])) !== "OK") return { error: "contact_in_progress" };
+  try {
+    return await fn();
+  } finally {
+    if ((await cmd(["get", key])) === token) await cmd(["del", key]);
+  }
+}
+
+// The open first-contact task of a prospect. Tasks created before
+// firstTaskId was stored are found by the prospect link in their notes.
+async function firstContactTask(p) {
+  const tasks = require("./crm-tasks");
+  if (p.firstTaskId) return tasks.getTask(p.firstTaskId);
+  const list = p.contactId ? await tasks.listTasksForContact(p.contactId) : [];
+  return list.find((t) => t.status === "open" && t.title.indexOf(FIRST_TASK_TITLE) === 0 && t.notes.indexOf("/admin/#/astra/" + p.id) !== -1) || null;
+}
+
+const FIRST_TASK_TITLE = "Primer contacto por WhatsApp: ";
+
+// On reassignment the previous salesperson's open work on this prospect
+// follows it: open tasks and the linked open deal. Records owned by
+// anyone else keep their owner.
+async function handOver(p, previous, owner, by, staff) {
+  const tasks = require("./crm-tasks");
+  const pipeline = require("./crm-pipeline");
+  for (const t of await tasks.listTasksForContact(p.contactId)) {
+    if (t.status === "open" && t.owner === previous) await tasks.updateTask(t.id, { owner }, t.version, by, staff);
+  }
+  const opp = p.pipeline && p.pipeline.oppId ? await pipeline.getOpp(p.pipeline.oppId) : null;
+  if (opp && pipeline.isOpen(opp) && opp.owner === previous) await pipeline.updateOpp(opp.id, { owner }, opp.version, by, staff);
+}
+
 // Owner/manager: assign (or reassign) to an active staff member. The first
 // assignment creates or links the CRM contact and a first-contact task.
 async function assign(session, id, body, staff) {
   if (!isManager(session)) return { error: "forbidden" };
+  if (!ID_PATTERN.test(String(id || ""))) return { error: "not_found" };
+  return withLock("assign", id, () => assignLocked(session, id, body, staff));
+}
+
+async function assignLocked(session, id, body, staff) {
   const { p, error, prospect } = await load(session, id, body.version);
   if (error) return { error, prospect };
   if (p.stage === "pending_approval" || p.stage === "rejected") return { error: "not_approved" };
@@ -890,9 +951,12 @@ async function assign(session, id, body, staff) {
     if (!contact) return { error: "crm_contact_missing" };
     p.contactId = contact.id;
     await crm.logActivity(contact.id, "outreach_linked", by, { prospectId: p.id, source: "astra", batchId: p.batchId });
+    // Linked by email to a contact nobody owned yet.
+    if (!contact.owner) await crm.updateContact(contact.id, { owner }, contact.version, by, staff);
   } else if (contact.owner !== owner) {
     await crm.updateContact(contact.id, { owner }, contact.version, by, staff);
   }
+  if (previous) await handOver(p, previous, owner, by, staff);
 
   p.owner = owner;
   const from = p.stage;
@@ -903,9 +967,9 @@ async function assign(session, id, body, staff) {
   await crm.logActivity(contact.id, "outreach_assigned", by, { prospectId: p.id, owner, previous });
 
   if (!previous) {
-    await tasks.createTask(
+    const t = await tasks.createTask(
       {
-        title: "Primer contacto por WhatsApp: " + p.business.name,
+        title: FIRST_TASK_TITLE + p.business.name,
         notes: "Prospecto de Astra. Revisa el borrador y usa «Contactar por WhatsApp» en /admin/#/astra/" + p.id + ". Marca como contactado solo después de enviarlo.",
         owner,
         dueDate: tasks.localToday(),
@@ -913,6 +977,10 @@ async function assign(session, id, body, staff) {
       },
       by
     );
+    if (t.task) {
+      p.firstTaskId = t.task.id;
+      await saveProspect(p);
+    }
   }
   return { prospect: view(session, p) };
 }
@@ -965,8 +1033,9 @@ async function openChat(session, id, body) {
 // If 2 fails, Astra is unchanged and the person can retry. If 3 fails
 // after 2, a retry finds the stored pipeline result and just finishes 3.
 // A repeat after success returns the same result and changes nothing.
-const CONTACT_LOCK_SECONDS = 30;
-
+// via "stage": the person chose a stage that implies the contact happened.
+// That also links prospects contacted before the pipeline step existed,
+// keeping their original contact date.
 async function confirmFirstContact(session, id, body, via) {
   const first = await load(session, id);
   if (first.error) return { error: first.error };
@@ -976,16 +1045,13 @@ async function confirmFirstContact(session, id, body, via) {
     return { prospect: view(session, p), pipeline: Object.assign({}, p.pipeline, { repeated: true }) };
   }
   if (!versionOk(p, body.version)) return { error: "version_conflict", prospect: view(session, p) };
-  if (["assigned", "contact_pending"].indexOf(p.stage) === -1) return { error: "invalid_stage" };
+  if (via !== "stage" && ["assigned", "contact_pending"].indexOf(p.stage) === -1) return { error: "invalid_stage" };
   if (!p.authorization || p.doNotContact) return { error: "contact_blocked" };
   if (!p.owner) return { error: "not_assigned" };
   if (!p.contactId) return { error: "crm_contact_missing" };
 
   const by = session.username;
-  const lockKey = "ob:contactlock:" + p.id;
-  const token = genId("lk");
-  if ((await cmd(["set", lockKey, token, "NX", "EX", String(CONTACT_LOCK_SECONDS)])) !== "OK") return { error: "contact_in_progress" };
-  try {
+  return withLock("contact", p.id, async () => {
     const pipe = await contactPipeline.recordConfirmedContact({
       eventKey: "astra:" + p.id,
       contactId: p.contactId,
@@ -993,6 +1059,7 @@ async function confirmFirstContact(session, id, body, via) {
       owner: p.owner,
       channel: "whatsapp_manual",
       prospectId: p.id,
+      date: p.contactedAt ? localDate(p.contactedAt) : null,
       by,
     });
     if (pipe.error) return { error: "pipeline_" + pipe.error };
@@ -1001,6 +1068,7 @@ async function confirmFirstContact(session, id, body, via) {
     p = await getProspect(p.id);
     if (!p) return { error: "not_found" };
     const from = p.stage;
+    const alreadyContacted = Boolean(p.contactedAt);
     if (["assigned", "contact_pending"].indexOf(p.stage) !== -1) p.stage = "contacted";
     p.contactedAt = p.contactedAt || new Date().toISOString();
     p.contactedBy = p.contactedBy || by;
@@ -1009,13 +1077,28 @@ async function confirmFirstContact(session, id, body, via) {
     touch(p, by);
     await saveProspect(p);
     const note = clean(body.note, 300);
-    await audit(p, via === "stage" ? "stage_changed" : "marked_contacted", by, via === "stage" ? { from, to: p.stage, note } : { stageFrom: from, note, verified: false });
+    if (!alreadyContacted) await audit(p, via === "stage" ? "stage_changed" : "marked_contacted", by, via === "stage" ? { from, to: p.stage, note } : { stageFrom: from, note, verified: false });
     await audit(p, "pipeline_linked", by, { oppId: pipe.oppId, action: pipe.action, stage: pipe.stage, channel: pipe.channel });
-    await crm.logActivity(p.contactId, "whatsapp_manual", by, { prospectId: p.id, text: "Marcado como contactado a mano" + (note ? ": " + note : "") + ". Registro manual, no verificado por la API." });
+    if (!alreadyContacted) await crm.logActivity(p.contactId, "whatsapp_manual", by, { prospectId: p.id, text: "Marcado como contactado a mano" + (note ? ": " + note : "") + ". Registro manual, no verificado por la API." });
+    await completeFirstTask(p, by);
     return { prospect: view(session, p), pipeline: p.pipeline };
-  } finally {
-    if ((await cmd(["get", lockKey])) === token) await cmd(["del", lockKey]);
+  });
+}
+
+// The contact is already saved here: a task that can't be closed must not
+// turn the confirmation into an error.
+async function completeFirstTask(p, by) {
+  try {
+    const t = await firstContactTask(p);
+    if (t && t.status === "open") await require("./crm-tasks").updateTask(t.id, { status: "done" }, t.version, by, []);
+  } catch (err) {
+    console.error("first_task_not_completed", p.id);
   }
+}
+
+// Calendar date of an instant in the agency's time zone.
+function localDate(iso) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date(iso));
 }
 
 async function markContacted(session, id, body) {
@@ -1023,26 +1106,28 @@ async function markContacted(session, id, body) {
 }
 
 async function setStage(session, id, body) {
-  const { p, error, prospect } = await load(session, id, body.version);
+  let { p, error, prospect } = await load(session, id, body.version);
   if (error) return { error, prospect };
   if (!canWork(session, p)) return { error: "forbidden" };
   const stage = String(body.stage || "");
   if (MANUAL_STAGES.indexOf(stage) === -1) return { error: "invalid_stage" };
   if (["pending_approval", "approved", "rejected"].indexOf(p.stage) !== -1) return { error: "not_assigned" };
-  if (stage === p.stage) return { prospect: view(session, p) };
-  // Choosing "Contactado" before any confirmed contact is the same
-  // confirmation as the button, pipeline included.
-  if (stage === "contacted" && !p.contactedAt && ["assigned", "contact_pending"].indexOf(p.stage) !== -1) {
-    return confirmFirstContact(session, id, body, "stage");
+  // "Contactado", "Respondió", "Interesado" and "Requiere seguimiento" all
+  // mean the contact happened: same confirmation as the button, pipeline
+  // included, before moving to the chosen stage. "No interesado" never
+  // creates an opportunity. A prospect already contacted that can't be
+  // contacted any more only changes stage.
+  const linked = p.contactedAt && p.pipeline && p.pipeline.oppId;
+  const blocked = !p.authorization || p.doNotContact;
+  if (stage !== "not_interested" && !linked && !(p.contactedAt && blocked)) {
+    const r = await confirmFirstContact(session, id, body, "stage");
+    if (r.error || r.prospect.stage === stage) return r;
+    p = await getProspect(p.id);
   }
+  if (stage === p.stage) return { prospect: view(session, p) };
   const by = session.username;
   const from = p.stage;
   p.stage = stage;
-  if (stage === "contacted" && !p.contactedAt) {
-    p.contactedAt = new Date().toISOString();
-    p.contactedBy = by;
-    p.contactedVia = "manual";
-  }
   touch(p, by);
   await saveProspect(p);
   const note = clean(body.note, 300);

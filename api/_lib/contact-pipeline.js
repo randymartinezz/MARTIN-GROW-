@@ -63,7 +63,8 @@ async function touchOpenOpp(oppId, today, by) {
   return { error: "opp_busy" };
 }
 
-// input: { eventKey, contactId, title, owner, channel, by, prospectId }
+// input: { eventKey, contactId, title, owner, channel, by, prospectId, date? }
+// date: calendar day of the contact when it was not today.
 // Returns { oppId, action: created|advanced|preserved, repeated? } or { error }.
 async function recordConfirmedContact(input) {
   const channel = CHANNELS[input.channel] ? input.channel : null;
@@ -75,7 +76,7 @@ async function recordConfirmedContact(input) {
   const contact = await crm.getContact(input.contactId);
   if (!contact) return { error: "crm_contact_missing" };
   const by = input.by;
-  const today = pipeline.todayIso();
+  const today = input.date || pipeline.todayIso();
 
   let result = null;
   for (let attempt = 0; attempt < 3 && !result; attempt++) {

@@ -217,6 +217,18 @@ async function ensureCompany(name, website, industry, contactId) {
   return id;
 }
 
+// Normalized company name -> company id, for every company. Companies with
+// a website are keyed by domain only, so their name can't be looked up.
+async function companyIdsByName() {
+  const ids = (await cmd(["smembers", "crm:companies"])) || [];
+  const out = {};
+  (await Promise.all(ids.map((id) => getCompany(id)))).forEach((c) => {
+    const key = c ? companyKey(c.name, "") : "";
+    if (key) out[key.slice(2)] = c.id;
+  });
+  return out;
+}
+
 /* --------------------------- Linking a lead -------------------------- */
 
 function newContact(id, leadId, lead) {
@@ -598,6 +610,7 @@ module.exports = {
   normalizePhone,
   websiteDomain,
   companyKey,
+  companyIdsByName,
   getContact,
   getCompany,
   contactIdForLead,

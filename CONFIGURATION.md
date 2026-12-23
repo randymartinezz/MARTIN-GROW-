@@ -222,7 +222,8 @@ can be imported as CSV or JSON (a list, or `{"prospects": [...]}`); column
 names in Spanish or English are accepted. *Validar* shows every row's
 result without saving; *Importar* saves the valid, non-duplicate rows as
 **Pendiente de aprobación**. Duplicates are checked by business name,
-website domain and phone, against earlier imports and the CRM contacts.
+website domain and phone against earlier imports and the CRM, and by email
+against the CRM contacts.
 
 Every import is its own batch. **Por importación** (the default view) groups
 batches by day, newest first, with the date and time in America/Santo_Domingo,
@@ -320,3 +321,9 @@ overwritten. The step runs before Astra changes and is keyed by the prospect, so
 retries and double clicks never create a second deal. Future verified sends
 (WhatsApp Cloud API, connected email) can call the same function with their own
 channel; they are not wired yet.
+
+Choosing *Respondió*, *Interesado* or *Requiere seguimiento* before confirming
+counts as the confirmation too; *No interesado* never creates a deal. Confirming
+also completes the first-contact task. Reassigning a prospect moves the previous
+salesperson's open tasks and linked open deal to the new one; records owned by
+anyone else stay as they are.

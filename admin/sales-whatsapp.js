@@ -88,7 +88,7 @@
     forbidden: "No tienes permiso para esta acción.",
     nothing_to_undo: "No hay prospectos sin trabajar en este lote.",
     not_found: "No se encontró el registro.",
-    contact_in_progress: "Ya se está registrando este contacto. Espera un momento.",
+    contact_in_progress: "Ya hay una acción en curso con este prospecto. Espera un momento.",
     not_assigned: "El prospecto no tiene responsable asignado.",
     crm_contact_missing: "El prospecto no tiene contacto en el CRM. Vuelve a asignarlo.",
     pipeline_opp_busy: "El Pipeline está ocupado con este contacto. Inténtalo de nuevo.",
@@ -553,7 +553,7 @@
     state.importValidated = null;
     var body = modal("sw-import-modal", "Importar investigación de Astra", true);
     body.innerHTML =
-      '<p class="admin-hint">CSV o JSON con los negocios que Astra investigó. Cada fila se valida, el teléfono se pasa a formato internacional y se buscan duplicados por nombre, dominio web y teléfono, en Astra y en el CRM. Todo entra como <b>Pendiente de aprobación</b>.</p>' +
+      '<p class="admin-hint">CSV o JSON con los negocios que Astra investigó. Cada fila se valida, el teléfono se pasa a formato internacional y se buscan duplicados por nombre, dominio web, teléfono y email, en Astra y en el CRM. Todo entra como <b>Pendiente de aprobación</b>.</p>' +
       '<div class="admin-field"><label for="sw-file">Archivo (.csv o .json)</label><input type="file" id="sw-file" accept=".csv,.json,text/csv,application/json" /></div>' +
       '<div class="admin-field"><label for="sw-paste">O pega el contenido</label><textarea id="sw-paste" rows="6" placeholder="business_name,category,location,…"></textarea></div>' +
       '<div class="admin-field"><label for="sw-batch-name">Nombre del lote</label><input type="text" id="sw-batch-name" maxlength="120" placeholder="Astra · Punta Cana · 50 negocios" /></div>' +
