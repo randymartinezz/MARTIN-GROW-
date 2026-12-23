@@ -153,7 +153,7 @@
     if (page === "overview") loadOverview();
     if (page === "leads") { loadMetrics(); loadLeads(); }
     if (page === "contacts") loadContacts();
-    if (page === "pipeline") loadPipeline();
+    if (page === "pipeline") { loadPipeline(); if (sub && /^o-[a-z0-9-]+$/i.test(sub)) openOpp(sub); }
     if (page === "tasks") loadTasks();
     if ((page === "astra" || page === "inbox") && window.MGSalesWhatsApp) window.MGSalesWhatsApp.load(page, sub, currentUser);
     if (page === "projects") loadClients();
@@ -469,6 +469,7 @@
     duplicate_dismissed: "Marcado como persona distinta",
     outreach_linked: "Vinculado a un prospecto de Astra",
     outreach_assigned: "Prospecto de Astra asignado",
+    pipeline_contact: "Primer contacto confirmado en Pipeline",
     outreach_stage: "Etapa de prospección cambiada",
     whatsapp_chat_opened: "Se abrió WhatsApp con el borrador (no confirma envío)",
     whatsapp_manual: "Contacto por WhatsApp registrado a mano",
@@ -847,6 +848,7 @@
     if (a.type === "opp_updated" && d.fields) text += " (" + d.fields.map(function (f) { return OPP_FIELD_LABELS[f] || f; }).join(", ") + ")";
     if (a.type === "opp_created" && d.title) text += ": " + d.title;
     if (a.type === "whatsapp_followup" && d.template) text += ": " + d.template;
+    if (a.type === "pipeline_contact") text += " · " + (d.channelLabel || "") + (d.action === "created" ? " · oportunidad creada" : d.action === "advanced" ? " · movida a Contacto iniciado" : " · etapa conservada");
     return text;
   }
 
