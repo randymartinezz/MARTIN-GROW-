@@ -19,7 +19,7 @@
   // Geometry of the render, in percentages of the office image. box: hotspot;
   // shape: its outline; tag and plate: where its label goes
   // (below the desk, or over the nameplate on phones); head and arms: x, y, width, height and the point they
-  // turn around; eyes: inside the head; screen: SVG matrix of the monitor.
+  // turn around; eyes: inside the head.
   var AGENTS = [
     {
       key: "sales", name: "Sales Agent", role: "Prospecting & Sales Intelligence", platform: "astra",
@@ -115,24 +115,24 @@
   ];
   var GEOMETRY = {
     sales: {
-      box: [35.5, 43.1, 25.44, 38.53], tag: [48.22, 82.43], plate: [49.67, 72.21], screen: [1.614, -0.183, -0.03, 1.389, 881.874, 567.854],
-      head: [38.33, 43.01, 7.78, 11.56, 49.77, 88.73], arml: [38.33, 57.53, 5.28, 5.38, 25.38, 8.76], armr: [44.67, 55.29, 2.56, 6.72, 16.45, 14.53], eyes: [[42.73, 65.93, 8.88, 15.07], [73.21, 62.84, 8.11, 15.13]],
-      shape: "0% 53%, 7% 9%, 20% 1%, 22% 0%, 29% 0%, 89% 14%, 100% 51%, 100% 61%, 99% 78%, 19% 99%, 15% 100%, 12% 99%, 5% 88%, 2% 83%, 1% 76%, 0% 63%, 0% 56%",
+      box: [35.5, 43.1, 25.44, 38.53], tag: [48.22, 82.43], plate: [49.67, 72.21],
+      head: [38.39, 43.01, 7.67, 11.56, 49.76, 88.73], arml: [37.06, 55.91, 6.61, 6.99, 36.37, 25.6], armr: [44.61, 53.85, 3.89, 8.15, 14.47, 24.8], eyes: [[55.51, 66.82, 9.1, 14.93], [83.9, 60.02, 7.28, 15.03]],
+      shape: "0% 53%, 7% 9%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 61%, 99% 78%, 19% 99%, 15% 100%, 12% 99%, 5% 88%, 2% 83%, 1% 76%, 0% 63%, 0% 56%",
     },
     business: {
-      box: [60.94, 28.94, 23.22, 34.77], tag: [72.56, 64.51], plate: [74.06, 55.35], screen: [1.434, -0.152, -0.12, 1.303, 1325.124, 399.383],
-      head: [63.44, 28.76, 7.17, 10.66, 46.95, 89.78], arml: [63.33, 42.2, 5.11, 4.66, 23.24, 9.44], armr: [69.22, 40.32, 2.11, 5.82, 1.27, 14.96], eyes: [[37.46, 64.85, 8.62, 14.95], [68.11, 65.04, 8.36, 14.95]],
-      shape: "0% 74%, 0% 64%, 0% 56%, 5% 11%, 20% 1%, 24% 0%, 29% 0%, 90% 14%, 100% 51%, 100% 60%, 98% 78%, 93% 82%, 20% 99%, 15% 99%, 12% 96%, 0% 84%",
+      box: [60.94, 28.94, 23.22, 34.77], tag: [72.56, 64.51], plate: [74.06, 55.35],
+      head: [63.5, 28.76, 7.06, 10.66, 46.9, 89.78], arml: [62.22, 40.68, 6.28, 6.27, 33.51, 26.99], armr: [69.28, 38.98, 3.11, 7.17, 1.26, 26.07], eyes: [[51.9, 66.05, 9.04, 14.91], [81.04, 62.2, 7.47, 14.98]],
+      shape: "0% 74%, 0% 64%, 0% 56%, 5% 11%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 60%, 98% 78%, 93% 82%, 20% 99%, 15% 99%, 12% 96%, 0% 84%",
     },
     content: {
-      box: [16.33, 29.48, 22.5, 34.95], tag: [27.58, 65.23], plate: [29.28, 56.04], screen: [1.511, -0.153, 0.049, 1.306, 513.324, 406.302],
-      head: [19.06, 29.39, 7.22, 10.66, 51.8, 89.66], arml: [19.17, 42.83, 4.61, 4.75, 27.96, 9.36], armr: [24.83, 40.95, 2.72, 5.91, 28.09, 14.63], eyes: [[45.34, 65.02, 8.92, 15.03], [75.19, 60.35, 7.92, 15.1]],
-      shape: "0% 53%, 9% 10%, 20% 2%, 24% 1%, 30% 0%, 92% 14%, 100% 46%, 95% 76%, 94% 80%, 20% 98%, 15% 99%, 9% 95%, 5% 88%, 2% 83%, 1% 74%, 0% 55%",
+      box: [16.33, 29.48, 22.5, 34.95], tag: [27.58, 65.23], plate: [29.28, 56.04],
+      head: [19.11, 29.39, 7.11, 10.66, 51.83, 89.66], arml: [17.94, 41.4, 5.89, 6.18, 39.34, 25.99], armr: [24.83, 39.61, 3.83, 7.17, 22.27, 25.95], eyes: [[54.16, 65.05, 9.13, 14.96], [82.64, 58.16, 7.4, 15.04]],
+      shape: "0% 53%, 9% 10%, 20% 3%, 22% 1%, 27% 0%, 31% 0%, 89% 14%, 100% 46%, 95% 76%, 94% 80%, 20% 98%, 15% 99%, 9% 95%, 5% 88%, 2% 83%, 1% 74%, 0% 55%",
     },
     video: {
-      box: [42.39, 18.28, 20.94, 31.81], tag: [52.86, 50.89], plate: [54.38, 42.72], screen: [1.359, -0.131, -0.043, 1.234, 969.03, 273.353],
-      head: [44.72, 18.19, 6.61, 9.86, 49.01, 90.62], arml: [44.67, 30.65, 4.56, 4.21, 25.3, 11.08], armr: [50.11, 29.03, 2.11, 5.29, 12.26, 15.66], eyes: [[39.14, 62.93, 8.7, 15.23], [69.78, 61.58, 8.27, 15.24]],
-      shape: "0% 54%, 7% 12%, 18% 3%, 22% 1%, 29% 0%, 92% 15%, 100% 83%, 95% 84%, 21% 99%, 17% 100%, 0% 78%, 0% 67%",
+      box: [42.39, 18.28, 20.17, 31.81], tag: [52.47, 50.89], plate: [54.38, 42.72],
+      head: [44.72, 18.19, 6.61, 9.86, 49.01, 90.62], arml: [43.61, 29.3, 5.67, 5.73, 35.79, 27.22], armr: [50.06, 27.87, 3.22, 6.36, 11.96, 26.34], eyes: [[52.67, 63.85, 8.94, 15.16], [81.21, 59.06, 7.32, 15.21]],
+      shape: "0% 54%, 7% 12%, 20% 2%, 23% 1%, 30% 0%, 91% 15%, 99% 48%, 100% 83%, 22% 99%, 17% 100%, 1% 78%, 0% 67%",
     },
   };
 
@@ -206,19 +206,6 @@
 
   /* ------------------------------- Page -------------------------------- */
   function pct(v) { return v + "%"; }
-  // What each agent's monitor shows, drawn on a 100 x 57 screen.
-  var SCREENS = {
-    sales: [8, 24, 40].map(function (y, i) {
-      return '<g class="ag-s-row" style="animation-delay:' + i * 0.7 + 's"><circle cx="14" cy="' + (y + 4) + '" r="5"/><rect x="25" y="' + y + '" width="' + [44, 34, 40][i] + '" height="3.4" rx="1.7"/><rect x="25" y="' + (y + 6) + '" width="26" height="2.6" rx="1.3" opacity=".45"/><path d="M82 ' + (y + 4) + 'l3 3 6-6"/></g>';
-    }).join(""),
-    business: [16, 24, 20, 32, 40].map(function (h, i) {
-      return '<rect class="ag-s-bar" style="animation-delay:' + i * 0.25 + 's" x="' + (14 + i * 15) + '" y="' + (49 - h) + '" width="9" height="' + h + '" rx="1.5"/>';
-    }).join(""),
-    content: [70, 78, 58, 74, 40].map(function (w, i) {
-      return '<rect class="ag-s-line" style="animation-delay:' + i * 0.9 + 's" x="11" y="' + (9 + i * 9) + '" width="' + w + '" height="3.6" rx="1.8"/>';
-    }).join(""),
-    video: '<path class="ag-s-play" d="M44 8l14 8-14 8z"/><g opacity=".6"><rect x="10" y="33" width="34" height="6" rx="1.5"/><rect x="47" y="33" width="22" height="6" rx="1.5"/><rect x="72" y="33" width="18" height="6" rx="1.5"/><rect x="10" y="43" width="20" height="6" rx="1.5"/><rect x="33" y="43" width="44" height="6" rx="1.5"/></g><rect class="ag-s-head" x="10" y="29" width="1.6" height="24" rx=".8"/>',
-  };
   function place(r) { return "left:" + pct(r[0]) + ";top:" + pct(r[1]) + ";width:" + pct(r[2]) + ";height:" + pct(r[3]); }
   function part(key, name, inner) {
     var r = GEOMETRY[key][name];
@@ -229,7 +216,6 @@
     var eyes = '<span class="ag-eyes">' + g.eyes.map(function (e) { return '<i style="' + place(e) + '"></i>'; }).join("") + "</span>";
     return '<div class="ag-lit" data-lit="' + a.key + '" style="--ag-mask:url(/admin/office/mask-' + a.key + '.webp)"></div>' +
       '<div class="ag-bot" data-bot="' + a.key + '" style="--ag-at:' + -1.7 * i + 's">' +
-        '<svg viewBox="0 0 ' + SIZE.join(" ") + '" aria-hidden="true"><g transform="matrix(' + g.screen.join(" ") + ')">' + SCREENS[a.key] + "</g></svg>" +
         part(a.key, "arml") + part(a.key, "armr") + part(a.key, "head", eyes) +
       "</div>";
   }
@@ -245,7 +231,7 @@
         '<div class="mg-page-head"><div><h1 class="mg-greeting">Agent Office</h1><p class="mg-page-sub ag-sub">Centro operativo de los agentes internos de Mvrtin Grow®.</p></div></div>' +
         '<section class="ag-office" aria-label="Oficina virtual"><div class="ag-stage">' +
           GLASS.map(function (p) { return '<div class="ag-glass" style="clip-path:polygon(' + p + ')"></div>'; }).join("") +
-          '<img class="ag-office__img" src="/admin/office/office.webp" srcset="/admin/office/office-1000.webp 1000w, /admin/office/office.webp ' + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina en 3D de piedra clara y cristal con cuatro robots trabajando, cada uno en su escritorio." />' +
+          '<img class="ag-office__img" src="/admin/office/office.webp" srcset="/admin/office/office-1000.webp 1000w, /admin/office/office.webp ' + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina en 3D de piedra clara y cristal con cuatro robots trabajando, cada uno en su escritorio frente a su iMac." />' +
           AGENTS.map(station).join("") + AGENTS.map(hotspot).join("") +
         "</div></section>" +
         '<p class="admin-error-text ag-load-error" role="alert" hidden></p>' +
