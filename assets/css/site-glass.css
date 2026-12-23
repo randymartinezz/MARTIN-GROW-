@@ -14,12 +14,13 @@
 html { background: #141312; color-scheme: dark; }
 
 body.mg-site {
-  /* Clearer glass than the CRM's: a thin tint and a short blur, so the
-     photo stays recognisable behind every panel. Bright edges carry the
+  /* Clearer glass than the CRM's: almost no tint and a very short
+     blur, so the shapes in the photo stay visible through every panel. Bright edges carry the
      shape instead of dark shadows. */
-  --mg-glass-tint: rgba(24, 22, 20, 0.2);
-  --mg-glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 55%), var(--mg-glass-tint);
-  --mg-glass-blur: blur(9px) saturate(140%) brightness(0.84);
+  --mg-glass-tint: rgba(24, 22, 20, 0.06);
+  --mg-glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.01) 55%), var(--mg-glass-tint);
+  --mg-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 32%);
+  --mg-glass-blur: blur(3px) saturate(130%) brightness(0.86);
   --mg-glass-border: rgba(255, 255, 255, 0.26);
   --mg-glass-border-strong: rgba(255, 255, 255, 0.42);
   --mg-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 14px 32px -22px rgba(0, 0, 0, 0.28);
@@ -39,7 +40,7 @@ body.mg-site {
 }
 @media (min-width: 640px) { body.mg-site { --site-gutter: 2rem; } }
 /* Phones: a lighter blur radius keeps scrolling smooth on mobile Safari. */
-@media (max-width: 767px) { body.mg-site { --mg-glass-blur: blur(7px) saturate(140%) brightness(0.84); --mg-radius: 1.25rem; } }
+@media (max-width: 767px) { body.mg-site { --mg-glass-blur: blur(2.5px) saturate(130%) brightness(0.86); --mg-radius: 1.25rem; } }
 
 /* The photo keeps its size while the iOS address bar collapses. */
 body.mg-site::before { bottom: auto; height: 100vh; height: 100lvh; }
@@ -143,14 +144,14 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 .mg-site .hero-card {
   border: 1px solid var(--mg-glass-border-strong);
   border-radius: var(--mg-radius);
-  background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 55%), rgba(24, 22, 20, 0.2);
+  background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.01) 55%);
   -webkit-backdrop-filter: var(--mg-glass-blur);
   backdrop-filter: var(--mg-glass-blur);
   box-shadow: var(--mg-glass-shadow);
   font-family: var(--mg-font);
 }
 .mg-site .hero-card::before { display: none; }
-.mg-site .hero-card--accent { background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.5) 0%, rgba(138, 171, 202, 0.2) 70%), rgba(24, 30, 38, 0.28); border-color: rgba(188, 214, 255, 0.42); }
+.mg-site .hero-card--accent { background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.26) 0%, rgba(138, 171, 202, 0.08) 70%); border-color: rgba(188, 214, 255, 0.42); }
 .mg-site .hero-card:hover { border-color: rgba(255, 255, 255, 0.5); }
 .mg-site .hero-card__title { font-weight: 500; }
 .mg-site .hero-card .hero-card__icon, .mg-site .hero-card .hero-card__title { color: #fff; }
@@ -188,7 +189,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 .mg-site .sec-head .chapter__subtitle, .mg-site .chapter__statement { text-shadow: 0 0 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(0, 0, 0, 0.5), 0 0 16px rgba(0, 0, 0, 0.4); }
 /* Clear glass lets the bright window through: a soft halo hugs the
    letters so the panel itself can stay transparent. */
-.mg-site .glass, .mg-site .glass-inner, .mg-site .contrast__col, .mg-site .hero-card, .mg-site .btn--frost, .mg-site .btn--cta-pulse { text-shadow: 0 0 3px rgba(0, 0, 0, 0.4), 0 0 10px rgba(0, 0, 0, 0.3); }
+.mg-site .glass, .mg-site .glass-inner, .mg-site .contrast__col, .mg-site .hero-card, .mg-site .btn--frost, .mg-site .btn--cta-pulse { text-shadow: 0 0 2px rgba(0, 0, 0, 0.5), 0 0 6px rgba(0, 0, 0, 0.4), 0 0 14px rgba(0, 0, 0, 0.3); }
 .mg-site main .btn--accent { text-shadow: none; }
 .mg-site .nowrap { white-space: nowrap; }
 .mg-site .chapter { padding-block: 1.6rem; border: 0; background: none; font-family: var(--mg-font); }
@@ -389,7 +390,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 .mg-site .contrast__col { padding: 1rem 0.95rem 1.1rem; border-radius: var(--mg-radius); }
 /* "Before" is thin, flat and dashed; "after" is full glass with blue. */
 .mg-site .contrast__col--before { border: 1px dashed rgba(255, 255, 255, 0.34); background: rgba(24, 22, 20, 0.16); }
-.mg-site .contrast__col--after { border-color: rgba(188, 214, 255, 0.4); background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.3) 0%, rgba(138, 171, 202, 0.08) 65%), var(--mg-glass-tint); }
+.mg-site .contrast__col--after { border-color: rgba(188, 214, 255, 0.4); background: var(--mg-glass-sheen), linear-gradient(160deg, rgba(138, 171, 202, 0.2) 0%, rgba(138, 171, 202, 0.05) 65%), var(--mg-glass-tint); }
 .mg-site .contrast__label { font-family: var(--mg-font); font-size: 0.76rem; font-weight: 500; letter-spacing: 0.12em; color: var(--muted); }
 .mg-site .contrast__col--after .contrast__label { color: var(--site-blue-soft); }
 .mg-site .contrast__list { gap: 0.6rem; margin-top: 0.8rem; }
@@ -439,7 +440,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   padding-block: 2.1rem;
   text-align: center;
   border-color: rgba(188, 214, 255, 0.36);
-  background: var(--mg-glass-sheen), radial-gradient(90% 130% at 50% 120%, rgba(138, 171, 202, 0.42) 0%, rgba(138, 171, 202, 0) 70%), var(--mg-glass-bg);
+  background: var(--mg-glass-sheen), radial-gradient(90% 130% at 50% 120%, rgba(138, 171, 202, 0.26) 0%, rgba(138, 171, 202, 0) 70%), var(--mg-glass-bg);
 }
 .mg-site .panel--cta .chapter__label { margin-inline: auto; }
 .mg-site .panel--cta .chapter__title,
