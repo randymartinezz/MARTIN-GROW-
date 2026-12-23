@@ -3,8 +3,10 @@
 
    A pre-rendered 3D office (admin/office/) with one hotspot per desk, and
    a panel with the selected agent's details and master prompt. The four
-   descriptions live here; prompts and notes come from /api/admin/agents,
-   which also checks every permission. Nothing on this page runs an agent.
+   descriptions live here; prompts, notes and the tasks on each desk come
+   from /api/admin/agents, which also checks every permission. Nothing on
+   this page runs an agent. MGAgents.lead() shows a lead's tasks on its
+   record (Astra and Contactos).
    ==================================================================== */
 (function () {
   "use strict";
@@ -54,15 +56,15 @@
         "Preparar el diagnóstico comercial personalizado.",
       ],
       flow: [
-        "Confirma en el CRM que el prospecto mostró interés.",
-        "Reúne sus datos, sus enlaces y lo que ha dicho.",
-        "Copia el prompt maestro y pégalo en ChatGPT Astra con esa información.",
-        "El agente audita el negocio y prepara el diagnóstico.",
+        "Cuando un lead se marca como Interesado, su diagnóstico aparece en Tareas.",
+        "El agente audita el negocio y prepara el diagnóstico. Con la tarea nocturna activa, Claude lo hace solo y está listo a las 7:00 a. m.",
+        "Si lo necesitas antes, abre la tarea, copia el encargo, pégalo en ChatGPT Astra y guarda el resultado.",
+        "El diagnóstico queda en la ficha del lead.",
         "Una persona revisa el diagnóstico antes de compartirlo.",
       ],
       input: ["Nombre y ubicación del negocio", "Web y redes sociales", "Lo que el prospecto ha dicho que necesita"],
       output: ["Auditoría del negocio", "Oportunidades digitales", "Recomendaciones estratégicas", "Diagnóstico comercial para el prospecto"],
-      limits: ["Trabaja con un solo negocio por encargo.", "El diagnóstico no se guarda solo en el CRM."],
+      limits: ["Trabaja con un solo negocio por encargo.", "No empieza hasta que el lead se marca como Interesado."],
     },
     {
       key: "content", name: "Content Creator Agent", role: "Content Strategy & Creation", platform: "chatgpt",
@@ -76,6 +78,7 @@
         "Apoyar la planificación de contenido de la marca.",
       ],
       flow: [
+        "Cuando el cliente cierra, su tarea aparece aquí con el diagnóstico incluido.",
         "Define el objetivo, el canal y el formato.",
         "Copia el prompt maestro y pégalo en ChatGPT con ese encargo.",
         "El agente propone ideas y desarrolla la que elijas.",
@@ -97,6 +100,7 @@
         "Preparar el contenido audiovisual para la edición.",
       ],
       flow: [
+        "Cuando el cliente cierra, su tarea aparece aquí con el diagnóstico incluido.",
         "Reúne el guion, el material y las referencias.",
         "Copia el prompt maestro y pégalo en Claude Cloud con ese encargo.",
         "El agente prepara el plan y las instrucciones de edición.",
@@ -136,7 +140,7 @@
     },
   };
 
-  var TABS = [["overview", "Overview"], ["tasks", "Tareas"], ["flow", "Workflow"], ["prompt", "Prompt"], ["notes", "Notas"]];
+  var TABS = [["overview", "Overview"], ["queue", "Tareas"], ["flow", "Workflow"], ["prompt", "Prompt"], ["notes", "Notas"]];
   var ERRORS = {
     version_conflict: "Otra persona cambió este agente mientras editabas. Copia tu texto, recarga la página y vuelve a guardar.",
     empty_prompt: "Escribe el prompt antes de guardarlo.",
@@ -144,23 +148,55 @@
     too_long: "El texto es demasiado largo.",
     forbidden: "Tu cuenta no puede editar los agentes.",
     unauthenticated: "Tu sesión terminó. Copia tu texto y vuelve a entrar.",
+    empty_result: "Pega el resultado antes de guardarlo.",
+    task_not_found: "Esta tarea ya no está disponible.",
+    task_cancelled: "El lead cambió de etapa y esta tarea se canceló.",
+    nothing_to_review: "Esta tarea no tiene un resultado por revisar.",
     store_not_configured: "La base de datos no está conectada en este entorno.",
   };
 
   var root = null;
   var panel = null;
-  var data = null;       // { canEdit, byKey } from the server
+  var data = null;       // { canEdit, byKey, tasks, nightly } from the server
   var failed = null;     // error code of the last load
   var current = null;    // selected agent key
   var tab = "overview";
-  var editing = null;    // "prompt" or "notes" while its editor is open
+  var editing = null;    // "prompt", "notes" or "result" while its editor is open
   var editRev = 0;       // revision the open editor started from
   var saving = false;
+  var taskId = null;     // task open in the "Tareas" tab
+  var opened = null;     // { task, brief } of that task, or { error }
   var opener = null;     // where the focus returns when the panel closes
   var sheet = window.matchMedia("(max-width: 1279px)"); // panel over the page
 
   function esc(s) {
     return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+  // An agent's answer: headings, lists, tables, bold and web links. All of
+  // it is escaped first, so the text can't bring its own HTML.
+  function inline(s) {
+    return esc(s)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s()]+)\)|(https?:\/\/[^\s()|*]+[^\s()|*.,;:])/g, function (m, label, url, bare) {
+        return '<a href="' + (url || bare) + '" target="_blank" rel="noopener noreferrer nofollow">' + (label || bare) + "</a>";
+      })
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  }
+  function rich(text) {
+    var cells = function (l) { return l.trim().replace(/^\||\|$/g, "").split("|"); };
+    var row = function (l, tag) { return "<tr>" + cells(l).map(function (c) { return "<" + tag + ">" + inline(c.trim()) + "</" + tag + ">"; }).join("") + "</tr>"; };
+    var lines = String(text).split("\n"), html = "";
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i], m;
+      if (/^\s*\|/.test(l) && /^\s*\|[\s:|-]+$/.test(lines[i + 1] || "")) {
+        html += '<div class="ag-table"><table><thead>' + row(l, "th") + "</thead><tbody>";
+        for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) html += row(lines[i], "td");
+        i--;
+        html += "</tbody></table></div>";
+      } else if ((m = /^#{1,6}\s+(.+)$/.exec(l))) html += "<h5>" + inline(m[1]) + "</h5>";
+      else if ((m = /^\s*[-*•]\s+(.+)$/.exec(l))) html += '<p class="ag-li">' + inline(m[1]) + "</p>";
+      else if (l.trim() && !/^\s*-{3,}\s*$/.test(l)) html += "<p>" + inline(l) + "</p>";
+    }
+    return html;
   }
   function $(sel) { return root.querySelector(sel); }
   function all(sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
@@ -204,6 +240,17 @@
   }
   function pill(key) { var s = status(key); return '<span class="admin-pill admin-pill--' + { ready: "active", pending: "pending", unknown: "nuevo" }[s.cls] + '">' + s.text + "</span>"; }
 
+  /* ------------------------------- Tasks -------------------------------- */
+  var TASK_STATUS = { pending: ["pending", "Pendiente"], review: ["agendado", "Por revisar"], done: ["active", "Revisado"] };
+  var TASK_NAMES = { business: "Diagnóstico", content: "Contenido", video: "Video" };
+  function taskPill(t) { return '<span class="admin-pill admin-pill--' + TASK_STATUS[t.status][0] + '">' + TASK_STATUS[t.status][1] + "</span>"; }
+  function tasksOf(key) { return data ? data.tasks.filter(function (t) { return t.agent === key; }) : []; }
+  function openTasks(key) { return tasksOf(key).filter(function (t) { return t.status !== "done"; }); }
+  function countText(n) { return n + (n === 1 ? " tarea" : " tareas"); }
+  function why(t) {
+    return (t.trigger.type === "won" ? "Cliente cerrado" : "Lead interesado") + " · " + date(t.trigger.at) + " · " + (t.trigger.by === "whatsapp" ? "WhatsApp" : t.trigger.by);
+  }
+
   /* ------------------------------- Page -------------------------------- */
   function pct(v) { return v + "%"; }
   function place(r) { return "left:" + pct(r[0]) + ";top:" + pct(r[1]) + ";width:" + pct(r[2]) + ";height:" + pct(r[3]); }
@@ -223,7 +270,8 @@
   function hotspot(a) {
     var g = GEOMETRY[a.key];
     return '<button type="button" class="ag-spot" data-agent="' + a.key + '" aria-haspopup="dialog" style="' + place(g.box) + ";clip-path:polygon(" + g.shape + ')"><span class="ag-sr">' + esc(a.name) + "</span></button>" +
-      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="--x:' + pct(g.tag[0]) + ";--y:" + pct(g.tag[1]) + ";--plate-x:" + pct(g.plate[0]) + ";--plate-y:" + pct(g.plate[1]) + '"><i></i><b>' + esc(a.name.replace(/ Agent$/, "")) + "</b><small></small></span>";
+      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="--x:' + pct(g.tag[0]) + ";--y:" + pct(g.tag[1]) + ";--plate-x:" + pct(g.plate[0]) + ";--plate-y:" + pct(g.plate[1]) + '"><i></i><b>' + esc(a.name.replace(/ Agent$/, "")) + "</b><small></small></span>" +
+      '<span class="ag-count" data-count="' + a.key + '" aria-hidden="true" style="left:' + pct(g.plate[0] + 8.2) + ";top:" + pct(g.plate[1] - 5.4) + '" hidden></span>';
   }
   function render() {
     root.innerHTML =
@@ -235,7 +283,7 @@
           AGENTS.map(station).join("") + AGENTS.map(hotspot).join("") +
         "</div></section>" +
         '<p class="admin-error-text ag-load-error" role="alert" hidden></p>' +
-        '<dl class="ag-stats"><div class="admin-card"><dt>Agentes</dt><dd>' + AGENTS.length + '</dd></div><div class="admin-card"><dt>Configurados</dt><dd id="ag-n-ready">—</dd></div><div class="admin-card"><dt>Pending configuration</dt><dd id="ag-n-pending">—</dd></div></dl>' +
+        '<dl class="ag-stats"><div class="admin-card"><dt>Tareas pendientes</dt><dd id="ag-n-tasks">—</dd></div><div class="admin-card"><dt>Por revisar</dt><dd id="ag-n-review">—</dd></div><div class="admin-card"><dt>Agentes configurados</dt><dd id="ag-n-ready">—</dd></div></dl>' +
         '<section class="admin-card ag-system"><h2 class="mg-block-title">Sistema de Agentes</h2><div class="ag-cards">' +
           AGENTS.map(function (a) {
             return '<button type="button" class="ag-card" data-agent="' + a.key + '" aria-haspopup="dialog"><img src="/admin/office/avatar-' + a.key + '.webp" width="160" height="160" alt="" loading="lazy" />' +
@@ -266,8 +314,13 @@
     AGENTS.forEach(function (a) {
       $('[data-pill="' + a.key + '"]').innerHTML = pill(a.key);
       var t = $('[data-tag="' + a.key + '"]');
+      var n = openTasks(a.key).length;
       t.setAttribute("data-status", status(a.key).cls);
-      t.querySelector("small").textContent = status(a.key).text;
+      t.querySelector("small").textContent = (n ? countText(n) + " · " : "") + status(a.key).text;
+      var badge = $('[data-count="' + a.key + '"]');
+      badge.hidden = !n;
+      badge.textContent = n;
+      $('.ag-spot[data-agent="' + a.key + '"] .ag-sr').textContent = a.name + (n ? ", " + countText(n) : "");
     });
     all("[data-agent]").forEach(function (b) {
       var on = b.getAttribute("data-agent") === current;
@@ -275,11 +328,13 @@
       b.setAttribute("aria-expanded", on ? "true" : "false");
     });
     var ready = AGENTS.filter(function (a) { return status(a.key).cls === "ready"; }).length;
-    $("#ag-n-ready").textContent = data ? ready : "—";
-    $("#ag-n-pending").textContent = data ? AGENTS.length - ready : "—";
+    function total(st) { return data ? data.tasks.filter(function (t) { return t.status === st; }).length : "—"; }
+    $("#ag-n-tasks").textContent = total("pending");
+    $("#ag-n-review").textContent = total("review");
+    $("#ag-n-ready").textContent = data ? ready + " de " + AGENTS.length : "—";
     var err = $(".ag-load-error");
     err.hidden = !failed;
-    err.textContent = failed ? "No se pudieron cargar los prompts. " + message(failed) : "";
+    err.textContent = failed ? "No se pudieron cargar los agentes. " + message(failed) : "";
     light(null);
   }
 
@@ -304,6 +359,10 @@
     return block("Prompt maestro", html);
   }
   function editor(kind) {
+    if (kind === "result") {
+      return '<form class="ag-editor admin-field"><label for="ag-text">Resultado del agente</label><textarea id="ag-text" spellcheck="false" maxlength="60000" placeholder="Pega aquí lo que respondió el agente.">\n' + esc(opened.task.result ? opened.task.result.text : "") + "</textarea>" +
+        '<p class="admin-hint">Se guarda en la ficha del lead y queda por revisar.</p><div class="admin-btn-row"><button type="submit" class="admin-btn">Guardar resultado</button><button type="button" class="admin-btn admin-btn--ghost" data-do="cancel">Cancelar</button></div><p class="admin-error-text" role="alert" hidden></p></form>';
+    }
     var r = remote(current);
     var source = kind === "notes" ? r.notes : r.draft || r.prompt;
     var label = kind === "notes" ? "Notas operativas" : "Prompt maestro";
@@ -314,10 +373,70 @@
         : '<button type="submit" class="admin-btn">Guardar notas</button>') +
       '<button type="button" class="admin-btn admin-btn--ghost" data-do="cancel">Cancelar</button></div><p class="admin-error-text" role="alert" hidden></p></form>';
   }
+  var WAITING = {
+    sales: "Este agente empieza el proceso: su lista de prospectos se importa en Astra.",
+    business: "Sin tareas. Llega una cuando un lead se marca como Interesado.",
+    content: "Sin tareas. Llega una cuando el cliente cierra (Ganado en el Pipeline).",
+    video: "Sin tareas. Llega una cuando el cliente cierra (Ganado en el Pipeline).",
+  };
+  function queueBody(a) {
+    if (!data) return block("Tareas", '<p class="ag-empty">' + (failed ? esc(message(failed)) : "Cargando…") + "</p>");
+    var rows = function (list) {
+      return '<div class="ag-tasks">' + list.map(function (t) {
+        return '<button type="button" class="ag-task" data-task="' + esc(t.id) + '"><span><b>' + esc(t.title) + "</b><small>" + esc(why(t)) + "</small></span>" + taskPill(t) + "</button>";
+      }).join("") + "</div>";
+    };
+    var open = openTasks(a.key), done = tasksOf(a.key).filter(function (t) { return t.status === "done"; });
+    var nightly = a.key === "business" && data.nightly && open.some(function (t) { return t.status === "pending"; })
+      ? '<p class="admin-hint ag-nightly">Claude hace los diagnósticos pendientes esta noche. Estarán aquí a las 7:00 a. m.</p>' : "";
+    return block("Tareas", open.length ? rows(open) + nightly : '<p class="ag-empty">' + WAITING[a.key] + "</p>") + (done.length ? block("Revisadas", rows(done)) : "");
+  }
+  function taskBody(a) {
+    var back = '<button type="button" class="admin-btn admin-btn--ghost admin-btn--xs ag-back" data-do="back">← Todas las tareas</button>';
+    if (!opened) return back + block("Tarea", '<p class="ag-empty">Cargando…</p>');
+    if (opened.error) return back + block("Tarea", '<p class="ag-empty">' + esc(message(opened.error)) + "</p>");
+    var t = opened.task;
+    var r = remote(a.key);
+    var ready = r && r.prompt;
+    var pf = PLATFORMS[a.platform];
+    var lead = t.prospectId ? "#/astra/" + t.prospectId : "#/pipeline/" + t.oppId;
+    var html = back + block(esc(t.title), "<p>" + esc(why(t)) + (t.trigger.note ? ". " + esc(t.trigger.note) : "") + "</p>" +
+      '<div class="ag-task__meta">' + (TASK_STATUS[t.status] ? taskPill(t) : "") + '<a class="ag-link" href="' + esc(lead) + '">' + (t.prospectId ? "Abrir el lead" : "Abrir la oportunidad") + "</a></div>");
+    if (t.status === "cancelled") return html + block("Cancelada", '<p class="ag-empty">' + esc(ERRORS.task_cancelled) + "</p>");
+    var result = t.result
+      ? block("Resultado", '<p class="ag-version">Guardado: ' + esc(date(t.result.at)) + " · " + esc(t.result.by) + (t.reviewed ? " · Revisado por " + esc(t.reviewed.by) : "") + '</p><div class="ag-result" tabindex="0">' + rich(t.result.text) + "</div>" +
+        '<div class="admin-btn-row">' + (t.status === "review" && data.canEdit ? '<button type="button" class="admin-btn" data-do="review">Marcar como revisado</button>' : "") +
+        '<button type="button" class="admin-btn admin-btn--ghost" data-do="edit-result">Editar</button><button type="button" class="admin-btn admin-btn--ghost" data-do="copy-result">Copiar</button></div>')
+      : "";
+    return html + result + block("Encargo",
+      (ready ? "<p>Lleva el prompt maestro y los datos de este lead. Pégalo en " + esc(pf.name) + ".</p>" : '<p class="ag-pending"><b>Falta el prompt maestro</b>Por ahora se copian solo los datos del lead.</p>') +
+      '<button type="button" class="admin-btn ag-copy' + (t.result ? " admin-btn--ghost" : "") + '" data-do="copy-brief">' + icon(ICON.copy) + "<span>Copiar encargo</span></button>" +
+      '<details class="ag-brief"><summary>Ver los datos del lead</summary><pre class="ag-prompt" tabindex="0">' + esc(opened.brief) + "</pre></details>" +
+      '<a class="ag-link" href="' + pf.url + '" target="_blank" rel="noopener noreferrer">' + pf.label + " ↗</a>" +
+      (t.result ? "" : '<div class="admin-btn-row"><button type="button" class="admin-btn admin-btn--ghost" data-do="edit-result">Pegar el resultado</button></div>'));
+  }
+  // The list on the desks follows the task that was just read or saved.
+  function keep(task) {
+    var list = data.tasks.filter(function (t) { return t.id !== task.id; });
+    data.tasks = task.status === "cancelled" ? list : list.concat(task).sort(function (x, y) { return x.createdAt < y.createdAt ? -1 : 1; });
+  }
+  function openTask(id) {
+    taskId = id;
+    opened = null;
+    tab = "queue";
+    setHash();
+    request(API + "?task=" + encodeURIComponent(id)).then(function (res) {
+      if (taskId !== id || editing) return;
+      opened = res.ok ? res.data : { error: res.data.error || "network" };
+      if (res.ok && data) { keep(res.data.task); paint(); }
+      renderPanel();
+    });
+  }
+
   function body(a) {
     if (editing) return editor(editing);
-    if (tab === "tasks") return block("Responsabilidades", bullets(a.tasks), "ag-checks");
-    if (tab === "flow") return block("Workflow", bullets(a.flow, "ol"), "ag-steps") + block("Información necesaria", bullets(a.input)) + block("Resultado esperado", bullets(a.output));
+    if (tab === "queue") return taskId ? taskBody(a) : queueBody(a);
+    if (tab === "flow") return block("Responsabilidades", bullets(a.tasks), "ag-checks") + block("Workflow", bullets(a.flow, "ol"), "ag-steps") + block("Información necesaria", bullets(a.input)) + block("Resultado esperado", bullets(a.output));
     if (tab === "prompt") return promptBlock(a);
     if (tab === "notes") {
       var r = remote(a.key);
@@ -329,7 +448,7 @@
     var pf = PLATFORMS[a.platform];
     return block("Propósito", "<p>" + esc(a.purpose) + "</p>") + block("Cuándo usarlo", "<p>" + esc(a.when) + "</p>") +
       '<div class="ag-pair">' + block("Información necesaria", bullets(a.input)) + block("Resultado esperado", bullets(a.output)) + "</div>" +
-      block("Plataforma", "<p>Se usa en " + esc(pf.name) + ". El CRM guarda el prompt, pero no ejecuta al agente ni registra su trabajo.</p><a class=\"ag-link\" href=\"" + pf.url + '" target="_blank" rel="noopener noreferrer">' + pf.label + " ↗</a>") + promptBlock(a);
+      block("Plataforma", "<p>Se usa en " + esc(pf.name) + ". El CRM prepara el encargo y guarda el resultado, pero no ejecuta al agente.</p><a class=\"ag-link\" href=\"" + pf.url + '" target="_blank" rel="noopener noreferrer">' + pf.label + " ↗</a>") + promptBlock(a);
   }
   function renderPanel() {
     var a = agent(current);
@@ -338,7 +457,7 @@
       '<button type="button" class="admin-modal__close" data-do="close" aria-label="Cerrar">' + "✕</button></header>" +
       '<div class="admin-view-toggle ag-tabs" role="tablist" aria-label="Secciones del agente">' + TABS.map(function (t) {
         var on = t[0] === tab;
-        return '<button type="button" role="tab" class="' + (on ? "is-active" : "") + '" id="ag-tab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="ag-body" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + t[1] + "</button>";
+        return '<button type="button" role="tab" class="' + (on ? "is-active" : "") + '" id="ag-tab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="ag-body" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + t[1] + (t[0] === "queue" && openTasks(current).length ? " (" + openTasks(current).length + ")" : "") + "</button>";
       }).join("") + '</div><div class="ag-body" id="ag-body" role="tabpanel" aria-labelledby="ag-tab-' + tab + '">' + body(a) + "</div>";
     var active = panel.querySelector('[aria-selected="true"]');
     var strip = active.parentNode;
@@ -362,13 +481,15 @@
     panel.setAttribute("aria-modal", over ? "true" : "false");
     document.documentElement.classList.toggle("ag-lock", over);
   }
-  function setHash() { history.replaceState(null, "", "#/agents" + (current ? "/" + current : "")); }
+  function setHash() { history.replaceState(null, "", "#/agents" + (current ? "/" + (taskId || current) : "")); }
 
   function select(key) {
     if (key === current) { setModal(); focusTitle(); return true; }
     if (!release()) return false;
     current = key;
-    tab = "overview";
+    taskId = null;
+    // A desk with work opens on its tasks.
+    tab = openTasks(key).length ? "queue" : "overview";
     panel.hidden = false;
     $(".ag-layout").classList.add("is-open");
     renderPanel();
@@ -383,6 +504,7 @@
   function close() {
     if (!current || !release()) return;
     current = null;
+    taskId = null;
     panel.hidden = true;
     $(".ag-layout").classList.remove("is-open");
     setModal();
@@ -394,29 +516,33 @@
   function openTab(name) {
     if (!release()) return;
     tab = name;
+    taskId = null;
+    setHash();
     renderPanel();
     panel.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
   }
   function edit(kind) {
     editing = kind;
-    editRev = remote(current).rev;
+    editRev = kind === "result" ? opened.task.version : remote(current).rev;
     renderPanel();
     panel.querySelector("#ag-text").focus();
   }
 
-  function copy(text) {
+  function copy(text, okText) {
     var done = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject();
-    done.then(function () { toast("Prompt copiado."); }, function () { toast("No se pudo copiar: selecciónalo y cópialo a mano.", "error"); });
+    done.then(function () { toast(okText || "Prompt copiado."); }, function () { toast("No se pudo copiar: selecciónalo y cópialo a mano.", "error"); });
   }
   function save(action, text, okText) {
     if (saving) return;
     var key = current;
+    var onTask = action === "result" || action === "review";
+    var rev = editing ? editRev : onTask ? opened.task.version : remote(key).rev;
     saving = true;
     Array.prototype.slice.call(panel.querySelectorAll(".ag-body button, #ag-text")).forEach(function (b) { b.disabled = true; });
-    request(API, { agent: key, action: action, text: text, rev: editing ? editRev : remote(key).rev }).then(function (res) {
+    request(API, onTask ? { task: taskId, action: action, text: text, version: rev } : { agent: key, action: action, text: text, rev: rev }).then(function (res) {
       saving = false;
       if (res.ok) {
-        data.byKey[key] = res.data.agent;
+        if (onTask) { opened.task = res.data.task; keep(res.data.task); } else data.byKey[key] = res.data.agent;
         editing = null;
         renderPanel();
         paint();
@@ -452,11 +578,19 @@
     var b = e.target.closest("button");
     if (!b || !panel.contains(b)) return;
     if (b.hasAttribute("data-tab")) { openTab(b.getAttribute("data-tab")); return; }
+    if (b.hasAttribute("data-task")) { openTask(b.getAttribute("data-task")); renderPanel(); focusTitle(); return; }
     var act = b.getAttribute("data-do");
     if (act === "close") close();
     else if (act === "copy") copy(remote(current).prompt.text);
     else if (act === "edit") edit("prompt");
     else if (act === "edit-notes") edit("notes");
+    else if (act === "edit-result") edit("result");
+    else if (act === "back") openTab("queue");
+    else if (act === "copy-result") copy(opened.task.result.text, "Resultado copiado.");
+    else if (act === "copy-brief") {
+      var prompt = remote(current) && remote(current).prompt;
+      copy((prompt ? prompt.text.trim() + "\n\n----------\n\n" : "") + opened.brief, prompt ? "Encargo copiado." : "Datos del lead copiados.");
+    } else if (act === "review") save("review", undefined, "Marcado como revisado.");
     else if (act === "cancel") { if (release()) renderPanel(); }
     else if (act === "draft") save("draft", panel.querySelector("#ag-text").value, "Borrador guardado.");
     else if (act === "history") showHistory(b);
@@ -481,14 +615,17 @@
 
   /* ------------------------------ Entry -------------------------------- */
   function fetchAll() {
+    var fresh = !data;
     request(API).then(function (res) {
       failed = res.ok ? null : res.data.error || "network";
       if (res.ok) {
-        data = { canEdit: res.data.canEdit, byKey: {} };
+        data = { canEdit: res.data.canEdit, byKey: {}, tasks: res.data.tasks, nightly: res.data.nightly };
         res.data.agents.forEach(function (a) { data.byKey[a.key] = a; });
       }
       paint();
-      if (current && !editing) renderPanel();
+      if (!current || editing) return;
+      if (fresh && tab === "overview" && openTasks(current).length) tab = "queue";
+      renderPanel();
     });
   }
   function load(key) {
@@ -499,7 +636,8 @@
       panel.addEventListener("submit", function (e) {
         e.preventDefault();
         var text = panel.querySelector("#ag-text").value;
-        if (editing === "notes") save("notes", text, "Notas guardadas.");
+        if (editing === "result") save("result", text, "Resultado guardado en la ficha del lead.");
+        else if (editing === "notes") save("notes", text, "Notas guardadas.");
         else save("publish", text, "Prompt publicado.");
       });
       document.addEventListener("keydown", onKey);
@@ -509,11 +647,36 @@
     // An open editor keeps the revision it started from, so a save made
     // meanwhile by someone else is reported instead of overwritten.
     if (!editing) fetchAll();
-    if (agent(key)) select(key);
+    // #/agents/<agent> or #/agents/<task id>, which starts with the agent.
+    var desk = String(key || "").split("-")[0];
+    if (agent(desk)) {
+      if (select(desk) && key !== desk && taskId !== key && release()) { openTask(key); renderPanel(); }
+    }
     else if (current) setTimeout(function () { if (!root.hidden) { setHash(); setModal(); } });
   }
   // Another page was opened: an unsaved text stays here until the return.
   function leave() { document.documentElement.classList.remove("ag-lock"); }
 
-  window.MGAgents = { load: load, leave: leave };
+  /* A lead's record: its tasks, with the results to read. query: "prospect=<id>"
+     or "contact=<id>". The box stays hidden when there are none. */
+  function lead(box, query) {
+    box.hidden = true;
+    box.setAttribute("data-lead", query);
+    request(API + "?" + query).then(function (res) {
+      if (box.getAttribute("data-lead") !== query || !res.ok || !res.data.tasks.length) return;
+      box.innerHTML = '<h3 class="admin-crm-h">Trabajo de los agentes</h3>' + res.data.tasks.map(function (t) {
+        var name = agent(t.agent).name;
+        return '<div class="ag-block ag-lead"><div class="ag-lead__head"><div><b>' + TASK_NAMES[t.agent] + "</b><small>" + esc(name) + " · " + esc(t.title) + "</small></div>" + taskPill(t) + "</div>" +
+          (t.result ? '<details><summary>Ver resultado · ' + esc(date(t.result.at)) + " · " + esc(t.result.by) + '</summary><div class="ag-result" tabindex="0">' + rich(t.result.text) + "</div></details>" : "") +
+          '<a class="ag-link" href="#/agents/' + esc(t.id) + '">' + (t.status === "review" ? "Revisar en la oficina" : "Abrir en la oficina") + "</a></div>";
+      }).join("");
+      box.hidden = false;
+    });
+    box.onclick = function (e) {
+      var modal = e.target.closest("a.ag-link") && box.closest(".admin-modal-backdrop");
+      if (modal) modal.hidden = true;
+    };
+  }
+
+  window.MGAgents = { load: load, leave: leave, lead: lead };
 })();

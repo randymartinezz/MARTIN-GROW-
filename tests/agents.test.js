@@ -22,17 +22,46 @@ const one = (res, key) => res.data.agents.find((a) => a.key === key);
 
 test.beforeEach(() => mock.reset());
 
-test("four agents, all pending and with no made-up prompt or history", async () => {
+test("four agents: Sales and Business Smart with Randy's prompts as version 1, the others pending, no made-up history", async () => {
   const owner = await staff("randy", "owner");
   const res = await get(owner);
   assert.equal(res.status, 200);
   assert.deepEqual(res.data.agents.map((a) => a.key), ["sales", "business", "content", "video"]);
   res.data.agents.forEach((a) => {
-    assert.equal(a.status, "pending");
-    assert.equal(a.prompt, null);
+    const text = { sales: ["MVRTIN GROW® — MASTER SALES INTELLIGENCE AGENT\n", "ESPERA LA PRIMERA MISIÓN."], business: ["MVRTIN GROW® — BUSINESS SMARTH AGENT™\n", "Espera mi primera empresa."] }[a.key];
+    if (text) {
+      assert.deepEqual([a.status, a.prompt.version, a.prompt.by], ["ready", 1, "Randy"]);
+      assert.ok(a.prompt.text.startsWith(text[0]) && a.prompt.text.endsWith(text[1]));
+    } else {
+      assert.equal(a.status, "pending");
+      assert.equal(a.prompt, null);
+    }
     assert.equal(a.notes, null);
   });
   assert.deepEqual((await get(owner, { history: "sales" })).data.versions, []);
+});
+
+test("Astra imports a CSV with exactly the columns the Sales prompt asks for", async () => {
+  const owner = await staff("randy", "owner");
+  const header = one(await get(owner), "sales").prompt.text.split("\n").find((l) => l.startsWith("business_name,"));
+  assert.equal(header.split(",").length, 13);
+  const row = 'Café Playa,Restaurante,Bávaro,https://cafeplaya.example,+1 809 555 0101,hola@cafeplaya.example,https://www.instagram.com/cafeplaya,https://wa.me/18095550101,https://cafeplaya.example | https://maps.example/cafe,Reservas | Menú | SEO,"Buena reputación, web lenta",85,"Hola, soy Randy."';
+  const res = await call(require("../api/admin/outreach"), { method: "POST", cookie: owner, query: { r: "import" }, body: { text: header + "\n" + row } });
+  const [line] = res.data.report;
+  assert.deepEqual([line.errors, line.warnings], [[], []]);
+  const p = await require("../api/_lib/outreach").getProspect(line.id);
+  const b = p.business;
+  assert.deepEqual([b.name, b.category, b.location, b.website, b.email, b.whatsappUrl], ["Café Playa", "Restaurante", "Bávaro", "https://cafeplaya.example/", "hola@cafeplaya.example", "https://wa.me/18095550101"]);
+  assert.match(b.instagram, /cafeplaya/);
+  assert.deepEqual([p.waNumber, p.sources.length, p.opportunities, p.findings, p.score], ["18095550101", 2, ["Reservas", "Menú", "SEO"], "Buena reputación, web lenta", 85]);
+});
+
+test("a new version of the first prompt keeps the original in the history", async () => {
+  const owner = await staff("randy", "owner");
+  const first = one(await get(owner), "business");
+  assert.equal((await post(owner, { agent: "business", action: "notes", text: "n", rev: 0 })).status, 200);
+  assert.equal((await post(owner, { agent: "business", action: "publish", text: "Nuevo", rev: 1 })).data.agent.prompt.version, 2);
+  assert.deepEqual((await get(owner, { history: "business" })).data.versions, [first.prompt]);
 });
 
 test("only signed-in staff can read, and only owner and manager can change", async () => {
@@ -56,20 +85,20 @@ test("publishing stores the exact text with version, date and author, and keeps 
   const sol = await staff("seretusol", "manager");
   const text = "  MISSION: <b>find</b>\r\n\r\n- \"Ñandú\" & más 🚀\n";
   const before = Date.now();
-  const first = await post(sol, { agent: "sales", action: "publish", text, rev: 0 });
+  const first = await post(sol, { agent: "content", action: "publish", text, rev: 0 });
   assert.equal(first.data.agent.status, "ready");
-  const saved = one(await get(sol), "sales");
+  const saved = one(await get(sol), "content");
   assert.equal(saved.prompt.text, text.replace(/\r\n/g, "\n"));
   assert.equal(saved.prompt.version, 1);
   assert.equal(saved.prompt.by, "seretusol");
   assert.ok(saved.prompt.at >= before && saved.prompt.at <= Date.now());
-  assert.equal(one(await get(sol), "business").status, "pending", "other agents are untouched");
+  assert.equal(one(await get(sol), "video").status, "pending", "other agents are untouched");
 
-  await post(sol, { agent: "sales", action: "publish", text: "Second", rev: 1 });
-  assert.equal(one(await get(sol), "sales").prompt.version, 2);
-  const old = (await get(sol, { history: "sales" })).data.versions;
+  await post(sol, { agent: "content", action: "publish", text: "Second", rev: 1 });
+  assert.equal(one(await get(sol), "content").prompt.version, 2);
+  const old = (await get(sol, { history: "content" })).data.versions;
   assert.deepEqual(old.map((v) => [v.version, v.by]), [[1, "seretusol"]]);
-  assert.equal((await post(sol, { agent: "sales", action: "publish", text: "Second", rev: 2 })).data.error, "no_changes");
+  assert.equal((await post(sol, { agent: "content", action: "publish", text: "Second", rev: 2 })).data.error, "no_changes");
 });
 
 test("a draft leaves the agent pending, or its published version in place, and sales never sees it", async () => {
@@ -93,13 +122,13 @@ test("two people editing at once: the second save is refused, not lost silently"
   const owner = await staff("randy", "owner");
   const sol = await staff("seretusol", "manager");
   const both = await Promise.all([
-    post(owner, { agent: "sales", action: "publish", text: "A", rev: 0 }),
-    post(sol, { agent: "sales", action: "publish", text: "B", rev: 0 }),
+    post(owner, { agent: "content", action: "publish", text: "A", rev: 0 }),
+    post(sol, { agent: "content", action: "publish", text: "B", rev: 0 }),
   ]);
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
-  assert.equal(one(await get(owner), "sales").prompt.version, 1);
-  assert.equal((await post(sol, { agent: "sales", action: "notes", text: "n", rev: 0 })).data.error, "version_conflict");
-  assert.equal((await post(sol, { agent: "sales", action: "notes", text: "n", rev: 1 })).status, 200, "the lock is released");
+  assert.equal(one(await get(owner), "content").prompt.version, 1);
+  assert.equal((await post(sol, { agent: "content", action: "notes", text: "n", rev: 0 })).data.error, "version_conflict");
+  assert.equal((await post(sol, { agent: "content", action: "notes", text: "n", rev: 1 })).status, 200, "the lock is released");
 });
 
 test("notes are saved and cleared; bad input changes nothing", async () => {
@@ -112,17 +141,17 @@ test("notes are saved and cleared; bad input changes nothing", async () => {
 
   const bad = [
     [{ agent: "research", action: "publish", text: "x", rev: 0 }, 404, "unknown_agent"],
-    [{ agent: "sales", action: "publish", text: " \n", rev: 0 }, 400, "empty_prompt"],
-    [{ agent: "sales", action: "publish", text: { a: 1 }, rev: 0 }, 400, "empty_prompt"],
-    [{ agent: "sales", action: "draft", text: "x".repeat(lib.PROMPT_MAX + 1), rev: 0 }, 400, "too_long"],
-    [{ agent: "sales", action: "run", text: "x", rev: 0 }, 400, "invalid_action"],
-    [{ agent: "sales", action: "publish", text: "x" }, 409, "version_conflict"],
+    [{ agent: "content", action: "publish", text: " \n", rev: 0 }, 400, "empty_prompt"],
+    [{ agent: "content", action: "publish", text: { a: 1 }, rev: 0 }, 400, "empty_prompt"],
+    [{ agent: "content", action: "draft", text: "x".repeat(lib.PROMPT_MAX + 1), rev: 0 }, 400, "too_long"],
+    [{ agent: "content", action: "run", text: "x", rev: 0 }, 400, "invalid_action"],
+    [{ agent: "content", action: "publish", text: "x" }, 409, "version_conflict"],
   ];
   for (const [body, status, error] of bad) {
     const res = await post(owner, body);
     assert.deepEqual([res.status, res.data.error], [status, error]);
   }
-  assert.equal(one(await get(owner), "sales").rev, 0);
+  assert.equal(one(await get(owner), "content").rev, 0);
   assert.equal((await get(owner, { history: "nope" })).status, 404);
   assert.equal((await call(api, { method: "DELETE", cookie: owner })).status, 405);
 });

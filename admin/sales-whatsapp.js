@@ -794,9 +794,10 @@
       }
     }
 
-    html += "</section></div>" +
+    html += '</section></div><div id="sw-agents" hidden></div>' +
       '<h3 class="sw-h">Historial</h3><ol class="admin-crm-timeline sw-audit">' + (d.history || []).map(auditLine).join("") + "</ol>";
     body.innerHTML = html;
+    if (window.MGAgents) window.MGAgents.lead(body.querySelector("#sw-agents"), "prospect=" + encodeURIComponent(p.id));
 
     function on(id, fn) { var el = body.querySelector("#" + id); if (el) el.addEventListener("click", fn); }
     on("sw-approve", function () {

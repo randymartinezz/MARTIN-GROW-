@@ -3,20 +3,22 @@
 /* ====================================================================
    Agent Office — master prompts and operational notes of the internal
    agents. The agents run on their own platforms (ChatGPT, Claude); the
-   CRM only keeps their prompts, it does not run them or log their work.
+   CRM keeps their prompts and does not run them. Their work queue is in
+   agent-tasks.js.
 
    Keys (additive, own namespace)
      agents:<key>           { rev, prompt, draft, notes } (see blank)
      agents:<key>:history   list, newest first: replaced prompt versions
 
    An agent is configured only once somebody publishes a master prompt.
-   A draft never replaces the published version, and there are no default
-   prompts: until one is published the agent is "pending".
+   A draft never replaces the published version. Randy's own first
+   versions ship in agent-prompts.js; an agent without one is "pending".
    `rev` changes on every save, so two people editing at once can't
    overwrite each other without noticing.
    ==================================================================== */
 
 const store = require("./store");
+const FIRST = require("./agent-prompts");
 
 const AGENTS = ["sales", "business", "content", "video"];
 const PROMPT_MAX = 60000;
@@ -29,7 +31,9 @@ const blank = () => ({ rev: 0, prompt: null, draft: null, notes: null });
 
 async function read(key) {
   const raw = await store.cmd(["get", recordKey(key)]);
-  return raw ? Object.assign(blank(), JSON.parse(raw)) : blank();
+  const record = Object.assign(blank(), raw ? JSON.parse(raw) : null);
+  record.prompt = record.prompt || FIRST[key] || null;
+  return record;
 }
 
 // Drafts are only for the people who can edit them.
@@ -93,4 +97,4 @@ async function write(key, input, text, by) {
   return { agent: view(key, record, true) };
 }
 
-module.exports = { AGENTS, PROMPT_MAX, NOTES_MAX, list, history, update };
+module.exports = { AGENTS, PROMPT_MAX, NOTES_MAX, read, list, history, update };
