@@ -110,6 +110,9 @@
     return ERRORS[e] || "No se pudo completar (" + (e || res.status) + ").";
   }
 
+  var PIPELINE_OK = "Contacto registrado y oportunidad actualizada en Pipeline.";
+  var OPP_STAGE_LABELS = { nuevo_lead: "Nuevo lead", contacto_iniciado: "Contacto iniciado", llamada_agendada: "Llamada agendada", propuesta_enviada: "Propuesta enviada", negociacion: "Negociación", ganado: "Ganado", perdido: "Perdido" };
+
   var BLOCK_REASONS = {
     no_phone: "Sin número de WhatsApp válido.",
     do_not_contact: "Marcado como «No contactar».",
@@ -416,9 +419,6 @@
     for (var i = 0; i < state.prospects.length; i++) if (state.prospects[i].id === p.id) state.prospects[i] = p;
     if (astraRoot().getAttribute("data-ready")) renderProspects();
   }
-
-  var PIPELINE_OK = "Contacto registrado y oportunidad actualizada en Pipeline.";
-  var OPP_STAGE_LABELS = { nuevo_lead: "Nuevo lead", contacto_iniciado: "Contacto iniciado", llamada_agendada: "Llamada agendada", propuesta_enviada: "Propuesta enviada", negociacion: "Negociación", ganado: "Ganado", perdido: "Perdido" };
 
   function act(r, method, payload, okMsg) {
     return call(r, method, payload).then(function (res) {
