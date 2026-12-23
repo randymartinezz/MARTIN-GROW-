@@ -918,15 +918,6 @@
   }
 })();
 
-/* The WhatsApp button shows its greeting on the Hero and folds to the
-   round icon once the visitor scrolls, so it stays clear of the cards. */
-(function whatsappFold() {
-  "use strict";
-  function apply() { document.body.classList.toggle("is-scrolled", window.scrollY > 24); }
-  window.addEventListener("scroll", apply, { passive: true });
-  apply();
-})();
-
 /* ================================================================== */
 /*  Card groups. On phones each [data-carousel] scrolls sideways with  */
 /*  native CSS scroll-snap; this only adds position dots and previous/ */
