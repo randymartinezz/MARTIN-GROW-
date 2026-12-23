@@ -1,0 +1,36 @@
+"use strict";
+// Public website: every local file it references exists, its commercial
+// links are in place, and its glass layer stays out of the CRM and portal.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.join(__dirname, "..");
+const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
+const html = read("index.html");
+
+test("local images, video, styles and scripts exist", () => {
+  const refs = new Set([...html.matchAll(/(?<![\w/])assets\/[\w./-]+\.\w+/g)].map((m) => m[0]));
+  assert.ok(refs.size > 15);
+  for (const ref of refs) assert.ok(fs.existsSync(path.join(root, ref)), ref);
+});
+
+test("booking CTAs, WhatsApp links and project links are kept", () => {
+  assert.equal((html.match(/href="#book"/g) || []).length, 3);
+  assert.equal((html.match(/data-cta="apply"/g) || []).length, 3);
+  assert.equal((html.match(/data-wa-link=/g) || []).length, 2);
+  for (const url of ["https://veranodesert.com", "https://noverty.com.do", "https://mymission.app"]) assert.ok(html.includes(`href="${url}"`), url);
+});
+
+test("one video only, closed until the first scroll, muted, with an X", () => {
+  assert.equal((html.match(/vsl-web\.mp4/g) || []).length, 1);
+  const box = html.slice(html.indexOf('id="video-float"'), html.indexOf("</aside>"));
+  assert.match(box, /^id="video-float"[^>]* hidden>/);
+  assert.match(box, /<video[^>]*\bmuted\b[^>]*preload="none"/s);
+  for (const hook of ["close", "play", "mute", "full"]) assert.ok(box.includes(`data-video-${hook}`), hook);
+});
+
+test("the CRM and the client portal do not load the website's glass layer", () => {
+  for (const page of ["admin/index.html", "admin/setup.html", "client/index.html"]) assert.ok(!read(page).includes("site-glass"), page);
+});

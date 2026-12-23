@@ -41,6 +41,17 @@
       return; // hold the first frame
     }
 
+    // Slides 2-5 are fetched once the page has loaded, well before their
+    // first turn, so they never compete with the first paint.
+    var loadSlides = function () {
+      slides.forEach(function (s) {
+        var src = s.getAttribute("data-bg");
+        if (src) s.style.backgroundImage = "url('" + src + "')";
+      });
+    };
+    if (document.readyState === "complete") loadSlides();
+    else window.addEventListener("load", loadSlides);
+
     var FADE_MS = 2600; // matches the CSS opacity transition
     var HOLD_MS = 10000; // ~7.4s fully visible, then a 2.6s crossfade
     var current = 0;
@@ -779,167 +790,236 @@
 })();
 
 /* ================================================================== */
-/*  BSL video — poster/player for the permanent inline "watch how it   */
-/*  works" section. Plays on tap, or automatically (muted) once 60%    */
-/*  of it is visible, pausing again when it scrolls out of view.       */
+/*  Floating video. Closed while the visitor is still on the Hero;    */
+/*  the first scroll down opens it above the WhatsApp button, playing */
+/*  muted. Sound and full screen are the visitor's choice, and the X  */
+/*  closes it for the rest of the visit to the page.                  */
 /* ================================================================== */
-(function bslVideo() {
+(function floatingVideo() {
   "use strict";
+  var box = document.getElementById("video-float");
+  if (!box) return;
   var track = window.MG && window.MG.track ? window.MG.track : function () {};
-
-  var VISIBILITY_THRESHOLD = 0.6;
-  var prefersReducedMotion = Boolean(
-    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  var video = box.querySelector("[data-video-el]");
+  var playBtn = box.querySelector("[data-video-play]");
+  var muteBtn = box.querySelector("[data-video-mute]");
+  var fullBtn = box.querySelector("[data-video-full]");
+  var frame = box.querySelector(".video-float__frame");
+  var modal = document.getElementById("booking-modal");
+  var reduce = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   var saveData = Boolean(navigator.connection && navigator.connection.saveData);
-  var allowAutoplay = !prefersReducedMotion && !saveData && "IntersectionObserver" in window;
+  var opened = false;
 
-  var MUTE_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>';
-  var UNMUTE_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9a4 4 0 010 6"/><path d="M19 7a7.5 7.5 0 010 10"/></svg>';
+  function icon(body) {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + "</svg>";
+  }
+  var PLAY = icon('<polygon points="8 5 19 12 8 19"/>');
+  var PAUSE = icon('<line x1="9" y1="5.5" x2="9" y2="18.5"/><line x1="15" y1="5.5" x2="15" y2="18.5"/>');
+  var MUTED = icon('<path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/>');
+  var SOUND = icon('<path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9a4 4 0 010 6"/><path d="M19 7a7.5 7.5 0 010 10"/>');
+  fullBtn.innerHTML = icon('<polyline points="4 9 4 4 9 4"/><polyline points="20 9 20 4 15 4"/><polyline points="4 15 4 20 9 20"/><polyline points="20 15 20 20 15 20"/>');
 
-  function pauseOthers(activeEl) {
-    Array.prototype.forEach.call(document.querySelectorAll("[data-video-el]"), function (v) {
-      if (v !== activeEl && !v.paused) v.pause();
+  function paint() {
+    playBtn.innerHTML = video.paused ? PLAY : PAUSE;
+    playBtn.setAttribute("aria-label", video.paused ? "Reproducir" : "Pausar");
+    muteBtn.innerHTML = video.muted ? MUTED : SOUND;
+    muteBtn.setAttribute("aria-label", video.muted ? "Activar sonido" : "Silenciar");
+  }
+  function play() {
+    var p = video.play();
+    // Refused (for example iPhone low power mode): the poster and the
+    // play button stay, and one tap starts it.
+    if (p && p.catch) p.catch(paint);
+  }
+  function toggle() {
+    if (video.paused) {
+      play();
+      track("video_play", { context: "float" });
+    } else {
+      video.pause();
+    }
+  }
+  ["play", "pause", "ended", "volumechange"].forEach(function (type) {
+    video.addEventListener(type, paint);
+  });
+  video.addEventListener("ended", function () { track("video_complete", { context: "float" }); });
+  video.addEventListener("loadedmetadata", function () {
+    if (video.videoWidth && video.videoHeight) frame.style.aspectRatio = video.videoWidth + " / " + video.videoHeight;
+  });
+  // No file, no window: an empty box would only be in the way.
+  video.addEventListener("error", function () { box.hidden = true; });
+
+  playBtn.addEventListener("click", toggle);
+  video.addEventListener("click", toggle);
+  muteBtn.addEventListener("click", function () {
+    video.muted = !video.muted;
+    if (!video.muted && video.paused) play();
+    track("video_sound", { on: !video.muted });
+  });
+  fullBtn.addEventListener("click", function () {
+    var enter = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
+    if (!enter) return;
+    try {
+      var p = enter.call(video);
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* iPhone before the file has loaded: the next tap works. */ }
+    track("video_fullscreen", {});
+  });
+  // Full screen shows the browser's own controls (seek bar, exit).
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(function (type) {
+    document.addEventListener(type, function () {
+      video.controls = (document.fullscreenElement || document.webkitFullscreenElement) === video;
     });
+  });
+
+  function close() {
+    video.pause();
+    box.classList.remove("is-in");
+    box.hidden = true;
+    track("video_close", {});
+  }
+  box.querySelector("[data-video-close]").addEventListener("click", close);
+  box.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+
+  function open() {
+    if (opened) return;
+    opened = true;
+    window.removeEventListener("scroll", onScroll);
+    video.poster = video.getAttribute("data-poster");
+    video.muted = true;
+    box.hidden = false;
+    paint();
+    // Two frames so the entrance transition has a starting point.
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () { box.classList.add("is-in"); });
+    });
+    if (!reduce && !saveData) play();
+    track("video_open", { context: "float" });
+  }
+  // The short wait ignores a scroll position the browser restores on
+  // reload, which the script in <head> sends straight back to the top.
+  function onScroll() {
+    if (window.scrollY > 24) window.setTimeout(function () { if (window.scrollY > 24) open(); }, 120);
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  // The booking form comes first: no video sound behind it.
+  if (modal && "MutationObserver" in window) {
+    var resume = false;
+    new MutationObserver(function () {
+      if (!modal.hidden) {
+        resume = !video.paused;
+        video.pause();
+      } else if (resume && !box.hidden) {
+        resume = false;
+        play();
+      }
+    }).observe(modal, { attributes: true, attributeFilter: ["hidden"] });
+  }
+})();
+
+/* The WhatsApp button shows its greeting on the Hero and folds to the
+   round icon once the visitor scrolls, so it stays clear of the cards. */
+(function whatsappFold() {
+  "use strict";
+  function apply() { document.body.classList.toggle("is-scrolled", window.scrollY > 24); }
+  window.addEventListener("scroll", apply, { passive: true });
+  apply();
+})();
+
+/* ================================================================== */
+/*  Card groups. On phones each [data-carousel] scrolls sideways with  */
+/*  native CSS scroll-snap; this only adds position dots and previous/ */
+/*  next buttons, and makes the list reachable by keyboard while it    */
+/*  actually scrolls. Without JavaScript the swipe still works.        */
+/* ================================================================== */
+(function carousels() {
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function arrow(points) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="' + points + '"/></svg>';
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll("[data-video-player]"), function (player) {
-    var playBtn = player.querySelector("[data-video-play]");
-    var videoEl = player.querySelector("[data-video-el]");
-    var muteBtn = player.querySelector("[data-video-mute]");
-    if (!playBtn || !videoEl) return;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-carousel]"), function (list) {
+    var cards = Array.prototype.slice.call(list.children);
+    var name = list.getAttribute("aria-label") || "";
+    var nav = document.createElement("div");
+    nav.className = "carousel-nav";
+    nav.hidden = true;
+    nav.innerHTML =
+      '<span class="carousel-nav__dots" aria-hidden="true">' + cards.map(function () { return "<i></i>"; }).join("") + "</span>" +
+      '<span class="carousel-nav__btns"><button type="button">' + arrow("15 18 9 12 15 6") + '</button><button type="button">' + arrow("9 18 15 12 9 6") + "</button></span>";
+    list.insertAdjacentElement("afterend", nav);
+    var dots = nav.querySelectorAll("i");
+    var buttons = nav.querySelectorAll("button");
+    buttons[0].setAttribute("aria-label", "Anterior: " + name);
+    buttons[1].setAttribute("aria-label", "Siguiente: " + name);
 
-    var userPaused = false;
-    var pausingFromObserver = false;
-    var soundPreferenceSet = false; // true once the visitor touches the mute toggle
-
-    function reveal() {
-      player.setAttribute("data-playing", "true");
-      videoEl.hidden = false;
-      playBtn.hidden = true;
+    var index = 0;
+    var aim = -1; // where the buttons are heading, so quick taps add up
+    var ticking = false;
+    function step() { return cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0; }
+    function update() {
+      ticking = false;
+      var max = list.scrollWidth - list.clientWidth;
+      var scrolls = max > 4;
+      nav.hidden = !scrolls;
+      if (scrolls) list.setAttribute("tabindex", "0");
+      else list.removeAttribute("tabindex");
+      if (!scrolls) return;
+      // At the end of the track the last card is current, even though a
+      // wider screen cannot bring it all the way to the left edge.
+      index = list.scrollLeft >= max - 4 ? cards.length - 1 : Math.min(cards.length - 1, Math.round(list.scrollLeft / step()));
+      for (var i = 0; i < dots.length; i++) dots[i].className = i === index ? "is-on" : "";
+      if (index === aim) aim = -1;
+      buttons[0].setAttribute("aria-disabled", String(index === 0));
+      buttons[1].setAttribute("aria-disabled", String(index === cards.length - 1));
     }
-
-    function attemptAutoplay() {
-      if (!allowAutoplay || userPaused) return;
-      if (!soundPreferenceSet) videoEl.muted = true;
-      var playResult = videoEl.play();
-      if (playResult && typeof playResult.then === "function") {
-        playResult.then(reveal).catch(function () {
-          // Autoplay blocked by the browser — leave the poster + play
-          // button in place so the visitor can start it manually.
-        });
-      } else {
-        reveal();
-      }
+    function go(delta) {
+      aim = Math.max(0, Math.min(cards.length - 1, (aim < 0 ? index : aim) + delta));
+      list.scrollTo({ left: aim * step(), behavior: reduce ? "auto" : "smooth" });
     }
-
-    playBtn.addEventListener("click", function () {
-      pauseOthers(videoEl);
-      reveal();
-      userPaused = false;
-      videoEl.play().catch(function () {});
-      track("video_play", { context: "inline" });
-    });
-
-    videoEl.addEventListener("ended", function () {
-      track("video_complete", { context: "inline" });
-    });
-
-    videoEl.addEventListener("play", function () {
-      userPaused = false;
-    });
-    videoEl.addEventListener("pause", function () {
-      if (pausingFromObserver) {
-        pausingFromObserver = false;
-        return;
-      }
-      userPaused = true;
-    });
-
-    if (muteBtn) {
-      var updateMuteButton = function () {
-        var muted = videoEl.muted;
-        muteBtn.setAttribute("aria-label", muted ? "Activar sonido" : "Silenciar");
-        muteBtn.setAttribute("data-muted", muted ? "true" : "false");
-        muteBtn.innerHTML = muted ? MUTE_ICON : UNMUTE_ICON;
-      };
-      updateMuteButton();
-      muteBtn.addEventListener("click", function () {
-        soundPreferenceSet = true;
-        videoEl.muted = !videoEl.muted;
-        updateMuteButton();
-      });
-      videoEl.addEventListener("volumechange", updateMuteButton);
+    buttons[0].addEventListener("click", function () { go(-1); });
+    buttons[1].addEventListener("click", function () { go(1); });
+    function schedule() {
+      if (!ticking) { ticking = true; window.requestAnimationFrame(update); }
     }
-
-    // Auto-hide the native playback controls (play/pause, ±10s skip,
-    // scrubber) 1.5s after playback starts or the last interaction, and
-    // bring them back on hover/tap — browsers expose no API to retime
-    // their own internal hide timer, so this toggles the standard
-    // `controls` attribute itself rather than touching UA-internal UI.
-    // The custom mute button above is a separate overlay and is never
-    // hidden, so sound stays reachable regardless of this state.
-    if (videoEl.controls) {
-      var CONTROLS_HIDE_DELAY = 1500;
-      var controlsHideTimer = null;
-
-      var scheduleControlsHide = function () {
-        if (controlsHideTimer) clearTimeout(controlsHideTimer);
-        controlsHideTimer = setTimeout(function () {
-          if (!videoEl.paused) videoEl.controls = false;
-        }, CONTROLS_HIDE_DELAY);
-      };
-      var showControls = function () {
-        videoEl.controls = true;
-        if (!videoEl.paused) {
-          scheduleControlsHide();
-        } else if (controlsHideTimer) {
-          clearTimeout(controlsHideTimer);
-          controlsHideTimer = null;
-        }
-      };
-
-      videoEl.addEventListener("play", showControls);
-      videoEl.addEventListener("pause", function () {
-        if (controlsHideTimer) {
-          clearTimeout(controlsHideTimer);
-          controlsHideTimer = null;
-        }
-        videoEl.controls = true;
-      });
-
-      ["mousemove", "touchstart", "touchmove", "click", "keydown"].forEach(function (evt) {
-        player.addEventListener(
-          evt,
-          function () {
-            if (videoEl.hidden) return;
-            showControls();
-          },
-          { passive: true }
-        );
-      });
-    }
-
-    if (allowAutoplay) {
-      var observer = new IntersectionObserver(
-        function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting && entry.intersectionRatio >= VISIBILITY_THRESHOLD) {
-              if (videoEl.paused) attemptAutoplay();
-            } else if (!videoEl.paused) {
-              pausingFromObserver = true;
-              videoEl.pause();
-            }
-          });
-        },
-        { threshold: [0, VISIBILITY_THRESHOLD] }
-      );
-      observer.observe(player);
-      window.addEventListener("pagehide", function () {
-        observer.disconnect();
-      });
-    }
+    list.addEventListener("scroll", schedule, { passive: true });
+    list.addEventListener("touchstart", function () { aim = -1; }, { passive: true });
+    window.addEventListener("resize", schedule);
+    update();
   });
+})();
+
+/* Secondary text is open in the markup (and without JavaScript). Phones
+   start with it folded; desktop always shows it. */
+(function foldDetails() {
+  "use strict";
+  var items = document.querySelectorAll("details[data-desktop-open]");
+  if (!items.length || !window.matchMedia) return;
+  var desktop = window.matchMedia("(min-width: 768px)");
+  function apply() {
+    Array.prototype.forEach.call(items, function (d) { d.open = desktop.matches; });
+  }
+  apply();
+  if (desktop.addEventListener) desktop.addEventListener("change", apply);
+  else if (desktop.addListener) desktop.addListener(apply);
+})();
+
+/* Footer background clip: downloaded and played only while it is on
+   screen, and never when the visitor asked for less motion. */
+(function ambientVideo() {
+  "use strict";
+  var video = document.querySelector("[data-ambient-video]");
+  if (!video || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  new IntersectionObserver(function (entries) {
+    if (entries[entries.length - 1].isIntersecting) {
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    } else {
+      video.pause();
+    }
+  }, { rootMargin: "200px" }).observe(video);
 })();

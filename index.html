@@ -27,7 +27,11 @@
       // layout shifts, fighting a one-shot correction. "instant" is used
       // explicitly since the global scroll-behavior:smooth would otherwise
       // animate scrollTo(0,0) instead of snapping, losing that fight too.
+      // Once the visitor scrolls, taps, clicks or types, the page is theirs:
+      // no later timer or load event may pull them back to the top.
+      var userInteracted = false;
       function pinToTop() {
+        if (userInteracted) return;
         window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       }
       pinToTop();
@@ -44,8 +48,7 @@
       // user's own scroll/touch/key input during it disarms the guard
       // immediately, so this only ever fights unwanted moves.
       var guardUntil = Date.now() + 12000;
-      var userInteracted = false;
-      ["wheel", "touchstart", "keydown"].forEach(function (type) {
+      ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (type) {
         window.addEventListener(
           type,
           function () {
@@ -81,8 +84,8 @@
     />
     <meta name="application-name" content="Mvrtin Grow®" />
     <meta name="author" content="Mvrtin Grow®" />
-    <meta name="theme-color" content="#f7f7f5" />
-    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#141312" />
+    <meta name="color-scheme" content="dark" />
     <link rel="canonical" href="https://www.mvrtin.com/" />
 
     <!-- Open Graph -->
@@ -109,22 +112,14 @@
     <link rel="icon" type="image/png" sizes="96x96" href="/assets/icons/favicon-96.png?v=2" />
     <link rel="apple-touch-icon" sizes="180x180" href="/admin/icons/icon-180.png?v=2" />
 
-    <!-- Editorial serif for major headlines below the Hero -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap"
-      rel="stylesheet"
-    />
-
+    <!-- styles.css: base + booking modal. mg-platform.css: the glass tokens
+         and background shared with the CRM. site-glass.css: this page only. -->
     <link rel="stylesheet" href="assets/css/styles.css" />
+    <link rel="stylesheet" href="assets/css/mg-platform.css" />
+    <link rel="stylesheet" href="assets/css/site-glass.css" />
 
-    <!-- Preload the cinematic hero slideshow images to avoid flicker -->
-    <link rel="preload" as="image" href="assets/images/realestate.png" />
-    <link rel="preload" as="image" href="assets/images/office.png" />
-    <link rel="preload" as="image" href="assets/images/retail.png" />
-    <link rel="preload" as="image" href="assets/images/restaurant.png" />
-    <link rel="preload" as="image" href="assets/images/welness.png" />
+    <!-- Only the first hero photo is preloaded; it is what paints first. -->
+    <link rel="preload" as="image" type="image/webp" href="assets/images/site/hero-realestate.webp" fetchpriority="high" />
     <!-- If JavaScript is unavailable, reveal-on-scroll content stays fully visible -->
     <noscript>
       <style>
@@ -158,7 +153,7 @@
       }
     </script>
   </head>
-  <body>
+  <body class="mg-platform mg-site">
     <a href="#main" class="skip-link">Skip to content</a>
 
     <!-- ============================ NAV ============================ -->
@@ -187,23 +182,23 @@
         <div class="hero__slideshow" aria-hidden="true">
           <div
             class="hero__slide is-active"
-            style="background-image: url('assets/images/realestate.png')"
+            style="background-image: url('assets/images/site/hero-realestate.webp')"
           ></div>
           <div
             class="hero__slide"
-            style="background-image: url('assets/images/office.png')"
+            data-bg="assets/images/site/hero-office.webp"
           ></div>
           <div
             class="hero__slide"
-            style="background-image: url('assets/images/retail.png')"
+            data-bg="assets/images/site/hero-retail.webp"
           ></div>
           <div
             class="hero__slide"
-            style="background-image: url('assets/images/restaurant.png')"
+            data-bg="assets/images/site/hero-restaurant.webp"
           ></div>
           <div
             class="hero__slide"
-            style="background-image: url('assets/images/welness.png')"
+            data-bg="assets/images/site/hero-welness.webp"
           ></div>
         </div>
 
@@ -282,250 +277,220 @@
 
       </section>
 
-      <!-- ===================== BSL — WATCH HOW IT WORKS ===================== -->
-      <section id="watch" class="chapter chapter--video chapter--video-minimal">
-        <div class="bsl-video reveal" style="transition-delay: 60ms" data-video-player>
-          <button type="button" class="bsl-video__frame" data-video-play aria-label="Reproducir video: Cómo Trabajamos">
-            <img class="bsl-video__poster" src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg" alt="" loading="lazy" />
-            <span class="bsl-video__play" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 21 12 7 20"/></svg>
-            </span>
-          </button>
-          <video
-            class="bsl-video__el"
-            data-video-el
-            playsinline
-            muted
-            preload="none"
-            poster="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg"
-            controls
-            hidden
-          >
-            <source src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-web.mp4" type="video/mp4" />
-          </video>
-          <button type="button" class="bsl-video__mute" data-video-mute data-muted="true" aria-label="Activar sonido">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
-          </button>
-        </div>
-
+      <!-- ===================== FIRST CALL ===================== -->
+      <section id="watch" class="chapter chapter--call">
         <div class="container">
-          <a class="btn btn--cta-pulse btn--lg reveal" href="#book" data-cta="apply" style="transition-delay: 140ms">
-            Agenda una llamada
-          </a>
-          <p class="watch-cta-note reveal" style="transition-delay: 180ms">Obtén un diagnóstico inicial gratis</p>
+          <div class="call glass">
+            <p class="watch-cta-note">Obtén un diagnóstico inicial gratis</p>
+            <a class="btn btn--cta-pulse btn--lg" href="#book" data-cta="apply">
+              Agenda una llamada
+            </a>
+          </div>
         </div>
       </section>
 
       <!-- ===================== SELECTED WORK ===================== -->
-      <section id="work" class="section section--bordered scene2">
+      <section id="work" class="chapter">
         <div class="container">
-          <span class="work__badge reveal" style="transition-delay: 60ms">Selected Work</span>
-
-          <h2 class="problem__lead-title reveal" style="transition-delay: 100ms">
-            Trabajos previos
-          </h2>
-
-          <p class="problem__lead-subtitle reveal" style="transition-delay: 140ms">
-            Una muestra de proyectos, marcas y experiencias digitales desarrolladas con criterio comercial y visual.
-          </p>
-
-          <div class="work__list">
-            <article class="work__item reveal" style="transition-delay: 180ms">
-              <a class="work__media" href="#" aria-label="Ver proyecto VERANO ESTATES®">
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">Selected Work</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms">Trabajos previos</h2>
+            </div>
+            <p class="chapter__subtitle reveal" style="transition-delay: 100ms">Una muestra de proyectos, marcas y experiencias digitales desarrolladas con criterio comercial y visual.</p>
+          </header>
+          <ul class="cards cards--work" data-carousel aria-label="Trabajos previos">
+            <li class="work-card glass">
+              <a class="work-card__media" href="https://veranodesert.com" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
                 <img
-                  src="assets/images/verano.png"
+                  src="assets/images/site/work-verano-800.webp"
+                  srcset="assets/images/site/work-verano-800.webp 800w, assets/images/site/work-verano-1448.webp 1448w"
+                  sizes="(min-width: 768px) 42rem, 88vw"
                   alt="VERANO ESTATES® — vista previa del proyecto"
                   loading="lazy"
                   width="1448"
                   height="1086"
                 />
               </a>
-              <div class="work__content">
-                <h3 class="work__name">VERANO ESTATES<span class="work__reg">®</span></h3>
-                <p class="work__desc">
-                  A premium digital experience created for an exclusive music and nightlife concept, combining strong visual identity, event information and a streamlined access experience designed to communicate atmosphere, exclusivity and anticipation from the first interaction.
-                </p>
-                <div class="work__meta">
-                  <p class="work__meta-row"><span class="work__meta-label">Date:</span><span class="work__meta-value">2026</span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Description:</span><span class="work__meta-value">Music Festival</span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Web:</span><span class="work__meta-value"><a href="https://veranodesert.com" target="_blank" rel="noopener noreferrer">veranodesert.com</a></span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Location:</span><span class="work__meta-value">Dominican Republic</span></p>
-                </div>
-                <a class="work__link" href="https://veranodesert.com" target="_blank" rel="noopener noreferrer">
-                  View Project
-                  <span class="work__link-arrow" aria-hidden="true">↗</span>
+              <div class="work-card__content">
+                <h3 class="work-card__name">VERANO ESTATES<span class="work__reg">®</span></h3>
+                <p class="work-card__desc">A premium digital experience created for an exclusive music and nightlife concept, combining strong visual identity, event information and a streamlined access experience.</p>
+                <details class="more" data-desktop-open open>
+                  <summary>More details</summary>
+                  <p class="work-card__desc">Designed to communicate atmosphere, exclusivity and anticipation from the first interaction.</p>
+                  <dl class="work-card__meta">
+                    <div><dt>Date</dt><dd>2026</dd></div>
+                    <div><dt>Description</dt><dd>Music Festival</dd></div>
+                    <div><dt>Web</dt><dd><a href="https://veranodesert.com" target="_blank" rel="noopener noreferrer">veranodesert.com</a></dd></div>
+                    <div><dt>Location</dt><dd>Dominican Republic</dd></div>
+                  </dl>
+                </details>
+                <a class="btn btn--frost work-card__cta" href="https://veranodesert.com" target="_blank" rel="noopener noreferrer" aria-label="View Project: VERANO ESTATES">
+                  View Project <span aria-hidden="true">↗</span>
                 </a>
               </div>
-            </article>
-
-            <article class="work__item reveal" style="transition-delay: 220ms">
-              <a class="work__media" href="#" aria-label="Ver proyecto NOVAERTY PROPERTIES">
+            </li>
+            <li class="work-card glass">
+              <a class="work-card__media" href="https://noverty.com.do" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
                 <img
-                  src="assets/images/noverty.png"
+                  src="assets/images/site/work-noverty-800.webp"
+                  srcset="assets/images/site/work-noverty-800.webp 800w, assets/images/site/work-noverty-1448.webp 1448w"
+                  sizes="(min-width: 768px) 42rem, 88vw"
                   alt="NOVAERTY PROPERTIES — vista previa del proyecto"
                   loading="lazy"
                   width="1448"
                   height="1086"
                 />
               </a>
-              <div class="work__content">
-                <h3 class="work__name">NOVAERTY PROPERTIES</h3>
-                <p class="work__desc">
-                  A refined digital presence built for a premium property management company, designed to strengthen brand perception, clearly communicate the service model and convert property owners’ interest into qualified conversations and new management opportunities.
-                </p>
-                <div class="work__meta">
-                  <p class="work__meta-row"><span class="work__meta-label">Date:</span><span class="work__meta-value">2026</span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Description:</span><span class="work__meta-value">Real Estate</span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Web:</span><span class="work__meta-value"><a href="https://noverty.com.do" target="_blank" rel="noopener noreferrer">noverty.com.do</a></span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Location:</span><span class="work__meta-value">Dominican Republic</span></p>
-                </div>
-                <a class="work__link" href="https://noverty.com.do" target="_blank" rel="noopener noreferrer">
-                  View Project
-                  <span class="work__link-arrow" aria-hidden="true">↗</span>
+              <div class="work-card__content">
+                <h3 class="work-card__name">NOVAERTY PROPERTIES</h3>
+                <p class="work-card__desc">A refined digital presence built for a premium property management company, designed to strengthen brand perception and clearly communicate the service model.</p>
+                <details class="more" data-desktop-open open>
+                  <summary>More details</summary>
+                  <p class="work-card__desc">Built to convert property owners’ interest into qualified conversations and new management opportunities.</p>
+                  <dl class="work-card__meta">
+                    <div><dt>Date</dt><dd>2026</dd></div>
+                    <div><dt>Description</dt><dd>Real Estate</dd></div>
+                    <div><dt>Web</dt><dd><a href="https://noverty.com.do" target="_blank" rel="noopener noreferrer">noverty.com.do</a></dd></div>
+                    <div><dt>Location</dt><dd>Dominican Republic</dd></div>
+                  </dl>
+                </details>
+                <a class="btn btn--frost work-card__cta" href="https://noverty.com.do" target="_blank" rel="noopener noreferrer" aria-label="View Project: NOVAERTY PROPERTIES">
+                  View Project <span aria-hidden="true">↗</span>
                 </a>
               </div>
-            </article>
-
-            <article class="work__item reveal" style="transition-delay: 260ms">
-              <a class="work__media" href="#" aria-label="Ver proyecto MY MISSION APP">
+            </li>
+            <li class="work-card glass">
+              <a class="work-card__media" href="https://mymission.app" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
                 <img
-                  src="assets/images/mymission.png"
+                  src="assets/images/site/work-mymission-800.webp"
+                  srcset="assets/images/site/work-mymission-800.webp 800w, assets/images/site/work-mymission-1448.webp 1448w"
+                  sizes="(min-width: 768px) 42rem, 88vw"
                   alt="MY MISSION APP — vista previa del proyecto"
                   loading="lazy"
                   width="1448"
                   height="1086"
                 />
               </a>
-              <div class="work__content">
-                <h3 class="work__name">MY MISSION APP</h3>
-                <p class="work__desc">
-                  A product-focused digital experience created for a fitness platform, combining progress tracking, structured programs and a clear user journey designed to increase engagement, reinforce consistency and turn personal fitness goals into daily action.
-                </p>
-                <div class="work__meta">
-                  <p class="work__meta-row"><span class="work__meta-label">Date:</span><span class="work__meta-value">2026</span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Description:</span><span class="work__meta-value">Fitness App</span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Web:</span><span class="work__meta-value"><a href="https://mymission.app" target="_blank" rel="noopener noreferrer">mymission.app</a></span></p>
-                  <p class="work__meta-row"><span class="work__meta-label">Location:</span><span class="work__meta-value">United States</span></p>
-                </div>
-                <a class="work__link" href="https://mymission.app" target="_blank" rel="noopener noreferrer">
-                  View Project
-                  <span class="work__link-arrow" aria-hidden="true">↗</span>
+              <div class="work-card__content">
+                <h3 class="work-card__name">MY MISSION APP</h3>
+                <p class="work-card__desc">A product-focused digital experience created for a fitness platform, combining progress tracking, structured programs and a clear user journey.</p>
+                <details class="more" data-desktop-open open>
+                  <summary>More details</summary>
+                  <p class="work-card__desc">Designed to increase engagement, reinforce consistency and turn personal fitness goals into daily action.</p>
+                  <dl class="work-card__meta">
+                    <div><dt>Date</dt><dd>2026</dd></div>
+                    <div><dt>Description</dt><dd>Fitness App</dd></div>
+                    <div><dt>Web</dt><dd><a href="https://mymission.app" target="_blank" rel="noopener noreferrer">mymission.app</a></dd></div>
+                    <div><dt>Location</dt><dd>United States</dd></div>
+                  </dl>
+                </details>
+                <a class="btn btn--frost work-card__cta" href="https://mymission.app" target="_blank" rel="noopener noreferrer" aria-label="View Project: MY MISSION APP">
+                  View Project <span aria-hidden="true">↗</span>
                 </a>
               </div>
-            </article>
-          </div>
+            </li>
+          </ul>
         </div>
       </section>
 
       <!-- ===================== 01 — THE PROBLEM ===================== -->
       <section id="problem" class="chapter">
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">The Problem</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            Pierdes clientes antes de hablar con ellos.
-          </h2>
-
-          <p class="chapter__subtitle reveal" style="transition-delay: 140ms">
-            No por falta de calidad.<br />
-            Por percepción.
-          </p>
-
-          <div class="editorial-grid problem-grid reveal" style="transition-delay: 180ms">
-            <div class="editorial-grid__item">
-              <h3 class="editorial-grid__title">Pareces pequeño.</h3>
-              <p class="editorial-grid__text">Tu presencia no refleja el tamaño real de tu operación.</p>
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">The Problem</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms">Pierdes clientes antes de hablar con ellos.</h2>
             </div>
-            <div class="editorial-grid__item">
-              <h3 class="editorial-grid__title">Generas dudas.</h3>
-              <p class="editorial-grid__text">Tu comunicación no transmite la confianza que mereces.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <h3 class="editorial-grid__title">Pierdes oportunidades.</h3>
-              <p class="editorial-grid__text">Clientes que dudan no compran — y no te lo dicen.</p>
-            </div>
-          </div>
-
-          <p class="chapter__statement reveal" style="transition-delay: 220ms">
-            No diseñamos páginas web.<br />
-            Rediseñamos la percepción.
-          </p>
+            <p class="chapter__subtitle reveal" style="transition-delay: 100ms">No por falta de calidad.<br />
+              Por percepción.</p>
+          </header>
+          <ul class="cards cards--3" data-carousel aria-label="The Problem">
+            <li class="tile glass">
+              <svg class="tile__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-dasharray="2.5 3"/><circle cx="12" cy="12" r="2.5"/></svg>
+              <h3 class="tile__title">Pareces pequeño.</h3>
+              <p class="tile__text">Tu presencia no refleja el tamaño real de tu operación.</p>
+            </li>
+            <li class="tile glass">
+              <svg class="tile__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7"/><line x1="12" y1="16.3" x2="12" y2="16.4"/></svg>
+              <h3 class="tile__title">Generas dudas.</h3>
+              <p class="tile__text">Tu comunicación no transmite la confianza que mereces.</p>
+            </li>
+            <li class="tile glass">
+              <svg class="tile__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 7 10 13 13.5 9.5 20 16"/><polyline points="15 16 20 16 20 11"/></svg>
+              <h3 class="tile__title">Pierdes oportunidades.</h3>
+              <p class="tile__text">Clientes que dudan no compran — y no te lo dicen.</p>
+            </li>
+          </ul>
+          <p class="chapter__statement reveal">No diseñamos páginas web.<br />
+            Rediseñamos la percepción.</p>
         </div>
       </section>
 
       <!-- ===================== 02 — THE METHOD ===================== -->
       <section id="method-overview" class="chapter">
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">The Method</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            Un método.<br />
-            Un orden.<br />
-            Un resultado.
-          </h2>
-
-          <p class="chapter__subtitle reveal" style="transition-delay: 140ms">
-            Mismos principios.<br />
-            Distintos negocios.
-          </p>
-
-          <div class="editorial-grid method-grid reveal" style="transition-delay: 180ms">
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">01</span>
-              <h3 class="editorial-grid__title">Discovery</h3>
-              <p class="editorial-grid__text">Entendemos el negocio.</p>
+          <div class="panel glass">
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">The Method</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms"><span class="nowrap">Un método.</span> <span class="nowrap">Un orden.</span> <span class="nowrap">Un resultado.</span></h2>
             </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">02</span>
-              <h3 class="editorial-grid__title">Positioning</h3>
-              <p class="editorial-grid__text">Definimos cómo debe percibirse.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">03</span>
-              <h3 class="editorial-grid__title">Communication</h3>
-              <p class="editorial-grid__text">Clarificamos qué debe comunicar.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">04</span>
-              <h3 class="editorial-grid__title">Digital Experience</h3>
-              <p class="editorial-grid__text">Construimos la infraestructura.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">05</span>
-              <h3 class="editorial-grid__title">AI Systems</h3>
-              <p class="editorial-grid__text">Automatizamos procesos clave.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">06</span>
-              <h3 class="editorial-grid__title">Launch</h3>
-              <p class="editorial-grid__text">Todo listo para operar.</p>
-            </div>
+            <p class="chapter__subtitle reveal" style="transition-delay: 100ms">Mismos principios.<br />
+              Distintos negocios.</p>
+          </header>
+          <ul class="cards cards--method" data-carousel aria-label="The Method">
+            <li class="tile glass-inner">
+              <span class="tile__num">01</span>
+              <h3 class="tile__title">Discovery</h3>
+              <p class="tile__text">Entendemos el negocio.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__num">02</span>
+              <h3 class="tile__title">Positioning</h3>
+              <p class="tile__text">Definimos cómo debe percibirse.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__num">03</span>
+              <h3 class="tile__title">Communication</h3>
+              <p class="tile__text">Clarificamos qué debe comunicar.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__num">04</span>
+              <h3 class="tile__title">Digital Experience</h3>
+              <p class="tile__text">Construimos la infraestructura.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__num">05</span>
+              <h3 class="tile__title">AI Systems</h3>
+              <p class="tile__text">Automatizamos procesos clave.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__num">06</span>
+              <h3 class="tile__title">Launch</h3>
+              <p class="tile__text">Todo listo para operar.</p>
+            </li>
+          </ul>
+          <p class="chapter__statement reveal">Los negocios cambian.<br />
+            Los principios no.</p>
           </div>
-
-          <p class="chapter__statement reveal" style="transition-delay: 220ms">
-            Los negocios cambian.<br />
-            Los principios no.
-          </p>
         </div>
       </section>
 
       <!-- ===================== 03 — THE TRANSFORMATION ===================== -->
       <section id="results" class="chapter">
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">The Transformation</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            La transformación es visible.
-          </h2>
-
-          <p class="chapter__subtitle reveal" style="transition-delay: 140ms">
-            No cambiamos quién eres.<br />
-            Cambiamos cómo te perciben.
-          </p>
-
-          <div class="contrast reveal" style="transition-delay: 180ms">
-            <div class="contrast__col">
-              <span class="contrast__label">Antes</span>
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">The Transformation</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms">La transformación es visible.</h2>
+            </div>
+            <p class="chapter__subtitle reveal" style="transition-delay: 100ms">No cambiamos quién eres.<br />
+              Cambiamos cómo te perciben.</p>
+          </header>
+          <div class="contrast">
+            <div class="contrast__col contrast__col--before">
+              <h3 class="contrast__label">Antes</h3>
               <ul class="contrast__list">
                 <li>Presencia fragmentada.</li>
                 <li>Comunicación inconsistente.</li>
@@ -533,9 +498,8 @@
                 <li>Experiencia poco profesional.</li>
               </ul>
             </div>
-            <div class="contrast__divider" aria-hidden="true"></div>
-            <div class="contrast__col">
-              <span class="contrast__label">Después</span>
+            <div class="contrast__col contrast__col--after glass">
+              <h3 class="contrast__label">Después</h3>
               <ul class="contrast__list contrast__list--after">
                 <li>Una marca clara.</li>
                 <li>Una experiencia coherente.</li>
@@ -544,45 +508,48 @@
               </ul>
             </div>
           </div>
-
-          <p class="chapter__statement reveal" style="transition-delay: 220ms">
-            No cambiamos tu negocio.<br />
-            Cambiamos la forma en que el mercado lo percibe.
-          </p>
+          <p class="chapter__statement reveal">No cambiamos tu negocio.<br />
+            Cambiamos la forma en que el mercado lo percibe.</p>
         </div>
       </section>
 
       <!-- ===================== 04 — THE TIMELINE ===================== -->
       <section id="timeline" class="chapter">
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">The Timeline</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            14 días.<br />
-            Una transformación completa.
-          </h2>
-
-          <div class="editorial-grid phase-grid reveal" style="transition-delay: 180ms">
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">Days 01–03</span>
-              <h3 class="editorial-grid__title">Discover</h3>
-              <p class="editorial-grid__text">Entendemos el negocio y definimos la dirección.</p>
+          <div class="panel glass">
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">The Timeline</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms">14 días.<br />
+                Una transformación completa.</h2>
             </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">Days 04–07</span>
-              <h3 class="editorial-grid__title">Build</h3>
-              <p class="editorial-grid__text">Construimos la nueva experiencia digital.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">Days 08–11</span>
-              <h3 class="editorial-grid__title">Connect</h3>
-              <p class="editorial-grid__text">Integramos sistemas, canales y automatizaciones.</p>
-            </div>
-            <div class="editorial-grid__item">
-              <span class="editorial-grid__eyebrow">Days 12–14</span>
-              <h3 class="editorial-grid__title">Refine &amp; Launch</h3>
-              <p class="editorial-grid__text">Probamos, refinamos y dejamos todo listo.</p>
-            </div>
+          </header>
+          <ul class="cards cards--phases" data-carousel aria-label="The Timeline">
+            <li class="tile glass-inner">
+              <span class="tile__days">Days 01–03</span>
+              <span class="days" aria-hidden="true"><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <h3 class="tile__title">Discover</h3>
+              <p class="tile__text">Entendemos el negocio y definimos la dirección.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__days">Days 04–07</span>
+              <span class="days" aria-hidden="true"><i></i><i></i><i></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <h3 class="tile__title">Build</h3>
+              <p class="tile__text">Construimos la nueva experiencia digital.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__days">Days 08–11</span>
+              <span class="days" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i></i><i></i><i></i></span>
+              <h3 class="tile__title">Connect</h3>
+              <p class="tile__text">Integramos sistemas, canales y automatizaciones.</p>
+            </li>
+            <li class="tile glass-inner">
+              <span class="tile__days">Days 12–14</span>
+              <span class="days" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i></span>
+              <h3 class="tile__title">Refine &amp; Launch</h3>
+              <p class="tile__text">Probamos, refinamos y dejamos todo listo.</p>
+            </li>
+          </ul>
           </div>
         </div>
       </section>
@@ -590,56 +557,52 @@
       <!-- ===================== 05 — DELIVERABLES ===================== -->
       <section id="deliverables" class="chapter">
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">Deliverables</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            Lo que construimos.
-          </h2>
-
-          <p class="chapter__subtitle reveal" style="transition-delay: 140ms">
-            Solo lo que tu negocio realmente necesita.
-          </p>
-
-          <div class="deliverables-grid reveal" style="transition-delay: 180ms">
-            <div class="deliverables-grid__col">
-              <h3 class="deliverables-grid__cat">Digital Experience</h3>
-              <ul class="deliverables-grid__list">
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">Deliverables</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms">Lo que construimos.</h2>
+            </div>
+            <p class="chapter__subtitle reveal" style="transition-delay: 100ms">Solo lo que tu negocio realmente necesita.</p>
+          </header>
+          <ul class="cards cards--4" data-carousel aria-label="Deliverables">
+            <li class="tile glass">
+              <h3 class="tile__label">Digital Experience</h3>
+              <ul class="ticks">
                 <li>Website</li>
                 <li>Mobile Experience</li>
                 <li>Landing Pages</li>
                 <li>Contact / Booking Flows</li>
               </ul>
-            </div>
-            <div class="deliverables-grid__col">
-              <h3 class="deliverables-grid__cat">Business Infrastructure</h3>
-              <ul class="deliverables-grid__list">
+            </li>
+            <li class="tile glass">
+              <h3 class="tile__label">Business Infrastructure</h3>
+              <ul class="ticks">
                 <li>Domain</li>
                 <li>Corporate Email</li>
                 <li>Google Business</li>
                 <li>Analytics</li>
               </ul>
-            </div>
-            <div class="deliverables-grid__col">
-              <h3 class="deliverables-grid__cat">Automation</h3>
-              <ul class="deliverables-grid__list">
+            </li>
+            <li class="tile glass">
+              <h3 class="tile__label">Automation</h3>
+              <ul class="ticks">
                 <li>Lead Capture</li>
                 <li>WhatsApp Business</li>
                 <li>Automated Responses</li>
                 <li>AI Systems</li>
               </ul>
-            </div>
-            <div class="deliverables-grid__col">
-              <h3 class="deliverables-grid__cat">Digital Assets</h3>
-              <ul class="deliverables-grid__list">
+            </li>
+            <li class="tile glass">
+              <h3 class="tile__label">Digital Assets</h3>
+              <ul class="ticks">
                 <li>Brand Assets</li>
                 <li>Documentation</li>
                 <li>Access Organization</li>
                 <li>Basic Training</li>
               </ul>
-            </div>
-          </div>
-
-          <p class="deliverables-note reveal" style="transition-delay: 220ms">
+            </li>
+          </ul>
+          <p class="deliverables-note reveal">
             Los módulos se activan según el alcance de cada proyecto.
           </p>
         </div>
@@ -648,63 +611,61 @@
       <!-- ===================== 06 — THE SYSTEM ===================== -->
       <section id="system" class="chapter">
         <div class="container">
-          <span class="chapter__label reveal" style="transition-delay: 60ms">The System</span>
-
-          <h2 class="chapter__title reveal" style="transition-delay: 100ms">
-            Todo conectado.
-          </h2>
-
-          <p class="system-chain reveal" style="transition-delay: 140ms">
-            Marca. Experiencia. Captación. Automatización. Operación.
-          </p>
-
-          <p class="chapter__statement reveal" style="transition-delay: 180ms">
-            Un sistema.<br />
-            No piezas aisladas.
-          </p>
+          <div class="panel glass panel--system">
+          <header class="sec-head">
+            <div class="sec-head__main">
+              <span class="chapter__label reveal">The System</span>
+              <h2 class="chapter__title reveal" style="transition-delay: 60ms">Todo conectado.</h2>
+            </div>
+            <p class="chapter__subtitle reveal" style="transition-delay: 100ms">Un sistema.<br />
+              No piezas aisladas.</p>
+          </header>
+          <ol class="chain" aria-label="The System">
+            <li>Marca</li>
+            <li>Experiencia</li>
+            <li>Captación</li>
+            <li>Automatización</li>
+            <li>Operación</li>
+          </ol>
+          </div>
         </div>
       </section>
 
       <!-- ===================== FOUNDER ===================== -->
       <section id="founder" class="chapter">
         <div class="container">
-          <div class="founder">
+          <div class="founder glass">
             <div class="founder__media">
               <img
-                src="assets/images/avatar.png"
+                src="assets/images/site/founder.webp"
                 alt="Randy Martin — Founder &amp; CEO de Mvrtin Grow®"
                 loading="lazy"
-                width="909"
-                height="954"
+                width="760"
+                height="798"
               />
             </div>
+            <div class="founder__id">
+              <span class="chapter__label founder__label">Founder</span>
+              <h2 class="founder__name">Randy Martin</h2>
+              <p class="founder__role">Founder &amp; CEO — Mvrtin Grow®</p>
+            </div>
             <div class="founder__content">
-              <span class="chapter__label founder__label reveal" style="transition-delay: 60ms">Founder</span>
-
-              <h2 class="founder__name reveal" style="transition-delay: 100ms">Randy Martin</h2>
-
-              <p class="founder__role reveal" style="transition-delay: 140ms">Founder &amp; CEO — Mvrtin Grow®</p>
-
-              <p class="founder__text reveal" style="transition-delay: 180ms">
+              <p class="founder__text">
                 Durante años he construido, operado y desarrollado negocios desde ambos lados de la mesa: como empresario y como responsable de cómo una marca se presenta, se comunica y vende.
               </p>
-
-              <p class="founder__text reveal" style="transition-delay: 210ms">
-                Mvrtin Grow® nace de esa experiencia. No desde la teoría de una agencia tradicional, sino desde entender lo que un dueño necesita cuando su negocio ha evolucionado, pero su presencia digital todavía no lo representa.
-              </p>
-
-              <p class="founder__text reveal" style="transition-delay: 240ms">
-                Por eso construimos cada proyecto como lo haríamos para uno de nuestros propios negocios.
-              </p>
-
-              <p class="founder__experience reveal" style="transition-delay: 270ms">
-                Experiencia construyendo, operando y desarrollando negocios, marcas y productos digitales.
-              </p>
-
-              <p class="founder__closing reveal" style="transition-delay: 300ms">
-                By owners.<br />
-                For owners.
-              </p>
+              <details class="more" data-desktop-open open>
+                <summary>Leer más</summary>
+                <p class="founder__text">
+                  Mvrtin Grow® nace de esa experiencia. No desde la teoría de una agencia tradicional, sino desde entender lo que un dueño necesita cuando su negocio ha evolucionado, pero su presencia digital todavía no lo representa.
+                </p>
+                <p class="founder__text">
+                  Por eso construimos cada proyecto como lo haríamos para uno de nuestros propios negocios.
+                </p>
+                <p class="founder__experience">
+                  Experiencia construyendo, operando y desarrollando negocios, marcas y productos digitales.
+                </p>
+              </details>
+              <p class="founder__closing">By owners. For owners.</p>
             </div>
           </div>
         </div>
@@ -713,6 +674,7 @@
       <!-- ===================== 07 — YOUR NEXT VERSION ===================== -->
       <section id="next-version" class="chapter">
         <div class="container">
+          <div class="panel glass panel--cta">
           <span class="chapter__label reveal" style="transition-delay: 60ms">Your Next Version</span>
 
           <h2 class="chapter__title reveal" style="transition-delay: 100ms">
@@ -731,6 +693,7 @@
             style="transition-delay: 180ms"
             >Start Your Project</a
           >
+          </div>
         </div>
       </section>
 
@@ -740,18 +703,21 @@
     <footer class="site-footer">
       <video
         class="site-footer__video"
-        autoplay
         muted
         loop
         playsinline
-        preload="auto"
+        preload="none"
+        poster="assets/images/site/footer-loop.webp"
+        data-ambient-video
         aria-hidden="true"
+        tabindex="-1"
       >
-        <source src="assets/images/grow.mp4" type="video/mp4" />
+        <source src="assets/images/site/footer-loop.mp4" type="video/mp4" />
       </video>
 
       <!-- Lower brand block -->
       <div class="site-footer__brand">
+        <div class="site-footer__card glass">
         <div class="site-footer__brand-top">
           <p class="site-footer__tagline">
             <span class="site-footer__tagline-line">Transformamos negocios</span><br />
@@ -774,6 +740,7 @@
             A brand of Martin Capital LLC
           </p>
         </div>
+        </div>
 
         <div class="site-footer__wordmark-wrap" aria-hidden="true">
           <span class="site-footer__wordmark">Mvrtin Grow<span class="site-footer__wordmark-r">®</span></span>
@@ -790,7 +757,7 @@
         aria-modal="true"
         aria-label="Agendar una llamada"
       >
-        <div class="booking-modal__bg" style="background-image: url('assets/images/realestate.png')" aria-hidden="true"></div>
+        <div class="booking-modal__bg" style="background-image: url('assets/images/site/hero-realestate.webp')" aria-hidden="true"></div>
         <button
           type="button"
           class="booking-modal__close"
@@ -1051,6 +1018,34 @@
       </div>
     </div>
 
+    <!-- =========================== FLOATING VIDEO ========================== -->
+    <!-- The page's only video. main.js opens it on the first scroll down,
+         muted; nothing is downloaded before that. -->
+    <aside class="video-float" id="video-float" aria-labelledby="video-float-title" hidden>
+      <div class="video-float__head">
+        <h2 class="video-float__title" id="video-float-title">Cómo Trabajamos</h2>
+        <button type="button" class="video-float__close" data-video-close aria-label="Cerrar video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="video-float__frame">
+        <video
+          class="video-float__el"
+          data-video-el
+          playsinline
+          muted
+          preload="none"
+          data-poster="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-poster.jpg"
+          src="https://1l7tbxzr9kdaqalg.public.blob.vercel-storage.com/vsl-web.mp4"
+        ></video>
+        <div class="video-float__controls">
+          <button type="button" data-video-play aria-label="Reproducir"></button>
+          <button type="button" data-video-mute aria-label="Activar sonido"></button>
+          <button type="button" data-video-full aria-label="Pantalla completa"></button>
+        </div>
+      </div>
+    </aside>
+
     <!-- =========================== WHATSAPP FLOAT ========================== -->
     <!-- The number lives once, in <meta name="mg:sales-whatsapp">; main.js
          adds the prefilled greeting and the server can override it via
@@ -1065,7 +1060,7 @@
     >
       <span class="whatsapp-float__bubble">
         <span class="whatsapp-float__avatar" aria-hidden="true">
-          <img src="assets/images/alejandro.png" alt="" loading="lazy" />
+          <img src="assets/images/site/whatsapp-avatar.webp" width="144" height="144" alt="" loading="lazy" />
         </span>
         <span class="whatsapp-float__text">¿Dudas? ¡Hablemos!</span>
       </span>
