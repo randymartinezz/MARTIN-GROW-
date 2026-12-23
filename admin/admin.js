@@ -86,7 +86,7 @@
   var ROLE_LABELS = { owner: "Owner", manager: "Manager", sales: "Ventas" };
   var PAGE_LABELS = {
     overview: "Resumen", calendar: "Calendario", leads: "Prospectos", contacts: "Contactos", pipeline: "Pipeline",
-    tasks: "Seguimientos", astra: "Astra", inbox: "WhatsApp", clients: "Clientes", projects: "Proyectos", finance: "Finanzas", settings: "Configuración",
+    tasks: "Seguimientos", astra: "Astra", inbox: "WhatsApp", clients: "Clientes", projects: "Proyectos", finance: "Finanzas", agents: "Agentes", settings: "Configuración",
   };
   var SETTINGS_TABS = ["profile", "team", "company", "integrations", "notifications", "security"];
   var currentPage = null;
@@ -162,11 +162,12 @@
     if (page === "pipeline") { loadPipeline(); if (sub && /^o-[a-z0-9-]+$/i.test(sub)) openOpp(sub); }
     if (page === "tasks") loadTasks();
     if ((page === "astra" || page === "inbox") && window.MGSalesWhatsApp) window.MGSalesWhatsApp.load(page, sub, currentUser);
+    if (window.MGAgents) { if (page === "agents") window.MGAgents.load(sub); else window.MGAgents.leave(); }
     if (page === "projects") loadClients();
     if (page === "clients") loadClientDirectory();
     if (page === "settings") showSettings(sub);
     if (page === "finance") showFinance(sub);
-    var hash = "#/" + page + (page === "settings" ? "/" + currentSettingsTab : page === "finance" ? "/" + finTab : (page === "astra" || page === "inbox") && sub ? "/" + sub : "");
+    var hash = "#/" + page + (page === "settings" ? "/" + currentSettingsTab : page === "finance" ? "/" + finTab : (page === "astra" || page === "inbox" || page === "agents") && sub ? "/" + sub : "");
     if (window.location.hash !== hash) history.replaceState(null, "", hash);
     setDrawer(false);
     setUserMenu(false);

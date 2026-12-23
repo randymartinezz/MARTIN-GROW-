@@ -355,3 +355,19 @@ day, on any device. No push, email or external service.
   message starts with "Recuerda algo:".
 - To review it any day in a Preview deployment, open `/admin/?reflexion=ver`. This
   does not use up the day's reflection and does nothing in Production.
+
+## Step 10 — Agent Office (nothing to configure)
+
+*Agentes* shows the four internal agents (Sales, Business Smart, Content Creator,
+Video Editor) in a pre-rendered 3D office. The agents run on ChatGPT or Claude;
+the CRM keeps their master prompts and does not run them or log their work.
+
+- **Prompts:** owner and manager write them in the panel, as a draft or as a
+  published version. Sales can only read and copy what is published. Until a prompt
+  is published the agent shows "Pending configuration"; none ships with the code.
+- **Storage:** Redis keys `agents:*`. Preview and Production use separate databases,
+  so a prompt saved in one is not in the other.
+- **Descriptions** (responsibilities, workflow, input, output): `AGENTS` in `admin/agents.js`.
+- **Image:** `admin/office/`, a transparent render made for this project, with each
+  robot's head and arms as separate images that CSS moves. Their positions and the
+  clickable areas in `admin/agents.js` belong to that render; a new one needs new ones.

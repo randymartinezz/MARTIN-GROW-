@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/admin/admin.css" />
     <link rel="stylesheet" href="/admin/sales-whatsapp.css" />
     <link rel="stylesheet" href="/admin/reflection.css" />
+    <link rel="stylesheet" href="/admin/agents.css" />
     <link rel="stylesheet" href="/admin/mobile.css" />
     <link rel="manifest" href="/admin/manifest.webmanifest" />
     <meta name="theme-color" content="#141312" />
@@ -71,6 +72,7 @@
           <button type="button" class="mg-nav__item" data-view-tab="clients" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5V8l8.5-4.5L20.5 8v12.5"/><path d="M9 20.5v-6h6v6"/></svg><span>Clientes</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="projects" data-roles="owner manager"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Proyectos</span></button>
           <button type="button" class="mg-nav__item" data-view-tab="finance" data-roles="owner manager sales" data-finance><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16"/><path d="M6.5 16v-5"/><path d="M11 16V7.5"/><path d="M15.5 16v-3.5"/><path d="M20 16V5"/></svg><span>Finanzas</span></button>
+          <button type="button" class="mg-nav__item" data-view-tab="agents" data-roles="owner manager sales"><svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11.5" rx="3"/><path d="M12 8V4.5M1.8 12.5v3M22.2 12.5v3M9.5 16.3h5"/><circle cx="12" cy="3.6" r="0.9"/><path d="M9 12.2v.6M15 12.2v.6"/></svg><span>Agentes</span></button>
         </nav>
         <div class="mg-sidebar__foot">
           <div class="mg-night" id="night-box">
@@ -329,6 +331,7 @@
 
         <div data-page="astra" hidden id="view-astra"></div>
         <div data-page="inbox" hidden id="view-inbox"></div>
+        <div data-page="agents" hidden id="view-agents"></div>
 
         <section class="admin-section admin-card" id="view-contacts" data-page="contacts" hidden>
           <div class="admin-section__head">
@@ -1528,6 +1531,7 @@
     <script src="/admin/integration-logos.js"></script>
     <script src="/admin/sales-whatsapp.js"></script>
     <script src="/admin/reflection.js"></script>
+    <script src="/admin/agents.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>

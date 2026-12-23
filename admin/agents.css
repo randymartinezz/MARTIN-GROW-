@@ -1,0 +1,242 @@
+/* ====================================================================
+   Agent Office — the "Agentes" page. It uses the panel's own cards,
+   buttons, pills and glass tokens; only the office is new.
+   ==================================================================== */
+
+.ag-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ag-sub { text-transform: none; }
+
+/* With the panel closed the office takes the whole width. */
+.ag-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.ag-main { min-width: 0; }
+
+/* ------------------------------- Office ------------------------------ */
+/* No box around it: the render is transparent and floats on the page.
+   Nothing here may set filter or opacity on .ag-stage or its parents, or
+   the glass below would stop seeing the page background. */
+.ag-stage { position: relative; max-width: 74rem; margin: -0.5rem auto 0; }
+.ag-stage::before { content: ""; position: absolute; left: 14%; right: 6%; bottom: 0; height: 14%; border-radius: 50%; background: rgba(0, 0, 0, 0.42); filter: blur(1.6rem); transform: rotate(-8deg); }
+.ag-office__img { position: relative; display: block; width: 100%; height: auto; transition: filter 0.35s ease; }
+
+/* Real glass: the window panes frost the page behind them. */
+.ag-glass {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 60%), rgba(24, 22, 20, 0.12);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+  backdrop-filter: blur(10px) saturate(125%);
+}
+
+/* The desk under the pointer, or the open one, keeps its light. */
+.ag-stage.has-lit .ag-office__img, .ag-stage.has-lit .ag-bot:not(.is-on) { filter: brightness(0.6); }
+.ag-lit {
+  position: absolute;
+  inset: 0;
+  background: url("/admin/office/office.webp") center / 100% 100% no-repeat;
+  -webkit-mask: var(--ag-mask) center / 100% 100% no-repeat;
+  mask: var(--ag-mask) center / 100% 100% no-repeat;
+  opacity: 0;
+  filter: brightness(1.15);
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+.ag-lit.is-on { opacity: 1; }
+
+/* ------------------------------- Robots ------------------------------ */
+/* Each one starts at a different point (--ag-at), so they never move in step. */
+.ag-bot { position: absolute; inset: 0; pointer-events: none; transition: filter 0.35s ease; }
+.ag-part { position: absolute; will-change: transform; }
+.ag-part img { display: block; width: 100%; height: 100%; }
+.ag-head { animation: ag-look 9s ease-in-out var(--ag-at) infinite; }
+.ag-arml { animation: ag-type 2.6s ease-in-out var(--ag-at) infinite; }
+.ag-armr { animation: ag-type 3.1s ease-in-out calc(var(--ag-at) - 1.1s) infinite; }
+.ag-eyes { position: absolute; inset: 0; animation: ag-gaze 9s ease-in-out var(--ag-at) infinite; }
+.ag-eyes i { position: absolute; border-radius: 50%; background: radial-gradient(ellipse at 50% 42%, #fff 0%, #c9e2ff 45%, #6db0ff 100%); box-shadow: 0 0 0.35em rgba(96, 170, 255, 0.85); transform: rotate(3deg); animation: ag-blink 4.7s linear var(--ag-at) infinite; }
+
+@keyframes ag-look {
+  0%, 100% { transform: rotate(0deg); }
+  12% { transform: translateY(1.4%) rotate(3deg); }
+  30% { transform: translateY(0.4%) rotate(2.4deg); }
+  42% { transform: translateY(2%) rotate(-0.8deg); }
+  58% { transform: translate(-1%, 0.3%) rotate(-3.6deg); }
+  74% { transform: translate(-0.6%, 1.4%) rotate(-2.6deg); }
+  88% { transform: translateY(0.8%) rotate(1.2deg); }
+}
+/* The eyes lead the head towards the screen and back to the keyboard. */
+@keyframes ag-gaze {
+  0%, 100% { transform: none; }
+  10%, 30% { transform: translate(1.2%, 0.6%); }
+  42% { transform: translate(0.5%, 2.4%); }
+  55%, 72% { transform: translate(-2.6%, 1.4%); }
+  86% { transform: translate(0.8%, 1.8%); }
+}
+@keyframes ag-type {
+  0%, 11%, 22%, 33%, 48%, 59%, 70%, 100% { transform: rotate(0deg); }
+  5%, 27%, 53% { transform: rotate(-6deg); }
+  16%, 64% { transform: rotate(-4deg) translateX(2.4%); }
+  40% { transform: rotate(-5deg) translateX(-2.4%); }
+}
+@keyframes ag-blink {
+  0%, 95%, 100% { transform: rotate(3deg) scaleY(1); }
+  97%, 98% { transform: rotate(3deg) scaleY(0.08); }
+}
+
+.ag-spot { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ag-spot:focus { outline: none; } /* the lit desk and its label show the focus */
+
+.ag-tag {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(24, 22, 20, 0.86);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 0);
+  transition: opacity 0.25s ease, border-color 0.25s ease;
+}
+.ag-tag.is-on { opacity: 1; border-color: rgba(255, 255, 255, 0.6); }
+/* The desk already carries the name: the label gives the status. */
+.ag-tag b { display: none; }
+.ag-tag b, .ag-tag small { font: inherit; }
+.ag-tag i { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
+.ag-tag[data-status="ready"] i { background: #7fdc9d; }
+.ag-tag[data-status="pending"] i { background: #f3bf5f; }
+
+/* ------------------------------ Summary ------------------------------ */
+.ag-load-error { margin: 0.9rem 0 0; }
+.ag-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; }
+.ag-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0.95rem 1.2rem; }
+.ag-stats dt { color: var(--adm-text-muted); font-size: 0.8rem; }
+.ag-stats dd { margin: 0; font-size: 1.55rem; font-weight: 300; font-variant-numeric: tabular-nums; }
+
+.ag-system { padding: 1.35rem; }
+.ag-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.75rem; }
+.ag-card {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--adm-glass-border);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--adm-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.ag-card:hover { background: rgba(255, 255, 255, 0.09); }
+.ag-card.is-active { background: var(--adm-glass-strong); border-color: var(--adm-glass-border-strong); }
+.ag-card img { width: 4rem; height: 4rem; flex: none; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.07); }
+.ag-card__text { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
+.ag-card b { font-size: 0.95rem; font-weight: 600; }
+.ag-card small { margin: 0.1rem 0 0.45rem; color: var(--adm-text-muted); font-size: 0.8rem; }
+.ag-card > .mg-ico { flex: none; opacity: 0.6; }
+
+
+/* ------------------------------- Panel ------------------------------- */
+.ag-panel.admin-card { min-width: 0; padding: 1.25rem; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
+.ag-panel[hidden], .ag-scrim[hidden] { display: none; }
+.ag-panel:not([hidden]) { animation: ag-in 0.28s ease-out; }
+@keyframes ag-in { from { opacity: 0; transform: translateX(1.25rem); } }
+
+.ag-panel__head { display: flex; align-items: flex-start; gap: 1rem; }
+.ag-panel__head img { width: 5.5rem; height: 5.5rem; flex: none; border: 1px solid var(--adm-glass-border); border-radius: 1rem; background: rgba(255, 255, 255, 0.07); }
+.ag-panel__head > div { flex: 1; min-width: 0; }
+.ag-panel__head h2 { margin: 0; font-size: 1.25rem; font-weight: 600; outline: none; }
+.ag-panel__head p { margin: 0.2rem 0 0; color: var(--adm-text-muted); font-size: 0.85rem; }
+.ag-panel__head p + p { margin-bottom: 0.6rem; }
+.ag-panel__head p b { color: var(--adm-text); font-weight: 600; }
+
+.ag-tabs { display: flex; margin: 1.1rem 0; overflow-x: auto; scrollbar-width: none; }
+.ag-tabs::-webkit-scrollbar { display: none; }
+.ag-tabs button { flex: 1 0 auto; padding: 0.5rem 0.55rem; }
+
+.ag-block { margin-bottom: 0.8rem; padding: 1rem 1.1rem; border: 1px solid var(--adm-line); border-radius: 1rem; background: rgba(255, 255, 255, 0.035); font-size: 0.88rem; line-height: 1.5; }
+.ag-block:last-child { margin-bottom: 0; }
+.ag-block h3 { margin: 0 0 0.5rem; font-size: 0.95rem; font-weight: 600; }
+.ag-block p { margin: 0; color: var(--adm-text-muted); }
+.ag-block ul, .ag-block ol { display: grid; gap: 0.4rem; margin: 0; padding: 0; color: var(--adm-text-muted); list-style: none; }
+.ag-block li { position: relative; padding-left: 1.05rem; }
+.ag-block li::before { content: ""; position: absolute; top: 0.6em; left: 0; width: 0.35rem; height: 0.35rem; border-radius: 50%; background: var(--adm-text-faint); }
+.ag-checks li, .ag-steps li { padding-left: 1.75rem; }
+.ag-checks li::before { top: 0.35em; left: 0.1rem; width: 0.75rem; height: 0.4rem; border: solid var(--mg-accent); border-width: 0 0 2px 2px; border-radius: 0; background: none; transform: rotate(-45deg); }
+.ag-steps ol { counter-reset: ag; gap: 0.7rem; }
+.ag-steps li { counter-increment: ag; }
+.ag-steps li::before { content: counter(ag); top: 0; width: auto; height: auto; background: none; color: var(--adm-text); font-weight: 600; }
+.ag-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.8rem; margin-bottom: 0.8rem; }
+.ag-pair .ag-block { margin: 0; }
+.ag-link { display: inline-block; margin-top: 0.5rem; color: var(--adm-link); font-weight: 600; text-decoration: none; }
+.ag-link:hover { text-decoration: underline; }
+
+.ag-block .ag-version { margin: 0 0 0.7rem; color: var(--adm-text-faint); font-size: 0.78rem; }
+.ag-notes + .ag-version { margin: 0.7rem 0 0; }
+.ag-block .ag-notes { color: var(--adm-text); white-space: pre-wrap; }
+.ag-prompt { max-height: 14rem; margin: 0; padding: 0.95rem; border: 1px solid var(--adm-line); border-radius: 0.8rem; background: rgba(0, 0, 0, 0.22); color: var(--adm-text); font: 0.78rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow: auto; }
+.ag-block .ag-pending { padding: 0.85rem 0.95rem; border: 1px dashed rgba(245, 191, 89, 0.45); border-radius: 0.8rem; background: rgba(245, 191, 89, 0.07); }
+.ag-pending b { display: block; margin-bottom: 0.2rem; color: #f3cf8a; }
+.ag-block .ag-draft { margin-top: 0.8rem; color: #f3cf8a; font-size: 0.8rem; }
+.ag-block .admin-btn-row, .ag-editor .admin-btn-row { margin-top: 0.8rem; }
+.ag-copy { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; margin-top: 0.8rem; }
+.ag-history details { margin-top: 0.7rem; }
+.ag-history summary { padding: 0.4rem 0; color: var(--adm-text-muted); font-size: 0.82rem; cursor: pointer; }
+.ag-history .admin-btn { margin-top: 0.5rem; }
+.ag-editor { margin: 0; }
+.ag-editor textarea { min-height: min(26rem, 48vh); font: 0.82rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+.ag-card:focus-visible, .ag-panel button:focus-visible, .ag-prompt:focus-visible, .ag-link:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
+
+/* Wide screens: the panel sits beside the office, which stays usable. */
+@media (min-width: 1280px) {
+  .ag-layout.is-open { grid-template-columns: minmax(0, 1fr) clamp(23.5rem, 29vw, 29rem); }
+  .ag-panel.admin-card { position: sticky; top: 1.25rem; max-height: calc(100vh - 2.5rem); }
+}
+
+/* Smaller screens: the panel opens over the page. */
+@media (max-width: 1279px) {
+  html.ag-lock { overflow: hidden; }
+  .ag-scrim { position: fixed; inset: 0; z-index: 65; background: rgba(10, 9, 8, 0.5); }
+  /* Same surface as the menu drawer. */
+  .ag-panel.admin-card { position: fixed; top: 0.75rem; right: 0.75rem; bottom: 0.75rem; z-index: 66; width: min(30rem, calc(100vw - 1.5rem)); background: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.86); }
+}
+
+/* Phones: the office uses the full width, with the names as labels. */
+@media (max-width: 640px) {
+  /* The render has empty margins: zoom past them, without a sideways scroll. */
+  .ag-office { margin: 0 -0.9rem 0.4rem; overflow: hidden; overflow: clip; }
+  .ag-stage { width: 113%; margin: -2% 0 0 -9%; }
+/* The rendered names are too small here: a label with the same white neon
+     covers each nameplate, at its angle. */
+  .ag-tag { left: var(--plate-x); top: var(--plate-y); justify-content: center; box-sizing: border-box; width: 17.6%; height: 9.6%; padding: 0; transform: translate(-50%, -50%) skewY(-6.4deg); border: 1.5px solid #fff; border-radius: 0.35rem; background: #15120f; box-shadow: 0 0 0.4rem rgba(255, 255, 255, 0.65); font-size: 0.56rem; line-height: 1.1; text-align: center; white-space: normal; opacity: 1; }
+  .ag-tag b { display: inline; }
+  .ag-tag small, .ag-tag i { display: none; }
+  .ag-stats { gap: 0.6rem; }
+  .ag-stats > div { padding: 0.75rem 0.65rem; }
+  .ag-stats dt { font-size: 0.68rem; line-height: 1.3; }
+  .ag-system { padding: 1rem; }
+  .ag-panel.admin-card { padding: 1rem; }
+  .ag-tabs button { padding: 0.5rem 0.4rem; }
+  .ag-panel__head { gap: 0.8rem; }
+  .ag-panel__head img { width: 4.5rem; height: 4.5rem; }
+}
+@media (max-width: 900px) {
+  .ag-panel .admin-modal__close { width: 2.75rem; height: 2.75rem; }
+  .ag-tabs button { min-height: 2.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-part, .ag-eyes, .ag-eyes i, .ag-panel:not([hidden]) { animation: none; }
+  .ag-lit, .ag-bot, .ag-tag, .ag-office__img, .ag-card { transition: none; }
+}
