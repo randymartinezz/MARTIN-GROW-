@@ -129,7 +129,7 @@
     align-items: flex-start;
     margin: 0 calc(var(--m-pad) * -1) 1rem;
     padding: 0.85rem 0.85rem 0.85rem var(--m-pad);
-    background: rgba(38, 35, 33, 0.97);
+    background: rgb(38, 35, 33);
     border-bottom: 1px solid var(--adm-line);
   }
   .admin-modal__head > :first-child { flex: 1; min-width: 0; padding-top: 0.5rem; }
