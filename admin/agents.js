@@ -1,0 +1,489 @@
+/* ====================================================================
+   Agent Office — the "Agentes" page of the CRM.
+
+   A pre-rendered 3D office (admin/office/) with one hotspot per desk, and
+   a panel with the selected agent's details and master prompt. The four
+   descriptions live here; prompts and notes come from /api/admin/agents,
+   which also checks every permission. Nothing on this page runs an agent.
+   ==================================================================== */
+(function () {
+  "use strict";
+
+  var API = "/api/admin/agents";
+  var PLATFORMS = {
+    astra: { name: "ChatGPT Astra", url: "https://chatgpt.com/", label: "Abrir ChatGPT" },
+    chatgpt: { name: "ChatGPT", url: "https://chatgpt.com/", label: "Abrir ChatGPT" },
+    claude: { name: "Claude Cloud", url: "https://claude.ai/", label: "Abrir Claude" },
+  };
+
+  // box, shape and eyes are percentages of the office image (shape: of the box).
+  var AGENTS = [
+    {
+      key: "sales", name: "Sales Agent", role: "Prospecting & Sales Intelligence", platform: "astra",
+      purpose: "Encuentra, verifica y califica negocios que pueden ser clientes de Mvrtin Grow®.",
+      when: "Cuando necesitas una lista nueva de prospectos por zona, categoría o tipo de negocio.",
+      tasks: [
+        "Investigar prospectos.",
+        "Verificar que el negocio existe y que sus datos de contacto son correctos.",
+        "Calificar cada negocio según su potencial.",
+        "Preparar la lista en CSV, lista para importar al CRM.",
+        "Redactar borradores del primer mensaje de WhatsApp.",
+      ],
+      flow: [
+        "Define la zona, la categoría y cuántos negocios buscas.",
+        "Copia el prompt maestro y pégalo en ChatGPT Astra con ese encargo.",
+        "El agente investiga, verifica y califica los negocios.",
+        "Descarga el CSV e impórtalo en Astra › Importar investigación.",
+        "Una persona revisa cada borrador antes de contactar por WhatsApp.",
+      ],
+      input: ["Ciudad o zona", "Categoría o tipo de negocio", "Cantidad de prospectos", "Criterios para calificar o descartar"],
+      output: ["CSV de prospectos listo para el CRM", "Calificación de cada negocio", "Borrador del primer mensaje de WhatsApp"],
+      limits: ["No envía mensajes: el primer contacto siempre lo hace una persona.", "La importación al CRM es manual."],
+    },
+    {
+      key: "business", name: "Business Smart Agent", role: "Business Intelligence", platform: "astra",
+      purpose: "Analiza a fondo un negocio y prepara un diagnóstico comercial personalizado.",
+      when: "Cuando un prospecto ya mostró interés y quieres llegar a la conversación con un diagnóstico.",
+      tasks: [
+        "Auditar un negocio a la vez.",
+        "Detectar oportunidades digitales.",
+        "Proponer recomendaciones estratégicas.",
+        "Preparar el diagnóstico comercial personalizado.",
+      ],
+      flow: [
+        "Confirma en el CRM que el prospecto mostró interés.",
+        "Reúne sus datos, sus enlaces y lo que ha dicho.",
+        "Copia el prompt maestro y pégalo en ChatGPT Astra con esa información.",
+        "El agente audita el negocio y prepara el diagnóstico.",
+        "Una persona revisa el diagnóstico antes de compartirlo.",
+      ],
+      input: ["Nombre y ubicación del negocio", "Web y redes sociales", "Lo que el prospecto ha dicho que necesita"],
+      output: ["Auditoría del negocio", "Oportunidades digitales", "Recomendaciones estratégicas", "Diagnóstico comercial para el prospecto"],
+      limits: ["Trabaja con un solo negocio por encargo.", "El diagnóstico no se guarda solo en el CRM."],
+    },
+    {
+      key: "content", name: "Content Creator Agent", role: "Content Strategy & Creation", platform: "chatgpt",
+      purpose: "Desarrolla ideas, estrategias y textos para la comunicación de Mvrtin Grow®.",
+      when: "Cuando planificas contenido o necesitas un caption, un guion o una pieza de marketing.",
+      tasks: [
+        "Proponer ideas de contenido.",
+        "Definir estrategias de comunicación.",
+        "Escribir captions y guiones.",
+        "Preparar materiales de marketing.",
+        "Apoyar la planificación de contenido de la marca.",
+      ],
+      flow: [
+        "Define el objetivo, el canal y el formato.",
+        "Copia el prompt maestro y pégalo en ChatGPT con ese encargo.",
+        "El agente propone ideas y desarrolla la que elijas.",
+        "Una persona revisa el tono y los datos.",
+        "El contenido aprobado pasa a publicación o a Video Editor Agent.",
+      ],
+      input: ["Objetivo de la pieza", "Canal y formato", "Público", "Tema, oferta o referencia"],
+      output: ["Ideas y estrategia de contenido", "Captions", "Guiones", "Textos de marketing"],
+      limits: ["No publica en redes sociales."],
+    },
+    {
+      key: "video", name: "Video Editor Agent", role: "Video Production & Editing", platform: "claude",
+      purpose: "Apoya la producción de video: planificación, instrucciones de edición y preparación del material.",
+      when: "Cuando tienes un guion o material grabado y necesitas un plan claro para editarlo.",
+      tasks: [
+        "Planificar la producción.",
+        "Escribir instrucciones de edición.",
+        "Organizar el flujo de trabajo de cada video.",
+        "Preparar el contenido audiovisual para la edición.",
+      ],
+      flow: [
+        "Reúne el guion, el material y las referencias.",
+        "Copia el prompt maestro y pégalo en Claude Cloud con ese encargo.",
+        "El agente prepara el plan y las instrucciones de edición.",
+        "Una persona edita el video en su herramienta con esas instrucciones.",
+        "El equipo revisa el resultado antes de publicarlo.",
+      ],
+      input: ["Guion o idea del video", "Lista del material grabado", "Formato, duración y canal", "Referencias de estilo"],
+      output: ["Plan de producción", "Instrucciones de edición", "Lista del material y los textos en pantalla"],
+      limits: ["No está verificado que pueda renderizar o editar videos directamente.", "La conexión con herramientas de video se confirma caso por caso."],
+    },
+  ];
+  var GEOMETRY = {
+    sales: { box: [39.08, 42.36, 20.5, 32.64], tag: [49.33, 75.8], blink: 0, eyes: [[43.99, 49.56, 0.77, 1.92], [45.93, 49.25, 0.7, 1.93]],
+      shape: "0% 55%, 6% 13%, 15% 4%, 19% 2%, 25% 0%, 33% 1%, 89% 20%, 100% 53%, 96% 80%, 82% 84%, 39% 94%, 17% 100%, 5% 86%, 0% 56%" },
+    business: { box: [62.08, 33.06, 19.0, 30.0], tag: [71.58, 63.86], blink: 2.3, eyes: [[66.23, 39.58, 0.7, 1.79], [68.07, 39.6, 0.68, 1.79]],
+      shape: "0% 56%, 4% 15%, 13% 5%, 17% 2%, 22% 0%, 29% 0%, 89% 19%, 100% 54%, 94% 81%, 57% 91%, 29% 97%, 21% 99%, 7% 90%, 3% 86%, 0% 56%" },
+    content: { box: [22.42, 30.69, 18.33, 30.28], tag: [31.58, 61.77], blink: 4.1, eyes: [[27.2, 37.76, 0.72, 1.77], [28.97, 37.34, 0.64, 1.78]],
+      shape: "0% 56%, 8% 17%, 15% 3%, 24% 0%, 30% 0%, 92% 21%, 100% 50%, 98% 83%, 82% 86%, 18% 99%, 12% 96%, 7% 89%, 0% 58%" },
+    video: { box: [46.08, 23.89, 16.67, 27.92], tag: [57, 52.61], blink: 5.2, eyes: [[50.12, 29.94, 0.65, 1.69], [51.81, 29.82, 0.62, 1.69]],
+      shape: "0% 56%, 6% 15%, 12% 7%, 19% 2%, 26% 0%, 34% 1%, 95% 20%, 100% 49%, 100% 61%, 100% 75%, 99% 84%, 89% 86%, 18% 100%, 12% 95%, 0% 57%" },
+  };
+
+  var TABS = [["overview", "Overview"], ["tasks", "Tareas"], ["flow", "Workflow"], ["prompt", "Prompt"], ["notes", "Notas"]];
+  var ERRORS = {
+    version_conflict: "Otra persona cambió este agente mientras editabas. Copia tu texto, recarga la página y vuelve a guardar.",
+    empty_prompt: "Escribe el prompt antes de guardarlo.",
+    no_changes: "El texto es igual a la versión publicada.",
+    too_long: "El texto es demasiado largo.",
+    forbidden: "Tu cuenta no puede editar los agentes.",
+    unauthenticated: "Tu sesión terminó. Copia tu texto y vuelve a entrar.",
+    store_not_configured: "La base de datos no está conectada en este entorno.",
+  };
+
+  var root = null;
+  var panel = null;
+  var data = null;       // { canEdit, byKey } from the server
+  var failed = null;     // error code of the last load
+  var current = null;    // selected agent key
+  var tab = "overview";
+  var editing = null;    // "prompt" or "notes" while its editor is open
+  var editRev = 0;       // revision the open editor started from
+  var saving = false;
+  var opener = null;     // where the focus returns when the panel closes
+  var sheet = window.matchMedia("(max-width: 1279px)"); // panel over the page
+
+  function esc(s) {
+    return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+  function $(sel) { return root.querySelector(sel); }
+  function all(sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
+  function agent(key) { return AGENTS.filter(function (a) { return a.key === key; })[0]; }
+  function remote(key) { return data && data.byKey[key]; }
+
+  function request(url, body) {
+    return fetch(url, {
+      method: body ? "POST" : "GET",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; });
+    }, function () { return { ok: false, data: {} }; });
+  }
+  function message(code) { return ERRORS[code] || "No se pudo completar. Inténtalo de nuevo."; }
+  function toast(text, kind) {
+    var el = document.createElement("div");
+    el.className = "mg-toast mg-toast--" + (kind || "info");
+    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    el.textContent = text;
+    document.getElementById("mg-toasts").appendChild(el);
+    requestAnimationFrame(function () { el.classList.add("is-in"); });
+    setTimeout(function () { el.classList.remove("is-in"); setTimeout(function () { el.remove(); }, 250); }, kind === "error" ? 6000 : 3200);
+  }
+  function date(ms) {
+    return new Intl.DateTimeFormat("es", { timeZone: "America/Santo_Domingo", day: "numeric", month: "short", year: "numeric" }).format(new Date(ms));
+  }
+  function icon(d) { return '<svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>"; }
+  var ICON = {
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6a1.8 1.8 0 0 0-1.8-1.8H6.3A1.8 1.8 0 0 0 4.5 6v7.6a1.8 1.8 0 0 0 1.8 1.8h2.2"/>',
+    next: '<path d="M9.5 6l6 6-6 6"/>',
+  };
+
+  // Loading and errors are not the same as "no prompt yet".
+  function status(key) {
+    var r = remote(key);
+    if (!r) return { cls: "unknown", text: failed ? "No disponible" : "Cargando…" };
+    return r.status === "ready" ? { cls: "ready", text: "Configurado" } : { cls: "pending", text: "Pending configuration" };
+  }
+  function pill(key) { var s = status(key); return '<span class="ag-pill is-' + s.cls + '">' + s.text + "</span>"; }
+
+  /* ------------------------------- Page -------------------------------- */
+  function pct(v) { return v + "%"; }
+  function station(a) {
+    var g = GEOMETRY[a.key];
+    var b = g.box;
+    return '<div class="ag-lit" data-lit="' + a.key + '" style="--ag-mask:url(/admin/office/mask-' + a.key + '.webp)"><i></i></div>' +
+      g.eyes.map(function (e) {
+        return '<i class="ag-eye" style="left:' + pct(e[0]) + ";top:" + pct(e[1]) + ";width:" + pct(e[2]) + ";height:" + pct(e[3]) + ";animation-delay:" + g.blink + 's"></i>';
+      }).join("") +
+      '<button type="button" class="ag-spot" data-agent="' + a.key + '" aria-haspopup="dialog" style="left:' + pct(b[0]) + ";top:" + pct(b[1]) + ";width:" + pct(b[2]) + ";height:" + pct(b[3]) + ";clip-path:polygon(" + g.shape + ')"><span class="ag-sr">' + esc(a.name) + "</span></button>" +
+      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="left:' + pct(g.tag[0]) + ";top:" + pct(g.tag[1]) + '"><i></i><b>' + esc(a.name.replace(/ Agent$/, "")) + "</b><small></small></span>";
+  }
+  function render() {
+    root.innerHTML =
+      '<div class="ag-layout"><div class="ag-main">' +
+        '<div class="mg-page-head"><div><h1 class="mg-greeting">Agent Office</h1><p class="mg-page-sub ag-sub">Centro operativo de los agentes internos de Mvrtin Grow®.</p></div></div>' +
+        '<section class="ag-office" aria-label="Oficina virtual"><div class="ag-stage">' +
+          '<img class="ag-office__img" src="/admin/office/office.webp" srcset="/admin/office/office-1100.webp 1100w, /admin/office/office.webp 2016w" sizes="(max-width: 900px) 135vw, 70vw" width="2016" height="1209" alt="Oficina en 3D con cuatro robots trabajando, cada uno en su escritorio." />' +
+          AGENTS.map(station).join("") +
+        "</div></section>" +
+        '<p class="admin-error-text ag-load-error" role="alert" hidden></p>' +
+        '<dl class="ag-stats"><div class="admin-card"><dt>Agentes</dt><dd>' + AGENTS.length + '</dd></div><div class="admin-card"><dt>Configurados</dt><dd id="ag-n-ready">—</dd></div><div class="admin-card"><dt>Pending configuration</dt><dd id="ag-n-pending">—</dd></div></dl>' +
+        '<section class="admin-card ag-system"><h2 class="mg-block-title">Sistema de Agentes</h2><div class="ag-cards">' +
+          AGENTS.map(function (a) {
+            return '<button type="button" class="ag-card" data-agent="' + a.key + '" aria-haspopup="dialog"><img src="/admin/office/avatar-' + a.key + '.webp" width="160" height="160" alt="" loading="lazy" />' +
+              '<span class="ag-card__text"><b>' + esc(a.name) + "</b><small>" + esc(a.role) + '</small><span data-pill="' + a.key + '"></span></span>' + icon(ICON.next) + "</button>";
+          }).join("") +
+        "</div></section>" +
+      '</div><div class="ag-scrim" hidden></div><aside class="ag-panel" role="dialog" aria-labelledby="ag-title" hidden></aside></div>';
+    panel = $(".ag-panel");
+    all("[data-agent]").forEach(function (b) {
+      var key = b.getAttribute("data-agent");
+      b.addEventListener("click", function () { if (select(key)) opener = b; });
+      ["pointerenter", "focus"].forEach(function (t) { b.addEventListener(t, function () { light(key); }); });
+      ["pointerleave", "blur"].forEach(function (t) { b.addEventListener(t, function () { light(null); }); });
+    });
+    $(".ag-scrim").addEventListener("click", function () { close(); });
+    paint();
+  }
+
+  // The desk under the pointer, or the open one, is lit.
+  function light(hover) {
+    var on = hover || current;
+    $(".ag-stage").classList.toggle("has-lit", Boolean(on));
+    all("[data-lit]").forEach(function (el) { el.classList.toggle("is-on", el.getAttribute("data-lit") === on); });
+    all("[data-tag]").forEach(function (el) { el.classList.toggle("is-on", el.getAttribute("data-tag") === on); });
+  }
+  function paint() {
+    AGENTS.forEach(function (a) {
+      $('[data-pill="' + a.key + '"]').innerHTML = pill(a.key);
+      var t = $('[data-tag="' + a.key + '"]');
+      t.setAttribute("data-status", status(a.key).cls);
+      t.querySelector("small").textContent = status(a.key).text;
+    });
+    all("[data-agent]").forEach(function (b) {
+      var on = b.getAttribute("data-agent") === current;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-expanded", on ? "true" : "false");
+    });
+    var ready = AGENTS.filter(function (a) { return status(a.key).cls === "ready"; }).length;
+    $("#ag-n-ready").textContent = data ? ready : "—";
+    $("#ag-n-pending").textContent = data ? AGENTS.length - ready : "—";
+    var err = $(".ag-load-error");
+    err.hidden = !failed;
+    err.textContent = failed ? "No se pudieron cargar los prompts. " + message(failed) : "";
+    light(null);
+  }
+
+  /* ------------------------------- Panel ------------------------------- */
+  function bullets(items, tag) { return "<" + (tag || "ul") + ">" + items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</" + (tag || "ul") + ">"; }
+  function block(title, html, cls) { return '<section class="ag-block ' + (cls || "") + '"><h3>' + title + "</h3>" + html + "</section>"; }
+
+  function promptBlock(a) {
+    var r = remote(a.key);
+    if (!r) return block("Prompt maestro", '<p class="ag-empty">' + (failed ? esc(message(failed)) : "Cargando…") + "</p>");
+    var p = r.prompt;
+    var html = p
+      ? '<p class="ag-version">v' + p.version + " · Actualizado: " + esc(date(p.at)) + " · " + esc(p.by) + '</p><pre class="ag-prompt" tabindex="0" aria-label="Prompt maestro">' + esc(p.text) + "</pre>"
+      : '<p class="ag-pending"><b>Pending configuration</b>' + (data.canEdit ? "Este agente aún no tiene un prompt maestro. Publícalo para poder copiarlo." : "El owner o un manager debe publicar el prompt maestro de este agente.") + "</p>";
+    html += '<button type="button" class="admin-btn ag-copy" data-do="copy"' + (p ? "" : " disabled") + ">" + icon(ICON.copy) + "<span>Copiar prompt</span></button>";
+    if (data.canEdit && tab === "prompt") {
+      if (r.draft) html += '<p class="ag-draft">Hay un borrador sin publicar de ' + esc(r.draft.by) + ", del " + esc(date(r.draft.at)) + ".</p>";
+      html += '<div class="admin-btn-row"><button type="button" class="admin-btn admin-btn--ghost" data-do="edit">' + (r.draft ? "Seguir con el borrador" : p ? "Editar prompt" : "Configurar prompt") + "</button>" +
+        (r.draft ? '<button type="button" class="admin-btn admin-btn--ghost" data-do="discard">Descartar borrador</button>' : "") +
+        (p && p.version > 1 ? '<button type="button" class="admin-btn admin-btn--ghost" data-do="history">Versiones anteriores</button>' : "") + '</div><div class="ag-history"></div>';
+    }
+    return block("Prompt maestro", html);
+  }
+  function editor(kind) {
+    var r = remote(current);
+    var source = kind === "notes" ? r.notes : r.draft || r.prompt;
+    var label = kind === "notes" ? "Notas operativas" : "Prompt maestro";
+    return '<form class="ag-editor admin-field"><label for="ag-text">' + label + '</label><textarea id="ag-text" spellcheck="false" maxlength="' + (kind === "notes" ? 8000 : 60000) + '" placeholder="' + (kind === "notes" ? "Acuerdos, ajustes y cosas que el equipo debe saber." : "Pega o escribe aquí el prompt completo.") + '">\n' + esc(source ? source.text : "") + "</textarea>" +
+      (kind === "prompt" ? '<p class="admin-hint">Publicar crea la versión ' + ((r.prompt ? r.prompt.version : 0) + 1) + ". El borrador solo lo ven owner y manager.</p>" : "") +
+      '<div class="admin-btn-row">' + (kind === "prompt"
+        ? '<button type="submit" class="admin-btn ag-primary">Publicar prompt</button><button type="button" class="admin-btn admin-btn--ghost" data-do="draft">Guardar borrador</button>'
+        : '<button type="submit" class="admin-btn ag-primary">Guardar notas</button>') +
+      '<button type="button" class="admin-btn admin-btn--ghost" data-do="cancel">Cancelar</button></div><p class="admin-error-text" role="alert" hidden></p></form>';
+  }
+  function body(a) {
+    if (editing) return editor(editing);
+    if (tab === "tasks") return block("Responsabilidades", bullets(a.tasks), "ag-checks");
+    if (tab === "flow") return block("Workflow", bullets(a.flow, "ol"), "ag-steps") + block("Información necesaria", bullets(a.input)) + block("Resultado esperado", bullets(a.output));
+    if (tab === "prompt") return promptBlock(a);
+    if (tab === "notes") {
+      var r = remote(a.key);
+      var n = r && r.notes;
+      return block("Límites", bullets(a.limits)) + block("Notas operativas",
+        (n ? '<p class="ag-notes">' + esc(n.text) + '</p><p class="ag-version">Actualizado: ' + esc(date(n.at)) + " · " + esc(n.by) + "</p>" : '<p class="ag-empty">' + (r ? "Sin notas del equipo." : failed ? esc(message(failed)) : "Cargando…") + "</p>") +
+        (r && data.canEdit ? '<div class="admin-btn-row"><button type="button" class="admin-btn admin-btn--ghost" data-do="edit-notes">' + (n ? "Editar notas" : "Agregar notas") + "</button></div>" : ""));
+    }
+    var pf = PLATFORMS[a.platform];
+    return block("Propósito", "<p>" + esc(a.purpose) + "</p>") + block("Cuándo usarlo", "<p>" + esc(a.when) + "</p>") +
+      '<div class="ag-pair">' + block("Información necesaria", bullets(a.input)) + block("Resultado esperado", bullets(a.output)) + "</div>" +
+      block("Plataforma", "<p>Se usa en " + esc(pf.name) + ". El CRM guarda el prompt, pero no ejecuta al agente ni registra su trabajo.</p><a class=\"ag-link\" href=\"" + pf.url + '" target="_blank" rel="noopener noreferrer">' + pf.label + " ↗</a>") + promptBlock(a);
+  }
+  function renderPanel() {
+    var a = agent(current);
+    panel.innerHTML =
+      '<header class="ag-panel__head"><img src="/admin/office/avatar-' + a.key + '.webp" width="160" height="160" alt="" /><div><h2 id="ag-title" tabindex="-1">' + esc(a.name) + "</h2><p>" + esc(a.role) + "</p><p>Opera en: <b>" + esc(PLATFORMS[a.platform].name) + "</b></p>" + pill(a.key) + "</div>" +
+      '<button type="button" class="ag-close" data-do="close" aria-label="Cerrar">' + icon(ICON.close) + "</button></header>" +
+      '<div class="ag-tabs" role="tablist" aria-label="Secciones del agente">' + TABS.map(function (t) {
+        var on = t[0] === tab;
+        return '<button type="button" role="tab" id="ag-tab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="ag-body" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + t[1] + "</button>";
+      }).join("") + '</div><div class="ag-body" id="ag-body" role="tabpanel" aria-labelledby="ag-tab-' + tab + '">' + body(a) + "</div>";
+    var active = panel.querySelector('[aria-selected="true"]');
+    var strip = active.parentNode;
+    strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+  }
+
+  function dirty() {
+    var t = panel && panel.querySelector("#ag-text");
+    return Boolean(t) && t.value !== t.defaultValue;
+  }
+  // True when the editor may be closed.
+  function release() {
+    if (saving) return false;
+    if (dirty() && !window.confirm("Tienes cambios sin guardar. ¿Descartarlos?")) return false;
+    editing = null;
+    return true;
+  }
+  function setModal() {
+    var over = !panel.hidden && sheet.matches;
+    $(".ag-scrim").hidden = !over;
+    panel.setAttribute("aria-modal", over ? "true" : "false");
+    document.documentElement.classList.toggle("ag-lock", over);
+  }
+  function setHash() { history.replaceState(null, "", "#/agents" + (current ? "/" + current : "")); }
+
+  function select(key) {
+    if (key === current) { setModal(); focusTitle(); return true; }
+    if (!release()) return false;
+    current = key;
+    tab = "overview";
+    panel.hidden = false;
+    $(".ag-layout").classList.add("is-open");
+    renderPanel();
+    panel.scrollTop = 0;
+    setModal();
+    paint();
+    setHash();
+    focusTitle();
+    return true;
+  }
+  function focusTitle() { panel.querySelector("#ag-title").focus({ preventScroll: true }); }
+  function close() {
+    if (!current || !release()) return;
+    current = null;
+    panel.hidden = true;
+    $(".ag-layout").classList.remove("is-open");
+    setModal();
+    paint();
+    setHash();
+    if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    light(null);
+  }
+  function openTab(name) {
+    if (!release()) return;
+    tab = name;
+    renderPanel();
+    panel.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+  }
+  function edit(kind) {
+    editing = kind;
+    editRev = remote(current).rev;
+    renderPanel();
+    panel.querySelector("#ag-text").focus();
+  }
+
+  function copy(text) {
+    var done = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject();
+    done.then(function () { toast("Prompt copiado."); }, function () { toast("No se pudo copiar: selecciónalo y cópialo a mano.", "error"); });
+  }
+  function save(action, text, okText) {
+    if (saving) return;
+    var key = current;
+    saving = true;
+    Array.prototype.slice.call(panel.querySelectorAll(".ag-body button, #ag-text")).forEach(function (b) { b.disabled = true; });
+    request(API, { agent: key, action: action, text: text, rev: editing ? editRev : remote(key).rev }).then(function (res) {
+      saving = false;
+      if (res.ok) {
+        data.byKey[key] = res.data.agent;
+        editing = null;
+        renderPanel();
+        paint();
+        toast(okText);
+        return;
+      }
+      // The text stays in the editor so nothing typed is lost.
+      Array.prototype.slice.call(panel.querySelectorAll(".ag-body button, #ag-text")).forEach(function (b) { b.disabled = false; });
+      var err = panel.querySelector(".ag-editor .admin-error-text");
+      if (err) { err.textContent = message(res.data.error); err.hidden = false; } else toast(message(res.data.error), "error");
+    });
+  }
+  function showHistory(button) {
+    var key = current;
+    button.disabled = true;
+    request(API + "?history=" + key).then(function (res) {
+      var box = panel.querySelector(".ag-history");
+      if (key !== current || !box) return;
+      button.disabled = false;
+      if (!res.ok) { toast(message(res.data.error), "error"); return; }
+      button.hidden = true;
+      box.innerHTML = res.data.versions.map(function (v, i) {
+        return "<details><summary>v" + v.version + " · " + esc(date(v.at)) + " · " + esc(v.by) + '</summary><pre class="ag-prompt" tabindex="0">' + esc(v.text) + '</pre><button type="button" class="admin-btn admin-btn--ghost admin-btn--xs" data-old="' + i + '">Copiar esta versión</button></details>';
+      }).join("");
+      box.onclick = function (e) {
+        var b = e.target.closest("[data-old]");
+        if (b) copy(res.data.versions[Number(b.getAttribute("data-old"))].text);
+      };
+    });
+  }
+
+  function onPanelClick(e) {
+    var b = e.target.closest("button");
+    if (!b || !panel.contains(b)) return;
+    if (b.hasAttribute("data-tab")) { openTab(b.getAttribute("data-tab")); return; }
+    var act = b.getAttribute("data-do");
+    if (act === "close") close();
+    else if (act === "copy") copy(remote(current).prompt.text);
+    else if (act === "edit") edit("prompt");
+    else if (act === "edit-notes") edit("notes");
+    else if (act === "cancel") { if (release()) renderPanel(); }
+    else if (act === "draft") save("draft", panel.querySelector("#ag-text").value, "Borrador guardado.");
+    else if (act === "history") showHistory(b);
+    else if (act === "discard" && window.confirm("¿Descartar el borrador? No se puede recuperar.")) save("discard_draft", undefined, "Borrador descartado.");
+  }
+  function onKey(e) {
+    if (!current || root.hidden || document.querySelector(".admin-modal-backdrop:not([hidden]), body.mg-drawer-open")) return;
+    if (e.key === "Escape") { close(); return; }
+    var i = TABS.map(function (t) { return t[0]; }).indexOf(tab);
+    if (e.target.getAttribute("role") === "tab" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      e.preventDefault();
+      openTab(TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0]);
+    } else if (e.key === "Tab" && sheet.matches) {
+      var f = Array.prototype.slice.call(panel.querySelectorAll('button:not([disabled]):not([tabindex="-1"]), a[href], textarea:not([disabled]), summary, pre')).filter(function (el) { return el.getClientRects().length; });
+      var out = !panel.contains(document.activeElement);
+      if (e.shiftKey ? out || document.activeElement === f[0] || document.activeElement.id === "ag-title" : out || document.activeElement === f[f.length - 1]) {
+        e.preventDefault();
+        f[e.shiftKey ? f.length - 1 : 0].focus();
+      }
+    }
+  }
+
+  /* ------------------------------ Entry -------------------------------- */
+  function fetchAll() {
+    request(API).then(function (res) {
+      failed = res.ok ? null : res.data.error || "network";
+      if (res.ok) {
+        data = { canEdit: res.data.canEdit, byKey: {} };
+        res.data.agents.forEach(function (a) { data.byKey[a.key] = a; });
+      }
+      paint();
+      if (current && !editing) renderPanel();
+    });
+  }
+  function load(key) {
+    if (!root) {
+      root = document.getElementById("view-agents");
+      render();
+      panel.addEventListener("click", onPanelClick);
+      panel.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var text = panel.querySelector("#ag-text").value;
+        if (editing === "notes") save("notes", text, "Notas guardadas.");
+        else save("publish", text, "Prompt publicado.");
+      });
+      document.addEventListener("keydown", onKey);
+      window.addEventListener("beforeunload", function (e) { if (dirty()) e.preventDefault(); });
+      sheet.addEventListener("change", setModal);
+    }
+    // An open editor keeps the revision it started from, so a save made
+    // meanwhile by someone else is reported instead of overwritten.
+    if (!editing) fetchAll();
+    if (agent(key)) select(key);
+    else if (current) setTimeout(function () { if (!root.hidden) { setHash(); setModal(); } });
+  }
+  // Another page was opened: an unsaved text stays here until the return.
+  function leave() { document.documentElement.classList.remove("ag-lock"); }
+
+  window.MGAgents = { load: load, leave: leave };
+})();
