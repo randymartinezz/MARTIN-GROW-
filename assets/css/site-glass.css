@@ -115,7 +115,7 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-/* Lighter than the panels: a white tint instead of the dark one. The low
+/* A light white tint, a middle tone between the photo and a pale bar. The low
    contrast() keeps bright cards passing behind from washing out the white
    logo. A blur fades out at its own edge and lets card outlines through as
    thin lines, so this layer runs past the bar and is clipped back to it. */
@@ -126,9 +126,9 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   z-index: -1;
   -webkit-clip-path: inset(0 0 3rem);
   clip-path: inset(0 0 3rem);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.12) 100%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%) contrast(0.55) brightness(0.92);
-  backdrop-filter: blur(14px) saturate(150%) contrast(0.55) brightness(0.92);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%) contrast(0.65) brightness(0.82);
+  backdrop-filter: blur(14px) saturate(150%) contrast(0.65) brightness(0.82);
 }
 .mg-site .nav .brand-logo-plate { padding-inline: 0; background: none; }
 .mg-site .nav .brand-logo { filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.35)); }
