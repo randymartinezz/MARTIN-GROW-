@@ -18,13 +18,13 @@
 .ag-stage::before { content: ""; position: absolute; left: 14%; right: 6%; bottom: 0; height: 14%; border-radius: 50%; background: rgba(0, 0, 0, 0.42); filter: blur(1.6rem); transform: rotate(-8deg); }
 .ag-office__img { position: relative; display: block; width: 100%; height: auto; transition: filter 0.35s ease; }
 
-/* Real glass: walls and floor frost the page behind them. */
+/* Real glass: the window panes frost the page behind them. */
 .ag-glass {
   position: absolute;
   inset: 0;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 60%), rgba(24, 22, 20, 0.24);
-  -webkit-backdrop-filter: blur(14px) saturate(125%);
-  backdrop-filter: blur(14px) saturate(125%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 60%), rgba(24, 22, 20, 0.12);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+  backdrop-filter: blur(10px) saturate(125%);
 }
 
 /* The desk under the pointer, or the open one, keeps its light. */
@@ -82,15 +82,15 @@
 }
 
 /* Monitors */
-.ag-bot svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff3e0; }
+.ag-bot svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #f4f6fa; }
 .ag-bot svg path[d^="M82"] { fill: none; stroke: #9fe6b4; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .ag-bot svg rect, .ag-bot svg g { transform-box: fill-box; }
 .ag-s-row { animation: ag-row 6s ease var(--ag-at) infinite; }
 .ag-s-bar { transform-origin: 50% 100%; animation: ag-bar 5s ease-in-out infinite; }
-.ag-s-bar:nth-child(even) { fill: #ffc27a; }
+.ag-s-bar:nth-child(even) { fill: #8fb4e8; }
 .ag-s-line { transform-origin: 0 50%; animation: ag-line 7s linear infinite both; }
-.ag-s-line:first-child { fill: #ffc27a; }
-.ag-s-play, .ag-s-head { fill: #ffc27a; }
+.ag-s-line:first-child { fill: #8fb4e8; }
+.ag-s-play, .ag-s-head { fill: #8fb4e8; }
 .ag-s-head { animation: ag-playhead 6s linear infinite; }
 @keyframes ag-row { 0%, 4% { opacity: 0; transform: translateY(12%); } 12%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes ag-bar { 0%, 100% { transform: scaleY(0.55); } 35% { transform: scaleY(1); } 65% { transform: scaleY(0.75); } }
@@ -233,9 +233,11 @@
   /* The render has empty margins: zoom past them, without a sideways scroll. */
   .ag-office { margin: 0 -0.9rem 0.4rem; overflow: hidden; overflow: clip; }
   .ag-stage { width: 113%; margin: -2% 0 0 -9%; }
-  .ag-tag { left: var(--plate-x); top: var(--plate-y); transform: translate(-50%, -50%); padding: 0.2rem 0.45rem; font-size: 0.64rem; opacity: 1; }
+/* The rendered names are too small here: a label with the same white neon
+     covers each nameplate, at its angle. */
+  .ag-tag { left: var(--plate-x); top: var(--plate-y); justify-content: center; box-sizing: border-box; width: 17.6%; height: 9.6%; padding: 0; transform: translate(-50%, -50%) skewY(-6.4deg); border: 1.5px solid #fff; border-radius: 0.35rem; background: #15120f; box-shadow: 0 0 0.4rem rgba(255, 255, 255, 0.65); font-size: 0.56rem; line-height: 1.1; text-align: center; white-space: normal; opacity: 1; }
   .ag-tag b { display: inline; }
-  .ag-tag small { display: none; }
+  .ag-tag small, .ag-tag i { display: none; }
   .ag-stats { gap: 0.6rem; }
   .ag-stats > div { padding: 0.75rem 0.65rem; }
   .ag-stats dt { font-size: 0.68rem; line-height: 1.3; }
