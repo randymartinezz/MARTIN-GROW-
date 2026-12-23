@@ -18,8 +18,8 @@
   }
   .mg-mobilebar { top: calc(0.75rem + env(safe-area-inset-top)); }
   .mg-mobilebar__menu { width: 2.75rem; height: 2.75rem; flex: none; }
-  .mg-mobilebar { gap: 0.6rem; }
-  .mg-mobilebar__page { min-width: 0; font-size: 0.68rem; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mg-mobilebar { gap: 0.5rem; padding-right: 0.55rem; }
+  .mg-mobilebar__page { min-width: 0; font-size: 0.65rem; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Navigation drawer: same X as the dialogs. */
   .mg-sidebar {
