@@ -150,6 +150,8 @@ async function createOpp(contactId, fields, by) {
   await saveOpp(opp);
   await cmd(["sadd", "crm:contact:" + contactId + ":opps", id]);
   await crm.logActivity(contactId, "opp_created", by, { oppId: id, title: opp.title, stage });
+  // An old application imported as already won starts no work.
+  if (stage === "ganado" && opp.source !== "application") await require("./agent-tasks").onDeal(opp, by);
   return { opp };
 }
 
@@ -247,6 +249,7 @@ async function updateOpp(id, fields, expectedVersion, by, validOwners) {
   if (changes.owner) await crm.logActivity(opp.contactId, "opp_owner_changed", by, { oppId: opp.id, from: changes.owner.from, to: changes.owner.to });
   const other = Object.keys(changes).filter((k) => k !== "stage" && k !== "owner");
   if (other.length) await crm.logActivity(opp.contactId, "opp_updated", by, { oppId: opp.id, fields: other });
+  if (changes.stage) await require("./agent-tasks").onDeal(opp, by);
   return { opp };
 }
 

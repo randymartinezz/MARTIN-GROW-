@@ -83,6 +83,11 @@ function cmd(parts) {
   return store.cmd(parts);
 }
 
+// Loaded lazily: agent-tasks.js reads prospects from this module.
+function agentTasks() {
+  return require("./agent-tasks");
+}
+
 function genId(prefix) {
   return prefix + "-" + Date.now().toString(36) + "-" + crypto.randomBytes(4).toString("hex");
 }
@@ -1192,8 +1197,11 @@ async function setStage(session, id, body) {
     if (r.error || r.prospect.stage === stage) return r;
     p = await getProspect(p.id);
   }
-  if (stage === p.stage) return { prospect: view(session, p) };
   const by = session.username;
+  if (stage === p.stage) {
+    if (stage === "interested") await agentTasks().onProspect(p, by, clean(body.note, 300));
+    return { prospect: view(session, p) };
+  }
   const from = p.stage;
   p.stage = stage;
   touch(p, by);
@@ -1201,6 +1209,7 @@ async function setStage(session, id, body) {
   const note = clean(body.note, 300);
   await audit(p, "stage_changed", by, { from, to: stage, note });
   if (p.contactId) await crm.logActivity(p.contactId, "outreach_stage", by, { prospectId: p.id, from: STAGE_LABELS[from], to: STAGE_LABELS[stage], note });
+  await agentTasks().onProspect(p, by, note);
   return { prospect: view(session, p) };
 }
 
@@ -1220,6 +1229,7 @@ async function setAuthorization(session, id, body) {
     touch(p, by);
     await saveProspect(p);
     await audit(p, body.doNotContact ? "do_not_contact_set" : "do_not_contact_cleared", by, { reason: clean(body.reason, 300) });
+    await agentTasks().onProspect(p, by, "");
     return { prospect: view(session, p) };
   }
   if (!isManager(session)) return { error: "forbidden" };
@@ -1306,6 +1316,7 @@ async function applyClassification(prospectId, cls, by) {
   touch(p, by || "whatsapp");
   await saveProspect(p);
   await audit(p, cls.source === "manual" ? "classification_corrected" : "classified", by || "whatsapp", { label: cls.label, source: cls.source, messageId: cls.messageId, from, to: p.stage });
+  if (from !== p.stage && p.stage === "interested") await agentTasks().onProspect(p, by || "whatsapp", "");
   return { prospect: p, positive };
 }
 

@@ -495,7 +495,10 @@
     whatsapp_manual: "Contacto por WhatsApp registrado a mano",
     whatsapp_in: "Mensaje de WhatsApp recibido",
     whatsapp_out: "Mensaje de WhatsApp enviado",
+    agent_task: "Trabajo de los agentes",
   };
+  var AGENT_NAMES = { business: "Business Smart Agent", content: "Content Creator Agent", video: "Video Editor Agent" };
+  var AGENT_EVENTS = { created: "Tarea creada", reopened: "Tarea reabierta", cancelled: "Tarea cancelada", result: "Resultado guardado", review: "Resultado revisado" };
   var FIELD_LABELS = { name: "nombre", email: "email", phone: "WhatsApp", company: "negocio", industry: "industria", instagram: "Instagram", website: "sitio web" };
 
   function fmtDateTime(iso) {
@@ -651,7 +654,7 @@
       var d = a.data || {};
       if (a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
       if (a.type === "stage_changed" || a.type === "opp_created" || a.type === "opp_updated" || a.type === "opp_owner_changed") text = activityText(a);
-      if (/^booking_/.test(a.type) || a.type === "contact_created") text = activityText(a);
+      if (/^booking_/.test(a.type) || a.type === "contact_created" || a.type === "agent_task") text = activityText(a);
       if (a.type === "sales_status") text += ": " + (SALES_LABELS[d.from] || d.from) + " → " + (SALES_LABELS[d.to] || d.to);
       if (a.type === "contact_updated" && d.fields) text += " (" + d.fields.map(function (f) { return FIELD_LABELS[f] || f; }).join(", ") + ")";
       li.innerHTML = escapeHtml(text) +
@@ -726,6 +729,7 @@
       renderContactTasks(res.data.tasks || []);
       renderContactMeetings(res.data.meetings || [], res.data.meetingsStatus);
       renderContactAppointments(res.data.appointments || []);
+      if (window.MGAgents) window.MGAgents.lead(document.getElementById("contact-agents"), "contact=" + encodeURIComponent(c.id));
       renderComms(document.getElementById("contact-comms"), {
         contact: c, wa: res.data.whatsapp, waBlocked: res.data.whatsappBlocked, links: res.data.links || {},
         save: function (fields) { return api("/api/admin/crm?r=links", { method: "PATCH", body: JSON.stringify(Object.assign({ contactId: c.id }, fields)) }); },
@@ -870,6 +874,7 @@
     if (a.type === "opp_owner_changed" || a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
     if (a.type === "opp_updated" && d.fields) text += " (" + d.fields.map(function (f) { return OPP_FIELD_LABELS[f] || f; }).join(", ") + ")";
     if (a.type === "opp_created" && d.title) text += ": " + d.title;
+    if (a.type === "agent_task") text = (AGENT_EVENTS[d.event] || text) + " · " + (AGENT_NAMES[d.agent] || d.agent);
     if (a.type === "whatsapp_followup" && d.template) text += ": " + d.template;
     if (a.type === "pipeline_contact") text += " · " + (d.channelLabel || "") + (d.action === "created" ? " · oportunidad creada" : d.action === "advanced" ? " · movida a Contacto iniciado" : " · etapa conservada");
     return text;
@@ -5195,8 +5200,9 @@
     link_set: "guardó un enlace", link_removed: "quitó un enlace", template_created: "creó una plantilla", template_updated: "editó una plantilla",
     template_archived: "archivó una plantilla", template_restored: "restauró una plantilla", connection_approved: "conectó ChatGPT",
     connection_revoked: "desconectó ChatGPT", connection_failed: "intentó conectar ChatGPT y falló", trace: "registró un paso de conexión", tool_called: "consultó desde ChatGPT",
+    access_created: "creó la clave del diagnóstico nocturno", access_revoked: "desactivó la clave del diagnóstico nocturno",
   };
-  var INT_SERVICES = { google_calendar: "Google Calendar", whatsapp: "WhatsApp", dropbox: "Dropbox", chatgpt: "ChatGPT", stripe: "Stripe" };
+  var INT_SERVICES = { google_calendar: "Google Calendar", whatsapp: "WhatsApp", dropbox: "Dropbox", chatgpt: "ChatGPT", claude: "Claude", stripe: "Stripe" };
   function logoSvg(key) {
     var l = (window.MGIntegrationLogos || {})[key];
     if (!l) return "";
@@ -5349,6 +5355,8 @@
       });
       grid.appendChild(c.card);
 
+      grid.appendChild(claudeCard(d.claude, d.environment));
+
       // Dropbox
       grid.appendChild(intCard({
         logo: "dropbox", name: "Dropbox", kind: "link", state: "on", stateText: "Enlaces",
@@ -5358,6 +5366,46 @@
 
       loadIntegrationHistory();
     });
+  }
+  // The nightly diagnosis: a scheduled Claude task signs in with this key.
+  function claudeCard(cl, environment) {
+    var c = intCard({
+      logo: "claude", name: "Claude", kind: "api",
+      state: cl.active ? "on" : "", stateText: cl.active ? "Clave activa" : "Sin clave",
+      desc: "Cada noche Claude hace el diagnóstico de los leads interesados y lo deja en Agentes, por revisar. Su clave solo puede leer esas tareas pendientes y guardar el resultado.",
+      facts: cl.active
+        ? ["Creada el " + escapeHtml(fmtDateTime(cl.createdAt)) + " por " + escapeHtml(cl.by), cl.lastUsedAt ? "Último uso: " + escapeHtml(fmtDateTime(cl.lastUsedAt)) : "Todavía no se ha usado."]
+        : [currentUser.role === "owner" ? "Crea la clave para que la tarea de cada noche pueda entrar." : "Solo una cuenta Owner puede crear la clave."],
+    });
+    if (currentUser.role !== "owner") return c.card;
+    var row = document.createElement("div"); row.className = "mg-int-card__btns";
+    var out = document.createElement("div"); out.className = "mg-int-secret"; out.hidden = true;
+    var button = function (text, ghost, question, action, done) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = text;
+      b.className = "admin-btn admin-btn--xs" + (ghost ? " admin-btn--ghost" : "");
+      b.addEventListener("click", function () {
+        if (question && !window.confirm(question)) return;
+        b.disabled = true;
+        api("/api/admin/integrations?r=agents", { method: "POST", body: JSON.stringify({ action: action }) }).then(function (r) {
+          b.disabled = false;
+          if (r.ok) done(r.data); else toast("No se pudo guardar el cambio.", "error");
+        });
+      });
+      row.appendChild(b);
+    };
+    button(cl.active ? "Crear otra clave" : "Crear clave", false, cl.active && "La clave actual dejará de funcionar. ¿Continuar?", "create", function (data) {
+      out.hidden = false;
+      var state = c.card.querySelector(".mg-status"); state.className = "mg-status is-on"; state.textContent = "Clave activa";
+      out.innerHTML = "<p><b>Clave</b> (solo se muestra ahora; no la pegues en ningún chat):</p><code>" + escapeHtml(data.key) + "</code>" +
+        "<ol><li>En Claude, abre los ajustes del proyecto → <b>Cloud environment</b> → engranaje → <b>Network secrets</b> → <b>Add secret</b>.</li>" +
+        "<li>En <b>Allowed websites</b> escribe <b>" + escapeHtml(location.host) + "</b>.</li>" +
+        "<li>Pega la clave en <b>Value</b>, deja <b>Authorization</b> y <b>Bearer</b> como están y pulsa <b>Add</b>.</li></ol>" +
+        (environment === "production" ? "" : "<p>Esta clave es de Preview: no sirve en Producción.</p>");
+      out.insertBefore(copyButton(data.key), out.querySelector("ol"));
+    });
+    if (cl.active) button("Desactivar", true, "Claude dejará de hacer el diagnóstico de cada noche. ¿Desactivar la clave?", "revoke", function () { toast("Clave desactivada."); loadIntegrationCenter(); });
+    c.body.appendChild(row); c.body.appendChild(out);
+    return c.card;
   }
   function loadIntegrationHistory() {
     api("/api/admin/integrations?r=audit").then(function (res) {

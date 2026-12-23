@@ -14,6 +14,8 @@
                                    (contact links: /api/admin/crm?r=links)
    POST  r=chatgpt {action:"revoke", grantId}   disconnects one of the
                                    caller's own ChatGPT connections
+   POST  r=agents {action:"create"|"revoke"}   the nightly diagnosis key
+                                   (owner; create returns it once)
    GET   r=audit[&service=]        integration activity history
    ==================================================================== */
 
@@ -24,6 +26,7 @@ const comms = require("../_lib/int-comms");
 const stripe = require("../_lib/finance-stripe");
 const feed = require("../_lib/calendar-feed");
 const mcp = require("../_lib/mcp-auth");
+const agentAccess = require("../_lib/agent-access");
 const salesWhatsApp = require("../_lib/sales-whatsapp");
 
 function parseBody(req) {
@@ -88,6 +91,7 @@ async function center(username) {
       last: last("whatsapp"),
     },
     chatgpt: Object.assign({ kind: "api" }, await mcp.status(username)),
+    claude: Object.assign({ kind: "api" }, await agentAccess.status()),
     dropbox: { kind: "link", last: last("dropbox") },
   };
 }
@@ -157,6 +161,14 @@ module.exports = async (req, res) => {
         return;
       }
       res.status(200).json(result);
+      return;
+    }
+    if (r === "agents" && req.method === "POST") {
+      const { action } = parseBody(req);
+      if (session.role !== "owner") res.status(403).json({ error: "forbidden" });
+      else if (action === "create") res.status(200).json(await agentAccess.create(by));
+      else if (action === "revoke") res.status(200).json(await agentAccess.revoke(by));
+      else res.status(400).json({ error: "invalid_action" });
       return;
     }
     if (r === "audit" && req.method === "GET") {

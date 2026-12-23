@@ -356,15 +356,28 @@ day, on any device. No push, email or external service.
 - To review it any day in a Preview deployment, open `/admin/?reflexion=ver`. This
   does not use up the day's reflection and does nothing in Production.
 
-## Step 10 — Agent Office (nothing to configure)
+## Step 10 — Agent Office
 
 *Agentes* shows the four internal agents (Sales, Business Smart, Content Creator,
 Video Editor) in a pre-rendered 3D office. The agents run on ChatGPT or Claude;
-the CRM keeps their master prompts and does not run them or log their work.
+the CRM keeps their master prompts and their tasks, and does not run them.
 
 - **Prompts:** owner and manager write them in the panel, as a draft or as a
   published version. Sales can only read and copy what is published. Until a prompt
-  is published the agent shows "Pending configuration"; none ships with the code.
+  is published the agent shows "Pending configuration". Business Smart starts with
+  Randy's own prompt as version 1 (`api/_lib/agent-prompts.js`).
+- **Tasks:** marking an Astra prospect *Interesado* (by hand or from a classified
+  WhatsApp reply) creates one diagnosis for Business Smart. Moving a deal to
+  *Ganado* creates one task for Content Creator and one for Video Editor. If the
+  lead goes back before the work is done, the task is cancelled. A person copies
+  the assignment, pastes the result, and an owner or manager marks it reviewed.
+  Leads that were already *Interesado* get their task when that stage is saved again.
+- **Nightly diagnosis:** a scheduled Claude task, on Randy's plan and with no paid
+  API, does the pending diagnoses before 7:00 a. m. (Santo Domingo). It signs in to
+  `/api/admin/agents` with a key that only reads those tasks and saves their results
+  (`api/_lib/agent-access.js`). An owner creates it in *Configuración → Integraciones
+  → Claude* and saves it as a Network secret for `www.mvrtin.com` in the project's
+  Claude environment. It needs no variable in Vercel. *Desactivar* ends it at once.
 - **Storage:** Redis keys `agents:*`. Preview and Production use separate databases,
   so a prompt saved in one is not in the other.
 - **Descriptions** (responsibilities, workflow, input, output): `AGENTS` in `admin/agents.js`.

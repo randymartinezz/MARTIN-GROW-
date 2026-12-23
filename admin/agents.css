@@ -113,6 +113,10 @@
 .ag-tag[data-status="ready"] i { background: #7fdc9d; }
 .ag-tag[data-status="pending"] i { background: #f3bf5f; }
 
+/* Tasks waiting on a desk, in the same white neon as its nameplate. */
+.ag-count { position: absolute; box-sizing: border-box; min-width: 1.5rem; height: 1.5rem; padding: 0 0.35rem; border: 1.5px solid #fff; border-radius: 999px; background: #15120f; box-shadow: 0 0 0.5rem rgba(255, 255, 255, 0.7); color: #fff; font-size: 0.75rem; font-weight: 700; line-height: calc(1.5rem - 3px); text-align: center; transform: translate(-50%, -50%); pointer-events: none; }
+.ag-count[hidden] { display: none; }
+
 /* ------------------------------ Summary ------------------------------ */
 .ag-load-error { margin: 0.9rem 0 0; }
 .ag-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; }
@@ -193,10 +197,35 @@
 .ag-history details { margin-top: 0.7rem; }
 .ag-history summary { padding: 0.4rem 0; color: var(--adm-text-muted); font-size: 0.82rem; cursor: pointer; }
 .ag-history .admin-btn { margin-top: 0.5rem; }
+.ag-tasks { display: grid; gap: 0.5rem; }
+.ag-task { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; width: 100%; min-height: 3.25rem; padding: 0.65rem 0.8rem; border: 1px solid var(--adm-line); border-radius: 0.8rem; background: rgba(255, 255, 255, 0.04); color: var(--adm-text); font: inherit; text-align: left; cursor: pointer; transition: background 0.2s ease; }
+.ag-task:hover { background: rgba(255, 255, 255, 0.09); }
+.ag-task b, .ag-lead__head b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.ag-task small, .ag-lead__head small { color: var(--adm-text-muted); font-size: 0.78rem; }
+.ag-task .admin-pill, .ag-lead .admin-pill { flex: none; }
+.ag-task__meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.7rem; }
+.ag-task__meta .ag-link { margin: 0; }
+.ag-back { margin-bottom: 0.8rem; }
+.ag-result { max-height: 24rem; padding: 0.95rem; border: 1px solid var(--adm-line); border-radius: 0.8rem; background: rgba(0, 0, 0, 0.22); color: var(--adm-text); font-size: 0.85rem; line-height: 1.6; overflow-wrap: anywhere; overflow: auto; }
+.ag-result > * { margin: 0 0 0.6rem; }
+.ag-result > :last-child { margin-bottom: 0; }
+.ag-result h5 { margin-top: 1rem; font-size: 0.92rem; font-weight: 600; }
+.ag-result h5:first-child { margin-top: 0; }
+.ag-result a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ag-li { position: relative; padding-left: 1rem; }
+.ag-li::before { content: "•"; position: absolute; left: 0.15rem; }
+.ag-table { overflow-x: auto; }
+.ag-table table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 0.8rem; overflow-wrap: normal; }
+.ag-table th, .ag-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--adm-line); text-align: left; vertical-align: top; }
+.ag-table th { color: var(--adm-text-muted); font-weight: 600; }
+.ag-brief summary, .ag-lead summary { padding: 0.6rem 0; color: var(--adm-text-muted); font-size: 0.82rem; cursor: pointer; }
+.ag-block .ag-nightly { margin-top: 0.7rem; }
+.ag-block.ag-lead { margin-bottom: 1.2rem; }
+.ag-lead__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.8rem; }
 .ag-editor { margin: 0; }
 .ag-editor textarea { min-height: min(26rem, 48vh); font: 0.82rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-.ag-card:focus-visible, .ag-panel button:focus-visible, .ag-prompt:focus-visible, .ag-link:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
+.ag-card:focus-visible, .ag-result:focus-visible, .ag-panel button:focus-visible, .ag-prompt:focus-visible, .ag-link:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
 
 /* Wide screens: the panel sits beside the office, which stays usable. */
 @media (min-width: 1280px) {
@@ -222,6 +251,7 @@
   .ag-tag { left: var(--plate-x); top: var(--plate-y); justify-content: center; box-sizing: border-box; width: 17.6%; height: 9.6%; padding: 0; transform: translate(-50%, -50%) skewY(-6.4deg); border: 1.5px solid #fff; border-radius: 0.35rem; background: #15120f; box-shadow: 0 0 0.4rem rgba(255, 255, 255, 0.65); font-size: 0.56rem; line-height: 1.1; text-align: center; white-space: normal; opacity: 1; }
   .ag-tag b { display: inline; }
   .ag-tag small, .ag-tag i { display: none; }
+  .ag-count { min-width: 1.15rem; height: 1.15rem; padding: 0 0.2rem; font-size: 0.62rem; line-height: calc(1.15rem - 3px); }
   .ag-stats { gap: 0.6rem; }
   .ag-stats > div { padding: 0.75rem 0.65rem; }
   .ag-stats dt { font-size: 0.68rem; line-height: 1.3; }

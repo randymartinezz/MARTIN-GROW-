@@ -22,17 +22,31 @@ const one = (res, key) => res.data.agents.find((a) => a.key === key);
 
 test.beforeEach(() => mock.reset());
 
-test("four agents, all pending and with no made-up prompt or history", async () => {
+test("four agents: Business Smart with Randy's prompt as version 1, the others pending, no made-up history", async () => {
   const owner = await staff("randy", "owner");
   const res = await get(owner);
   assert.equal(res.status, 200);
   assert.deepEqual(res.data.agents.map((a) => a.key), ["sales", "business", "content", "video"]);
   res.data.agents.forEach((a) => {
-    assert.equal(a.status, "pending");
-    assert.equal(a.prompt, null);
+    if (a.key === "business") {
+      assert.deepEqual([a.status, a.prompt.version, a.prompt.by], ["ready", 1, "Randy"]);
+      assert.ok(a.prompt.text.startsWith("MVRTIN GROW® — BUSINESS SMARTH AGENT™\n"));
+      assert.ok(a.prompt.text.endsWith("Espera mi primera empresa."));
+    } else {
+      assert.equal(a.status, "pending");
+      assert.equal(a.prompt, null);
+    }
     assert.equal(a.notes, null);
   });
   assert.deepEqual((await get(owner, { history: "sales" })).data.versions, []);
+});
+
+test("a new version of the first prompt keeps the original in the history", async () => {
+  const owner = await staff("randy", "owner");
+  const first = one(await get(owner), "business");
+  assert.equal((await post(owner, { agent: "business", action: "notes", text: "n", rev: 0 })).status, 200);
+  assert.equal((await post(owner, { agent: "business", action: "publish", text: "Nuevo", rev: 1 })).data.agent.prompt.version, 2);
+  assert.deepEqual((await get(owner, { history: "business" })).data.versions, [first.prompt]);
 });
 
 test("only signed-in staff can read, and only owner and manager can change", async () => {
@@ -63,7 +77,7 @@ test("publishing stores the exact text with version, date and author, and keeps 
   assert.equal(saved.prompt.version, 1);
   assert.equal(saved.prompt.by, "seretusol");
   assert.ok(saved.prompt.at >= before && saved.prompt.at <= Date.now());
-  assert.equal(one(await get(sol), "business").status, "pending", "other agents are untouched");
+  assert.equal(one(await get(sol), "content").status, "pending", "other agents are untouched");
 
   await post(sol, { agent: "sales", action: "publish", text: "Second", rev: 1 });
   assert.equal(one(await get(sol), "sales").prompt.version, 2);
