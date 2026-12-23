@@ -96,36 +96,19 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 .mg-site main .btn--accent:hover { background-color: #9dbad5; border-color: rgba(255, 255, 255, 0.6); }
 
 /* ---------------------------- Navigation -------------------------- */
+/* The bar's structure (full width, fixed to the top, height, padding)
+   is the original one in styles.css; only its surface is the glass. */
 .mg-site .site-header {
-  inset-inline: 0;
-  top: calc(0.75rem + env(safe-area-inset-top));
-  border: 0;
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
-  pointer-events: none;
-}
-.mg-site .nav {
-  pointer-events: auto;
-  height: 3.25rem;
-  max-width: 72rem;
-  padding-inline: 1.1rem;
-  border: 1px solid var(--mg-glass-border);
-  border-radius: 1.1rem;
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px solid var(--mg-glass-border);
   background: var(--mg-glass-bg);
   -webkit-backdrop-filter: var(--mg-glass-blur);
   backdrop-filter: var(--mg-glass-blur);
-  box-shadow: var(--mg-glass-shadow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -30px rgba(0, 0, 0, 0.55);
 }
 .mg-site .nav .brand-logo-plate { padding-inline: 0; background: none; }
 .mg-site .nav__tagline { font-family: var(--mg-font); font-size: 0.72rem; color: var(--muted); }
 @media (max-width: 639px) { .mg-site .nav__tagline { font-size: 0.66rem; line-height: 1.3; white-space: normal; max-width: 9.5rem; } }
-@media (min-width: 640px) {
-  .mg-site .site-header { padding-inline: 2rem; }
-  .mg-site .nav { height: 3.75rem; padding-inline: 1.5rem; }
-}
 
 /* -------------------------------- Hero ---------------------------- */
 .mg-site .hero::after { background-color: rgba(24, 24, 26, 0.24); }
@@ -486,9 +469,9 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.56)
 
 /* --------------------- Progressive enhancement -------------------- */
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .mg-site .glass, .mg-site .nav, .mg-site .hero-card, .mg-site .whatsapp-float__bubble, .mg-site .panel > .cards > .glass-inner { background: var(--mg-glass-fallback); }
+  .mg-site .glass, .mg-site .site-header, .mg-site .hero-card, .mg-site .whatsapp-float__bubble, .mg-site .panel > .cards > .glass-inner { background: var(--mg-glass-fallback); }
   .video-float { background: rgba(24, 22, 20, 0.96); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .mg-site .glass, .mg-site .nav, .mg-site .hero-card, .mg-site .whatsapp-float__bubble, .mg-site .panel > .cards > .glass-inner, .mg-site .video-float { background: #1f1d1b; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mg-site .glass, .mg-site .site-header, .mg-site .hero-card, .mg-site .whatsapp-float__bubble, .mg-site .panel > .cards > .glass-inner, .mg-site .video-float { background: #1f1d1b; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
