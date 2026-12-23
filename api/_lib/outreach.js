@@ -16,6 +16,10 @@
      ob:audit                list, newest first, capped: every manual action
      ob:batch:<id>           import batch JSON
      ob:batches              zset of batch ids, score = created ms
+     ob:batchitems:<id>      zset of prospect ids in one batch, score = created ms
+     ob:batchitems:_legacy   prospects with no batch record (older imports)
+     ob:batchindex:v1        set once the per-batch index was built from
+                             ob:prospects (adds index keys only)
 
    Stages (outreach status, NOT the sales pipeline)
      pending_approval -> approved -> assigned -> contact_pending ->
@@ -33,6 +37,7 @@ const crypto = require("crypto");
 const store = require("./store");
 const crm = require("./crm");
 const comms = require("./int-comms");
+const contactPipeline = require("./contact-pipeline");
 
 const STAGES = [
   "pending_approval",
@@ -185,13 +190,32 @@ function normKey(k) {
   return String(k).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 }
 
+// Research fields that may come split over several columns ("findings" and
+// "notes"): every filled one is kept. Other fields use the first filled one.
+const MULTI_FIELDS = ["sources", "opportunities", "findings"];
+
+function isBlank(v) {
+  return v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
+}
+
 function mapRow(raw) {
   const out = {};
   Object.keys(raw || {}).forEach((k) => {
     const f = KEY_TO_FIELD[normKey(k)];
-    if (f && out[f] === undefined) out[f] = raw[k];
+    if (!f || isBlank(raw[k])) return;
+    if (MULTI_FIELDS.indexOf(f) !== -1) (out[f] = out[f] || []).push(raw[k]);
+    else if (out[f] === undefined) out[f] = raw[k];
   });
   return out;
+}
+
+// Column names in the file that match no known field.
+function ignoredColumns(rows) {
+  const names = new Set();
+  rows.forEach((r) => Object.keys(r).forEach((k) => {
+    if (!KEY_TO_FIELD[normKey(k)] && !isBlank(r[k])) names.add(clean(k, 60));
+  }));
+  return Array.from(names).slice(0, 30);
 }
 
 function listOf(v) {
@@ -208,6 +232,8 @@ function listOf(v) {
 function intlPhone(v) {
   const n = comms.waNumber(typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
   if (!n) return null;
+  // "+809 555 0101": no country code starts with 809, 829 or 849.
+  if (/^8[024]9\d{7}$/.test(n)) return "1" + n;
   if (n[0] === "1" && n.length !== 11) return null;
   if (n.length < 10 || n.length > 15) return null;
   return n;
@@ -308,7 +334,7 @@ function validateRow(raw) {
 
   const sources = [];
   let badSources = 0;
-  listOf(r.sources).forEach((s) => {
+  (r.sources || []).flatMap(listOf).forEach((s) => {
     const u = httpUrl(s);
     if (u) {
       if (sources.indexOf(u) === -1 && sources.length < MAX_SOURCES) sources.push(u);
@@ -318,8 +344,8 @@ function validateRow(raw) {
   if (badSources) warnings.push(badSources + " fuente(s) ignorada(s) por no ser URL válidas.");
   f.sources = sources;
 
-  f.opportunities = listOf(r.opportunities).map((x) => clean(x, 300)).filter(Boolean).slice(0, 15);
-  f.findings = cleanMultiline(typeof r.findings === "string" ? r.findings : "", 4000);
+  f.opportunities = (r.opportunities || []).flatMap(listOf).map((x) => clean(x, 300)).filter(Boolean).slice(0, 15);
+  f.findings = cleanMultiline((r.findings || []).map((x) => (typeof x === "string" ? x : listOf(x).join("\n"))).join("\n"), 4000);
 
   f.score = null;
   if (r.score !== undefined && r.score !== null && String(r.score).trim() !== "") {
@@ -328,8 +354,7 @@ function validateRow(raw) {
     else f.score = Math.round(n);
   } else warnings.push("Sin puntuación de calificación.");
 
-  f.draft = cleanMultiline(typeof r.draft === "string" ? r.draft : "", 1000);
-  if (!f.draft) warnings.push("Sin mensaje personalizado de primer contacto.");
+  f.importedMessage = cleanMultiline(typeof r.draft === "string" ? r.draft : "", 1000);
 
   if (!f.waNumber && !f.email && !f.website && !f.instagram) errors.push("No hay ningún dato de contacto.");
   return { fields: f, errors, warnings };
@@ -347,18 +372,63 @@ function matchKeys(f) {
   return keys;
 }
 
-const KIND_LABEL = { name: "nombre", domain: "dominio web", phone: "teléfono" };
+const KIND_LABEL = { name: "nombre", domain: "dominio web", phone: "teléfono", email: "email" };
 
 // Existing prospect or CRM record matching any key. Returns [{in, kind, id}].
-async function findDuplicates(f) {
+// crmNames (crm.companyIdsByName) covers companies the CRM keys by website:
+// their name has no key of its own.
+async function findDuplicates(f, crmNames) {
+  const keys = matchKeys(f);
+  const [found, contactId] = await Promise.all([
+    Promise.all(keys.map((k) => Promise.all([cmd(["get", k.key]), cmd(["get", k.crm])]))),
+    crm.contactIdForEmail(f.email),
+  ]);
   const out = [];
-  for (const k of matchKeys(f)) {
-    const pid = await cmd(["get", k.key]);
+  keys.forEach((k, i) => {
+    const pid = found[i][0];
+    const cid = found[i][1] || (k.kind === "name" ? crmNames[nameKey(f.name)] : null);
     if (pid) out.push({ in: "prospect", kind: k.kind, id: pid });
-    const cid = await cmd(["get", k.crm]);
     if (cid) out.push({ in: "crm", kind: k.kind, id: cid });
-  }
+  });
+  if (contactId) out.push({ in: "crm", kind: "email", id: contactId });
   return out;
+}
+
+/* ------------------------ First-contact message ----------------------- */
+
+// Messaging policy: the first message introduces the agency and invites a
+// conversation. It never mentions what the research found. Imported
+// messages are written from that research, so they are kept as an internal
+// note (importedMessage) and never offered as the text to send. No sender
+// name: the salesperson is not known until the prospect is assigned.
+function introMessage(name) {
+  return (
+    "Hola, equipo de " + name + ". Les escribimos de Mvrtin Grow®. " +
+    "Acompañamos a negocios en su transformación digital con servicios de tecnología: experiencias web, automatización y sistemas de inteligencia artificial.\n\n" +
+    "Nos gustaría presentarnos y conocer más sobre " + name + ". ¿Les parece bien si conversamos por aquí?"
+  );
+}
+
+// Prospects stored before the policy have no draftSource and their draft is
+// the imported message, unless a person changed it: saved it, or opened
+// WhatsApp with other text. Resolved in memory; it is stored only when
+// someone next acts on the prospect.
+async function resolveDraft(p) {
+  if (p.draftSource) return p;
+  const original = p.draft;
+  const edit = (await listHistory(p.id, HISTORY_CAP)).find((h) => {
+    const d = h.data || {};
+    return (h.action === "draft_edited" && d.changed) || (h.action === "chat_opened" && d.text && d.text !== original);
+  });
+  if (edit) {
+    p.draftSource = "manual";
+    if (edit.action === "chat_opened") p.draft = edit.data.text;
+  } else {
+    p.draftSource = "standard";
+    p.importedMessage = original;
+    p.draft = introMessage(p.business.name);
+  }
+  return p;
 }
 
 /* ------------------------------ Records ------------------------------ */
@@ -420,7 +490,9 @@ function buildProspect(f, batchId, by) {
     opportunities: f.opportunities,
     findings: f.findings,
     score: f.score,
-    draft: f.draft,
+    draft: introMessage(f.name),
+    draftSource: "standard", // or "manual" once a person edits it
+    importedMessage: f.importedMessage,
     stage: "pending_approval",
     owner: null,
     authorization: null,
@@ -446,7 +518,16 @@ function buildProspect(f, batchId, by) {
 
 // dryRun: validate and report, write nothing. Otherwise saves every valid,
 // non-duplicate row as "pending_approval" in one batch.
-async function importBatch({ text, format, filename, batchName }, by, dryRun) {
+// method: how the rows arrived. Manual uploads are "manual_csv" or
+// "manual_json"; a future direct Astra Agent sync would pass "agent_sync"
+// and reuse this same batch record and index. Nothing sets it today.
+const BATCH_METHODS = {
+  manual_csv: "CSV manual",
+  manual_json: "JSON manual",
+  agent_sync: "Sincronización Astra Agent",
+};
+
+async function importBatch({ text, format, filename, batchName, method }, by, dryRun) {
   const parsed = parseInput(text, format);
   if (parsed.error) return { error: parsed.error };
   if (!parsed.rows.length) return { error: "no_rows" };
@@ -458,6 +539,22 @@ async function importBatch({ text, format, filename, batchName }, by, dryRun) {
   let imported = 0;
   let duplicates = 0;
   let invalid = 0;
+  const crmNames = await crm.companyIdsByName();
+
+  // Saved before its first prospect: an import cut off midway still has a
+  // batch, so it can be seen, continued or undone. Final counts at the end.
+  const batch = {
+    id: batchId,
+    name: clean(batchName, 120) || "Astra " + new Date().toISOString().slice(0, 10),
+    source: "astra",
+    format: parsed.format,
+    method: BATCH_METHODS[method] ? method : "manual_" + parsed.format,
+    filename: clean(filename, 160),
+    counts: { total: parsed.rows.length, imported: 0, duplicates: 0, invalid: 0 },
+    createdAt: new Date().toISOString(),
+    createdBy: by,
+  };
+  let batchSaved = false;
 
   for (let i = 0; i < parsed.rows.length; i++) {
     const { fields, errors, warnings } = validateRow(parsed.rows[i]);
@@ -479,7 +576,7 @@ async function importBatch({ text, format, filename, batchName }, by, dryRun) {
       continue;
     }
     matchKeys(fields).forEach((k) => (seen[k.key] = i + 1));
-    const dups = await findDuplicates(fields);
+    const dups = await findDuplicates(fields, crmNames);
     if (dups.length) {
       line.status = "duplicate";
       line.duplicateOf = dups[0];
@@ -509,8 +606,14 @@ async function importBatch({ text, format, filename, batchName }, by, dryRun) {
         report.push(line);
         continue;
       }
+      if (!batchSaved) {
+        await cmd(["set", "ob:batch:" + batchId, JSON.stringify(batch)]);
+        await cmd(["zadd", "ob:batches", String(Date.parse(batch.createdAt)), batchId]);
+        batchSaved = true;
+      }
       await saveProspect(p);
       await cmd(["zadd", "ob:prospects", String(Date.parse(p.createdAt)), p.id]);
+      await cmd(["zadd", "ob:batchitems:" + batchId, String(Date.parse(p.createdAt)), p.id]);
       await audit(p, "imported", by, { batchId, row: i + 1 });
       line.id = p.id;
     }
@@ -519,28 +622,237 @@ async function importBatch({ text, format, filename, batchName }, by, dryRun) {
   }
 
   const counts = { total: parsed.rows.length, imported, duplicates, invalid };
-  let batch = null;
-  if (!dryRun && imported) {
-    batch = {
-      id: batchId,
-      name: clean(batchName, 120) || "Astra " + new Date().toISOString().slice(0, 10),
-      source: "astra",
-      format: parsed.format,
-      filename: clean(filename, 160),
-      counts,
-      createdAt: new Date().toISOString(),
-      createdBy: by,
-    };
+  if (batchSaved) {
+    batch.counts = counts;
     await cmd(["set", "ob:batch:" + batchId, JSON.stringify(batch)]);
-    await cmd(["zadd", "ob:batches", String(Date.now()), batchId]);
   }
-  return { dryRun: Boolean(dryRun), format: parsed.format, counts, batch, report };
+  return { dryRun: Boolean(dryRun), format: parsed.format, counts, batch: batchSaved ? batch : null, report, ignoredColumns: ignoredColumns(parsed.rows) };
 }
 
 async function listBatches(limit) {
   const ids = (await cmd(["zrevrange", "ob:batches", "0", String((limit || 50) - 1)])) || [];
   const out = await Promise.all(ids.map((id) => getJson("ob:batch:" + id)));
   return out.filter(Boolean);
+}
+
+/* ---------------------------- Batch groups ---------------------------- */
+
+const LEGACY_BATCH = "_legacy";
+const APPROVED_STAGES = STAGES.filter((s) => s !== "pending_approval");
+// "No interesado" can be set without any contact; contactedAt tells.
+const CONTACTED_STAGES = ["contacted", "replied", "interested", "follow_up"];
+
+function batchMethod(b) {
+  if (b && BATCH_METHODS[b.method]) return b.method;
+  return b && b.format === "json" ? "manual_json" : "manual_csv";
+}
+
+// One-time: index prospects imported before ob:batchitems existed. Only
+// writes index keys; prospects themselves are never touched.
+async function ensureBatchIndex() {
+  if (await cmd(["get", "ob:batchindex:v1"])) return;
+  const ids = (await cmd(["zrange", "ob:prospects", "0", "-1"])) || [];
+  const known = {};
+  const batchExists = async (id) => {
+    if (!id) return false;
+    if (known[id] === undefined) known[id] = Boolean(await cmd(["exists", "ob:batch:" + id]));
+    return known[id];
+  };
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = await Promise.all(ids.slice(i, i + 50).map((id) => getProspect(id)));
+    for (const p of chunk) {
+      if (!p) continue;
+      const group = (await batchExists(p.batchId)) ? p.batchId : LEGACY_BATCH;
+      await cmd(["zadd", "ob:batchitems:" + group, String(Date.parse(p.createdAt) || 0), p.id]);
+    }
+  }
+  await cmd(["set", "ob:batchindex:v1", new Date().toISOString()]);
+}
+
+// Rebuild one batch's index from ob:prospects. Covers prospects written by
+// code that predates the index (for example an older deployment sharing the
+// same database after the one-time index ran). Adds index entries only.
+async function repairBatchIndex(batchId) {
+  const ids = (await cmd(["zrange", "ob:prospects", "0", "-1"])) || [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = await Promise.all(ids.slice(i, i + 50).map((id) => getProspect(id)));
+    for (const p of chunk) {
+      if (p && p.batchId === batchId) await cmd(["zadd", "ob:batchitems:" + batchId, String(Date.parse(p.createdAt) || 0), p.id]);
+    }
+  }
+}
+
+// How many prospects the batch should still hold, from its own record.
+function expectedInBatch(b) {
+  if (!b || !b.counts) return 0;
+  return Math.max(0, (b.counts.imported || 0) - ((b.undo && b.undo.removedTotal) || 0));
+}
+
+async function batchProspects(session, batchId, b) {
+  if (b && !b.legacy && ((await cmd(["zcard", "ob:batchitems:" + batchId])) || 0) < expectedInBatch(b)) await repairBatchIndex(batchId);
+  const ids = (await cmd(["zrange", "ob:batchitems:" + batchId, "0", "-1"])) || [];
+  const all = await Promise.all(ids.map((id) => getProspect(id)));
+  return all.filter((p) => p && canSee(session, p));
+}
+
+// Counts are computed from the prospects' current stage on every request,
+// and only over what this user may see.
+function batchCounts(list) {
+  return {
+    visible: list.length,
+    pending: list.filter((p) => p.stage === "pending_approval").length,
+    approved: list.filter((p) => APPROVED_STAGES.indexOf(p.stage) !== -1).length,
+    contacted: list.filter((p) => CONTACTED_STAGES.indexOf(p.stage) !== -1 || p.contactedAt).length,
+    rejected: list.filter((p) => p.stage === "rejected").length,
+  };
+}
+
+function batchSummary(session, b, list) {
+  const mgr = isManager(session);
+  const out = {
+    id: b.id,
+    name: b.name,
+    createdAt: b.createdAt,
+    method: batchMethod(b),
+    methodLabel: BATCH_METHODS[batchMethod(b)],
+    imported: b.counts ? b.counts.imported : list.length,
+    counts: batchCounts(list),
+    legacy: Boolean(b.legacy),
+  };
+  if (mgr && b.counts) {
+    out.createdBy = b.createdBy;
+    out.filename = b.filename || "";
+    out.importReport = { total: b.counts.total, duplicates: b.counts.duplicates, invalid: b.counts.invalid };
+    out.undo = b.undo || null;
+  }
+  return out;
+}
+
+const BATCH_PAGE_MAX = 25;
+
+// Newest first. Sales only get batches holding a prospect assigned to
+// them. Prospects with no batch record come last as one "legacy" group.
+async function listBatchGroups(session, offset, limit) {
+  await ensureBatchIndex();
+  const start = Math.max(0, parseInt(offset, 10) || 0);
+  const size = Math.min(BATCH_PAGE_MAX, Math.max(1, parseInt(limit, 10) || 10));
+  const total = (await cmd(["zcard", "ob:batches"])) || 0;
+  const out = [];
+  let pos = start;
+  while (out.length < size && pos < total) {
+    const ids = (await cmd(["zrevrange", "ob:batches", String(pos), String(pos + size - 1)])) || [];
+    if (!ids.length) break;
+    const rows = await Promise.all(
+      ids.map(async (id) => {
+        const b = await getJson("ob:batch:" + id);
+        return b ? { b, list: await batchProspects(session, id, b) } : null;
+      })
+    );
+    for (const row of rows) {
+      pos++;
+      if (!row) continue;
+      if (!isManager(session) && !row.list.length) continue;
+      out.push(batchSummary(session, row.b, row.list));
+      if (out.length >= size) break;
+    }
+  }
+  const done = pos >= total;
+  if (done) {
+    const legacy = await batchProspects(session, LEGACY_BATCH);
+    if (legacy.length) {
+      const oldest = legacy.reduce((m, p) => (p.createdAt < m ? p.createdAt : m), legacy[0].createdAt);
+      out.push(batchSummary(session, { id: LEGACY_BATCH, name: "Registros anteriores sin lote", createdAt: oldest, legacy: true }, legacy));
+    }
+  }
+  return { batches: out, nextOffset: done ? null : pos, total };
+}
+
+async function getBatchGroup(session, id) {
+  id = String(id || "");
+  if (id !== LEGACY_BATCH && !ID_PATTERN.test(id)) return { error: "not_found" };
+  await ensureBatchIndex();
+  const b = id === LEGACY_BATCH ? { id, name: "Registros anteriores sin lote", legacy: true } : await getJson("ob:batch:" + id);
+  if (!b) return { error: "not_found" };
+  const list = await batchProspects(session, id, b);
+  if (!isManager(session) && !list.length) return { error: "not_found" };
+  if (b.legacy) b.createdAt = list.reduce((m, p) => (!m || p.createdAt < m ? p.createdAt : m), null);
+  list.sort((a, c) => (c.score || 0) - (a.score || 0) || (a.createdAt < c.createdAt ? -1 : 1));
+  return { batch: batchSummary(session, b, list), prospects: list.map((p) => view(session, p)) };
+}
+
+/* --------------------------- Undo an import --------------------------- */
+
+// Why a prospect from the batch is kept when the import is undone. Only
+// prospects nobody has worked on are removed; anything with a decision,
+// an owner, a CRM link, a WhatsApp trace or a do-not-contact record stays.
+async function undoBlocker(p) {
+  if (p.stage === "rejected") return "reviewed";
+  if (p.stage !== "pending_approval") return "in_progress";
+  if (p.owner || p.contactId) return "in_progress";
+  if (p.chatOpenedAt || p.contactedAt || p.lastInboundAt || p.classification) return "whatsapp";
+  if (p.doNotContact) return "do_not_contact";
+  if (p.waNumber && (await cmd(["exists", "wa:conv:phone:" + p.waNumber]))) return "whatsapp";
+  return null;
+}
+
+async function undoPlan(batchId) {
+  // Deleting is rare and permanent: always check the full prospect list.
+  await repairBatchIndex(batchId);
+  const ids = (await cmd(["zrange", "ob:batchitems:" + batchId, "0", "-1"])) || [];
+  const all = (await Promise.all(ids.map((id) => getProspect(id)))).filter((p) => p && p.batchId === batchId);
+  const remove = [];
+  const keep = [];
+  for (const p of all) {
+    const reason = await undoBlocker(p);
+    if (reason) keep.push({ id: p.id, name: p.business.name, stage: p.stage, reason });
+    else remove.push(p);
+  }
+  return { remove, keep };
+}
+
+// Owner/manager. confirm=false only reports what would happen. Removes the
+// batch's untouched prospects and frees their duplicate keys, so the same
+// businesses can be imported again. Businesses that already existed before
+// this file were reported as duplicates at import and never joined it.
+async function undoImport(session, batchId, confirm) {
+  if (!isManager(session)) return { error: "forbidden" };
+  batchId = String(batchId || "");
+  if (!ID_PATTERN.test(batchId)) return { error: "not_found" };
+  await ensureBatchIndex();
+  const b = await getJson("ob:batch:" + batchId);
+  if (!b) return { error: "not_found" };
+  const plan = await undoPlan(batchId);
+  const summary = { batchId, name: b.name, removable: plan.remove.length, kept: plan.keep.length, keep: plan.keep };
+  if (!confirm) return { dryRun: true, plan: summary };
+  if (!plan.remove.length) return { error: "nothing_to_undo", plan: summary };
+
+  const by = session.username;
+  const removed = [];
+  for (const p of plan.remove) {
+    // Re-read right before deleting: someone may have acted on it meanwhile.
+    const cur = await getProspect(p.id);
+    if (!cur || (await undoBlocker(cur))) continue;
+    for (const k of matchKeys({ name: cur.business.name, domain: cur.business.domain, waNumber: cur.waNumber, phone: cur.business.phone })) {
+      if ((await cmd(["get", k.key])) === cur.id) await cmd(["del", k.key]);
+    }
+    await cmd(["zrem", "ob:prospects", cur.id]);
+    await cmd(["zrem", "ob:batchitems:" + batchId, cur.id]);
+    await cmd(["del", "ob:prospect:" + cur.id]);
+    // The global audit log keeps the record; the per-prospect history goes.
+    await audit(cur, "import_undone", by, { batchId, batchName: b.name });
+    await cmd(["del", "ob:history:" + cur.id]);
+    removed.push(cur.id);
+  }
+  const left = (await cmd(["zcard", "ob:batchitems:" + batchId])) || 0;
+  if (!left) {
+    await cmd(["del", "ob:batch:" + batchId]);
+    await cmd(["del", "ob:batchitems:" + batchId]);
+    await cmd(["zrem", "ob:batches", batchId]);
+  } else {
+    b.undo = { at: new Date().toISOString(), by, removed: removed.length, removedTotal: ((b.undo && b.undo.removedTotal) || 0) + removed.length, kept: left };
+    await cmd(["set", "ob:batch:" + batchId, JSON.stringify(b)]);
+  }
+  return { removed: removed.length, kept: left, batchDeleted: !left, plan: summary };
 }
 
 /* ------------------------------ Access ------------------------------- */
@@ -597,8 +909,8 @@ function touch(p, by) {
 async function load(session, id, expectedVersion) {
   const p = await getProspect(String(id || ""));
   if (!p || !canSee(session, p)) return { error: "not_found" };
-  if (expectedVersion !== undefined && !versionOk(p, expectedVersion)) return { error: "version_conflict", prospect: view(session, p) };
-  return { p };
+  if (expectedVersion !== undefined && !versionOk(p, expectedVersion)) return { error: "version_conflict", prospect: view(session, await resolveDraft(p)) };
+  return { p: await resolveDraft(p) };
 }
 
 // Owner/manager: approve (needs an authorization basis) or reject.
@@ -629,10 +941,54 @@ async function review(session, id, body) {
   return { prospect: view(session, p) };
 }
 
+// Runs fn while holding a short per-prospect lock; a second click or
+// person acting at the same moment gets "contact_in_progress" (409).
+const LOCK_SECONDS = 30;
+
+async function withLock(kind, id, fn) {
+  const key = "ob:" + kind + "lock:" + id;
+  const token = genId("lk");
+  if ((await cmd(["set", key, token, "NX", "EX", String(LOCK_SECONDS)])) !== "OK") return { error: "contact_in_progress" };
+  try {
+    return await fn();
+  } finally {
+    if ((await cmd(["get", key])) === token) await cmd(["del", key]);
+  }
+}
+
+// The open first-contact task of a prospect. Tasks created before
+// firstTaskId was stored are found by the prospect link in their notes.
+async function firstContactTask(p) {
+  const tasks = require("./crm-tasks");
+  if (p.firstTaskId) return tasks.getTask(p.firstTaskId);
+  const list = p.contactId ? await tasks.listTasksForContact(p.contactId) : [];
+  return list.find((t) => t.status === "open" && t.title.indexOf(FIRST_TASK_TITLE) === 0 && t.notes.indexOf("/admin/#/astra/" + p.id) !== -1) || null;
+}
+
+const FIRST_TASK_TITLE = "Primer contacto por WhatsApp: ";
+
+// On reassignment the previous salesperson's open work on this prospect
+// follows it: open tasks and the linked open deal. Records owned by
+// anyone else keep their owner.
+async function handOver(p, previous, owner, by, staff) {
+  const tasks = require("./crm-tasks");
+  const pipeline = require("./crm-pipeline");
+  for (const t of await tasks.listTasksForContact(p.contactId)) {
+    if (t.status === "open" && t.owner === previous) await tasks.updateTask(t.id, { owner }, t.version, by, staff);
+  }
+  const opp = p.pipeline && p.pipeline.oppId ? await pipeline.getOpp(p.pipeline.oppId) : null;
+  if (opp && pipeline.isOpen(opp) && opp.owner === previous) await pipeline.updateOpp(opp.id, { owner }, opp.version, by, staff);
+}
+
 // Owner/manager: assign (or reassign) to an active staff member. The first
 // assignment creates or links the CRM contact and a first-contact task.
 async function assign(session, id, body, staff) {
   if (!isManager(session)) return { error: "forbidden" };
+  if (!ID_PATTERN.test(String(id || ""))) return { error: "not_found" };
+  return withLock("assign", id, () => assignLocked(session, id, body, staff));
+}
+
+async function assignLocked(session, id, body, staff) {
   const { p, error, prospect } = await load(session, id, body.version);
   if (error) return { error, prospect };
   if (p.stage === "pending_approval" || p.stage === "rejected") return { error: "not_approved" };
@@ -655,9 +1011,12 @@ async function assign(session, id, body, staff) {
     if (!contact) return { error: "crm_contact_missing" };
     p.contactId = contact.id;
     await crm.logActivity(contact.id, "outreach_linked", by, { prospectId: p.id, source: "astra", batchId: p.batchId });
+    // Linked by email to a contact nobody owned yet.
+    if (!contact.owner) await crm.updateContact(contact.id, { owner }, contact.version, by, staff);
   } else if (contact.owner !== owner) {
     await crm.updateContact(contact.id, { owner }, contact.version, by, staff);
   }
+  if (previous) await handOver(p, previous, owner, by, staff);
 
   p.owner = owner;
   const from = p.stage;
@@ -668,9 +1027,9 @@ async function assign(session, id, body, staff) {
   await crm.logActivity(contact.id, "outreach_assigned", by, { prospectId: p.id, owner, previous });
 
   if (!previous) {
-    await tasks.createTask(
+    const t = await tasks.createTask(
       {
-        title: "Primer contacto por WhatsApp: " + p.business.name,
+        title: FIRST_TASK_TITLE + p.business.name,
         notes: "Prospecto de Astra. Revisa el borrador y usa «Contactar por WhatsApp» en /admin/#/astra/" + p.id + ". Marca como contactado solo después de enviarlo.",
         owner,
         dueDate: tasks.localToday(),
@@ -678,6 +1037,10 @@ async function assign(session, id, body, staff) {
       },
       by
     );
+    if (t.task) {
+      p.firstTaskId = t.task.id;
+      await saveProspect(p);
+    }
   }
   return { prospect: view(session, p) };
 }
@@ -690,6 +1053,7 @@ async function setDraft(session, id, body) {
   touch(p, session.username);
   const before = p.draft;
   p.draft = draft;
+  if (before !== draft) p.draftSource = "manual";
   await saveProspect(p);
   await audit(p, "draft_edited", session.username, { length: draft.length, changed: before !== draft });
   return { prospect: view(session, p) };
@@ -700,7 +1064,8 @@ function waLink(number, text) {
 }
 
 // Builds the Click-to-Chat link with the reviewed text and records that
-// the chat was opened. Never records a sent message.
+// the chat was opened. Never records a sent message. Text edited in the box
+// becomes the saved draft, unless the prospect changed since it was loaded.
 async function openChat(session, id, body) {
   const { p, error } = await load(session, id);
   if (error) return { error };
@@ -711,50 +1076,126 @@ async function openChat(session, id, body) {
   const from = p.stage;
   if (p.stage === "assigned") p.stage = "contact_pending";
   p.chatOpenedAt = new Date().toISOString();
+  const edited = Boolean(text) && text !== p.draft && text !== p.importedMessage && body.version !== undefined && versionOk(p, body.version);
+  if (edited) {
+    p.draft = text;
+    p.draftSource = "manual";
+  }
   touch(p, by);
   await saveProspect(p);
+  if (edited) await audit(p, "draft_edited", by, { length: text.length, changed: true });
   await audit(p, "chat_opened", by, { stageFrom: from, stageTo: p.stage, text });
   if (p.contactId) await crm.logActivity(p.contactId, "whatsapp_chat_opened", by, { prospectId: p.id, note: "Se abrió WhatsApp con el borrador. No confirma un envío." });
   return { url: waLink(p.waNumber, text), prospect: view(session, p) };
 }
 
-// Manual confirmation by the salesperson that the message went out.
-async function markContacted(session, id, body) {
-  const { p, error, prospect } = await load(session, id, body.version);
-  if (error) return { error, prospect };
+// Manual confirmation by the salesperson that the message went out. This
+// is the first point where Astra touches the sales pipeline (see
+// contact-pipeline.js): import, approval, assignment and opening the chat
+// never do.
+//
+// Order, so a failure can't leave the two halves out of step:
+//   1. claim a short lock on the prospect (concurrent clicks get 409)
+//   2. pipeline transition (idempotent, keyed by the prospect id)
+//   3. only then the Astra stage moves to "contacted"
+// If 2 fails, Astra is unchanged and the person can retry. If 3 fails
+// after 2, a retry finds the stored pipeline result and just finishes 3.
+// A repeat after success returns the same result and changes nothing.
+// via "stage": the person chose a stage that implies the contact happened.
+// That also links prospects contacted before the pipeline step existed,
+// keeping their original contact date.
+async function confirmFirstContact(session, id, body, via) {
+  const first = await load(session, id);
+  if (first.error) return { error: first.error };
+  let p = first.p;
   if (!canWork(session, p)) return { error: "forbidden" };
-  if (["assigned", "contact_pending"].indexOf(p.stage) === -1) return { error: "invalid_stage" };
+  if (p.contactedAt && p.pipeline && p.pipeline.oppId) {
+    return { prospect: view(session, p), pipeline: Object.assign({}, p.pipeline, { repeated: true }) };
+  }
+  if (!versionOk(p, body.version)) return { error: "version_conflict", prospect: view(session, p) };
+  if (via !== "stage" && ["assigned", "contact_pending"].indexOf(p.stage) === -1) return { error: "invalid_stage" };
   if (!p.authorization || p.doNotContact) return { error: "contact_blocked" };
+  if (!p.owner) return { error: "not_assigned" };
+  if (!p.contactId) return { error: "crm_contact_missing" };
+
   const by = session.username;
-  const from = p.stage;
-  p.stage = "contacted";
-  p.contactedAt = new Date().toISOString();
-  p.contactedBy = by;
-  p.contactedVia = "manual";
-  touch(p, by);
-  await saveProspect(p);
-  const note = clean(body.note, 300);
-  await audit(p, "marked_contacted", by, { stageFrom: from, note, verified: false });
-  if (p.contactId) await crm.logActivity(p.contactId, "whatsapp_manual", by, { prospectId: p.id, text: "Marcado como contactado a mano" + (note ? ": " + note : "") + ". Registro manual, no verificado por la API." });
-  return { prospect: view(session, p) };
+  return withLock("contact", p.id, async () => {
+    const pipe = await contactPipeline.recordConfirmedContact({
+      eventKey: "astra:" + p.id,
+      contactId: p.contactId,
+      title: p.business.name,
+      owner: p.owner,
+      channel: "whatsapp_manual",
+      prospectId: p.id,
+      date: p.contactedAt ? localDate(p.contactedAt) : null,
+      by,
+    });
+    if (pipe.error) return { error: "pipeline_" + pipe.error };
+
+    // Re-read: the lock keeps other confirmations out, not every edit.
+    p = await getProspect(p.id);
+    if (!p) return { error: "not_found" };
+    const from = p.stage;
+    const alreadyContacted = Boolean(p.contactedAt);
+    if (["assigned", "contact_pending"].indexOf(p.stage) !== -1) p.stage = "contacted";
+    p.contactedAt = p.contactedAt || new Date().toISOString();
+    p.contactedBy = p.contactedBy || by;
+    p.contactedVia = p.contactedVia || "manual";
+    p.pipeline = { oppId: pipe.oppId, action: pipe.action, stage: pipe.stage, at: pipe.at };
+    touch(p, by);
+    await saveProspect(p);
+    const note = clean(body.note, 300);
+    if (!alreadyContacted) await audit(p, via === "stage" ? "stage_changed" : "marked_contacted", by, via === "stage" ? { from, to: p.stage, note } : { stageFrom: from, note, verified: false });
+    await audit(p, "pipeline_linked", by, { oppId: pipe.oppId, action: pipe.action, stage: pipe.stage, channel: pipe.channel });
+    if (!alreadyContacted) await crm.logActivity(p.contactId, "whatsapp_manual", by, { prospectId: p.id, text: "Marcado como contactado a mano" + (note ? ": " + note : "") + ". Registro manual, no verificado por la API." });
+    await completeFirstTask(p, by);
+    return { prospect: view(session, p), pipeline: p.pipeline };
+  });
+}
+
+// The contact is already saved here: a task that can't be closed must not
+// turn the confirmation into an error.
+async function completeFirstTask(p, by) {
+  try {
+    const t = await firstContactTask(p);
+    if (t && t.status === "open") await require("./crm-tasks").updateTask(t.id, { status: "done" }, t.version, by, []);
+  } catch (err) {
+    console.error("first_task_not_completed", p.id);
+  }
+}
+
+// Calendar date of an instant in the agency's time zone.
+function localDate(iso) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date(iso));
+}
+
+async function markContacted(session, id, body) {
+  return confirmFirstContact(session, id, body || {}, "button");
 }
 
 async function setStage(session, id, body) {
-  const { p, error, prospect } = await load(session, id, body.version);
+  let { p, error, prospect } = await load(session, id, body.version);
   if (error) return { error, prospect };
   if (!canWork(session, p)) return { error: "forbidden" };
   const stage = String(body.stage || "");
   if (MANUAL_STAGES.indexOf(stage) === -1) return { error: "invalid_stage" };
   if (["pending_approval", "approved", "rejected"].indexOf(p.stage) !== -1) return { error: "not_assigned" };
+  // "Contactado", "Respondió", "Interesado" and "Requiere seguimiento" all
+  // mean the contact happened: same confirmation as the button, pipeline
+  // included, before moving to the chosen stage. "No interesado" never
+  // creates an opportunity. A prospect already contacted that can't be
+  // contacted any more only changes stage.
+  const linked = p.contactedAt && p.pipeline && p.pipeline.oppId;
+  const blocked = !p.authorization || p.doNotContact;
+  if (stage !== "not_interested" && !linked && !(p.contactedAt && blocked)) {
+    const r = await confirmFirstContact(session, id, body, "stage");
+    if (r.error || r.prospect.stage === stage) return r;
+    p = await getProspect(p.id);
+  }
   if (stage === p.stage) return { prospect: view(session, p) };
   const by = session.username;
   const from = p.stage;
   p.stage = stage;
-  if (stage === "contacted" && !p.contactedAt) {
-    p.contactedAt = new Date().toISOString();
-    p.contactedBy = by;
-    p.contactedVia = "manual";
-  }
   touch(p, by);
   await saveProspect(p);
   const note = clean(body.note, 300);
@@ -789,6 +1230,27 @@ async function setAuthorization(session, id, body) {
   await saveProspect(p);
   await audit(p, p.authorization ? "authorization_set" : "authorization_revoked", by, { basis: body.basis || null, note: clean(body.note, 300) });
   return { prospect: view(session, p) };
+}
+
+// One prospect for the panel: the draft to offer and the linked deal's
+// stage as it is now, not as it was when the contact was confirmed.
+async function getProspectView(session, id) {
+  const { p, error } = await load(session, id);
+  if (error) return { error };
+  const opp = p.pipeline && p.pipeline.oppId ? await require("./crm-pipeline").getOpp(p.pipeline.oppId) : null;
+  if (opp) p.pipeline = Object.assign({}, p.pipeline, { stage: opp.stage });
+  return { prospect: view(session, p) };
+}
+
+// Why WhatsApp must stay closed on a CRM contact that came from Astra:
+// "do_not_contact", "no_authorization" or null. activity: the contact's
+// timeline, which names the prospects linked to it.
+async function contactBlock(phoneDigits, activity) {
+  const ids = activity.filter((a) => a.type === "outreach_linked" || a.type === "outreach_assigned").map((a) => a.data && a.data.prospectId);
+  const linked = (await Promise.all(Array.from(new Set(ids)).map((id) => getProspect(id)))).filter(Boolean);
+  const byPhone = await getProspect(await prospectIdForNumber(phoneDigits));
+  if (linked.concat(byPhone || []).some((p) => p.doNotContact)) return "do_not_contact";
+  return linked.some((p) => !p.authorization) ? "no_authorization" : null;
 }
 
 /* ----------------------- Hooks from WhatsApp sync --------------------- */
@@ -857,9 +1319,16 @@ module.exports = {
   parseInput,
   validateRow,
   intlPhone,
+  BATCH_METHODS,
   importBatch,
   listBatches,
+  listBatchGroups,
+  getBatchGroup,
+  undoImport,
+  ensureBatchIndex,
   getProspect,
+  getProspectView,
+  contactBlock,
   listProspects,
   listHistory,
   listAudit,

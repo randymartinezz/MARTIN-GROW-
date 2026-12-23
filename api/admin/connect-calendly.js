@@ -188,7 +188,7 @@ module.exports = async (req, res) => {
       headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" },
       body: JSON.stringify({
         url: webhookUrl,
-        events: ["invitee.created"],
+        events: ["invitee.created", "invitee.canceled"],
         organization: orgUri,
         user: userUri,
         scope: "user",

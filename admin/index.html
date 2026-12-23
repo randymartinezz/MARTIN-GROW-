@@ -2,13 +2,14 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Mvrtin Grow® — Panel</title>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="stylesheet" href="/assets/css/styles.css" />
     <link rel="stylesheet" href="/assets/css/mg-platform.css" />
     <link rel="stylesheet" href="/admin/admin.css" />
     <link rel="stylesheet" href="/admin/sales-whatsapp.css" />
+    <link rel="stylesheet" href="/admin/mobile.css" />
     <link rel="manifest" href="/admin/manifest.webmanifest" />
     <meta name="theme-color" content="#141312" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -50,6 +51,7 @@
           <span class="mg-sidebar__mark" aria-hidden="true">MG</span>
           <span class="mg-sidebar__company">MARTIN CAPITAL LLC</span>
         </div>
+        <button type="button" class="admin-modal__close mg-sidebar__close" id="mg-menu-close" aria-label="Cerrar menú">✕</button>
         <button type="button" class="mg-sidebar__collapse" id="mg-collapse" aria-label="Contraer menú" aria-pressed="false" title="Contraer menú">
           <svg class="mg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>
         </button>
@@ -242,6 +244,7 @@
                 <option value="">Agendado — todos</option>
                 <option value="confirmed">Agendado</option>
                 <option value="pending">Sin agendar</option>
+                <option value="canceled">Cancelada</option>
               </select>
               <select id="filter-sales">
                 <option value="">Estado de venta — todos</option>

@@ -75,6 +75,7 @@
    ==================================================================== */
 
 const comms = require("../_lib/int-comms");
+const outreach = require("../_lib/outreach");
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const crm = require("../_lib/crm");
@@ -152,13 +153,20 @@ function scopeOpps(session, opps) {
   return isSales(session) ? opps.filter((o) => o.owner === session.username) : opps;
 }
 
-// The contact's Calendly meetings (exact invitee email), with our notes.
+// The contact's Calendly meetings (exact invitee email, or booked from one
+// of their applications), with our notes.
 // Never fails the profile: reports why meetings are missing instead.
-async function contactMeetings(contact) {
-  if (!contact.email) return { status: "no_email", events: [] };
+async function contactMeetings(contact, leads) {
+  // Bookings Calendly itself confirmed for this contact's applications: the
+  // visitor may have typed a different email in Calendly.
+  const known = Array.from(new Set(leads
+    .filter((l) => l.serverVerified)
+    .map((l) => (/\/scheduled_events\/([A-Za-z0-9-]{8,64})$/.exec(l.calendlyEventUri || "") || [])[1])
+    .filter(Boolean)));
+  if (!contact.email && !known.length) return { status: "no_email", events: [] };
   if (!calendly.token()) return { status: "not_configured", events: [] };
   try {
-    const r = await calendly.eventsForInviteeEmail(contact.email);
+    const r = await calendly.eventsForInvitee(contact.email, known);
     const notes = await meetings.getMeetings(r.events.map((e) => e.uuid));
     return {
       status: "ok",
@@ -235,16 +243,18 @@ module.exports = async (req, res) => {
       const contact = await crm.getContact(String(req.query.id || ""));
       const opps = contact ? await pipeline.listOppsForContact(contact.id) : [];
       if (!contact || !(await canSeeContact(session, contact, opps))) return deny(res);
-      const [company, leads, activity, duplicates, contactTasks, booked, manual, links] = await Promise.all([
+      const leads = await store.getLeadsByIds(contact.leadIds || []);
+      const [company, activity, duplicates, contactTasks, booked, manual, links] = await Promise.all([
         contact.companyId ? crm.getCompany(contact.companyId) : null,
-        store.getLeadsByIds(contact.leadIds || []),
         crm.listActivity(contact.id, 100),
         isSales(session) ? [] : Promise.all((contact.possibleDuplicateOf || []).map((id) => crm.getContact(id))),
         tasks.listTasksForContact(contact.id),
-        contactMeetings(contact),
+        contactMeetings(contact, leads),
         isSales(session) ? [] : appointments.listForContact(contact.id),
         comms.getLinks("contact", contact.id),
       ]);
+      const waNumber = comms.waNumber(contact.phone);
+      const whatsappBlocked = await outreach.contactBlock(waNumber, activity);
       res.status(200).json({
         contact,
         company,
@@ -259,7 +269,9 @@ module.exports = async (req, res) => {
         activity,
         duplicates: duplicates.filter(Boolean).map(summary),
         // WhatsApp (wa.me number) and the contact's group / Dropbox links.
-        whatsapp: comms.waNumber(contact.phone),
+        // Closed when its Astra prospect may not be contacted.
+        whatsapp: whatsappBlocked ? null : waNumber,
+        whatsappBlocked,
         links,
       });
       return;
@@ -452,6 +464,9 @@ module.exports = async (req, res) => {
         body.owner = String(body.owner).toLowerCase();
       } else body.owner = null;
       body.source = "manual";
+      // Set only by the confirmed-contact transition, never from the form.
+      delete body.contactChannel;
+      delete body.astraProspectId;
       const result = await pipeline.createOpp(contact.id, body, session.username);
       if (result.error) {
         res.status(result.error === "open_opportunity_exists" ? 409 : 400).json(result);

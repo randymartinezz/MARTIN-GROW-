@@ -11,7 +11,10 @@
    HMAC signature, then correlates the booking back to the lead that
    created it via the utm_content tracking param the booking widget is
    initialized with (assets/js/main.js, initCalendly) — set to that
-   lead's id. Only a signature-verified invitee.created event can mark
+   lead's id. Bookings without it (made on Calendly's own page) are
+   matched by the invitee's exact email, or recorded as a new lead.
+   Cancellations and reschedules update the same records; the rules
+   are in api/_lib/bookings.js. Only a signature-verified invitee.created event can mark
    a lead confirmed; nothing here ever trusts the request shape alone.
 
    The widget's own calendly.event_scheduled postMessage handler
@@ -28,10 +31,9 @@
 
 const crypto = require("crypto");
 const store = require("./_lib/store");
-const crm = require("./_lib/crm");
+const bookings = require("./_lib/bookings");
 
 const SIGNATURE_TOLERANCE_SECONDS = 180;
-const ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -109,45 +111,24 @@ module.exports = async (req, res) => {
   const eventType = payload && payload.event;
   const data = payload && payload.payload;
 
-  if (eventType !== "invitee.created" || !data) {
+  if ((eventType !== "invitee.created" && eventType !== "invitee.canceled") || !data) {
     // Acknowledge any other subscribed event type without action.
     res.status(200).json({ ok: true, ignored: true });
     return;
   }
-
-  const tracking = data.tracking || {};
-  const leadId = typeof tracking.utm_content === "string" ? tracking.utm_content.trim() : "";
-
-  if (!leadId || !ID_PATTERN.test(leadId) || !store.isConfigured()) {
+  if (!store.isConfigured()) {
     res.status(200).json({ ok: true, matched: false });
     return;
   }
 
   try {
-    const existing = await store.getLead(leadId);
-    if (!existing) {
-      res.status(200).json({ ok: true, matched: false });
-      return;
-    }
-    const retentionDays = Number(process.env.LEAD_RETENTION_DAYS) || 400;
-    const merged = Object.assign({}, existing, {
-      calendlyConfirmed: true,
-      calendlyEventUri: typeof data.event === "string" ? data.event.slice(0, 300) : "",
-      calendlyInviteeUri: typeof data.uri === "string" ? data.uri.slice(0, 300) : "",
-      calendlyConfirmedAt: new Date().toISOString(),
-      bookingStatus: "confirmed",
-      bookingConfirmedVia: "calendly_webhook",
-      serverVerified: true,
-    });
-    await store.saveLead(leadId, merged, retentionDays);
-    await store.markLeadConfirmed(leadId);
-    if (!existing.serverVerified) {
-      await crm.onBookingConfirmed(leadId, merged, "webhook");
-    }
-    res.status(200).json({ ok: true, matched: true });
+    const result = eventType === "invitee.created" ? await bookings.recordBooking(data) : await bookings.recordCancellation(data);
+    res.status(200).json(Object.assign({ ok: true }, result));
   } catch (err) {
-    console.error("calendly webhook lead update failed", err);
-    res.status(200).json({ ok: false, reason: "store_error" });
+    // Not a 2xx on purpose: Calendly retries for up to 24 hours, and every
+    // step here is safe to repeat, so a booking isn't lost to a brief outage.
+    console.error("calendly webhook failed", eventType, err && err.message);
+    res.status(503).json({ ok: false, reason: "store_error" });
   }
 };
 

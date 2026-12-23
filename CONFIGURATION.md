@@ -180,6 +180,12 @@ using Calendly's webhooks, which are available on the Free plan.
    `api/calendly-webhook.js` directly — the admin dashboard will show
    "verificada por servidor" on confirmed leads. No redeploy needed —
    the signing key lives in Redis, not in an env var.
+5. The webhook handles `invitee.created` and `invitee.canceled` (a
+   reschedule sends both). A subscription registered before
+   cancellations were supported only sends `invitee.created`: call
+   `/api/admin/connect-calendly` once more with `{"force": true}`, after
+   deploying, to replace it. The matching rules (lead id, replaced
+   booking, exact email, else a new lead) are in `api/_lib/bookings.js`.
 
 ---
 
@@ -222,7 +228,37 @@ can be imported as CSV or JSON (a list, or `{"prospects": [...]}`); column
 names in Spanish or English are accepted. *Validar* shows every row's
 result without saving; *Importar* saves the valid, non-duplicate rows as
 **Pendiente de aprobación**. Duplicates are checked by business name,
-website domain and phone, against earlier imports and the CRM contacts.
+website domain and phone against earlier imports and the CRM, and by email
+against the CRM contacts.
+
+Every import is its own batch. **Por importación** (the default view) groups
+batches by day, newest first, with the date and time in America/Santo_Domingo,
+the import method (CSV manual / JSON manual) and live counts of pending,
+approved and contacted prospects; click a batch to expand it. **Todos los
+prospectos** is the flat list with search and filters by category, location,
+stage and salesperson. Sales accounts only see batches that hold a prospect
+assigned to them. Prospects imported before batches were indexed appear in
+*Registros anteriores sin lote*; the index is built once on first load and
+never changes the prospects. A future direct Astra Agent sync would reuse the
+same batch records (method `agent_sync`); it is not enabled.
+
+**Deshacer importación** (owner/manager, inside an expanded batch) first shows
+what it would do, then removes only the prospects from that file that nobody
+has worked on: still pending approval, no owner, no CRM link, no WhatsApp
+activity and no "do not contact" record. Approved, assigned, contacted or
+rejected ones stay. Businesses that already existed were never part of the
+batch, so they are not touched. Each removal is kept in the audit log and
+frees the duplicate keys, so the business can be imported again. When
+nothing is left, the batch record is deleted too.
+
+**First-contact message.** The draft offered for WhatsApp is always the
+agency's introduction (`introMessage` in `api/_lib/outreach.js`): who we are,
+what we do, the business name and an invitation to talk. It never mentions what
+the research found. The message column of the file is kept on the prospect as an
+internal note. A draft edited by hand is never replaced, and text edited in the
+box is saved when WhatsApp is opened. Prospects imported before this rule follow
+it when they are opened; no stored data is rewritten in bulk. Unrecognized
+columns are named in the import report.
 
 ### 8.2 Web Push (free)
 
@@ -286,3 +322,23 @@ connects the corporate number to Cloud API.
 Rules-based suggestions work for free. To use Claude instead, set
 `WA_CLASSIFIER=ai` and `ANTHROPIC_API_KEY`. If the AI call fails, the rules
 result is used and labeled as such.
+
+### 8.5 Astra → Pipeline (works now, nothing to configure)
+
+Importing, approving, assigning or opening WhatsApp never
+creates an opportunity. *Marcar como contactado* (or choosing *Contactado* in
+the stage list) is the first point that touches the pipeline
+(`api/_lib/contact-pipeline.js`): with no open deal it creates one in
+*Contacto iniciado* (owner = the Astra salesperson, source `astra`, last contact
+= today); an open deal in *Nuevo lead* moves to *Contacto iniciado*; later stages
+are kept. Value, notes, follow-up date, next action and owner are never
+overwritten. The step runs before Astra changes and is keyed by the prospect, so
+retries and double clicks never create a second deal. Future verified sends
+(WhatsApp Cloud API, connected email) can call the same function with their own
+channel; they are not wired yet.
+
+Choosing *Respondió*, *Interesado* or *Requiere seguimiento* before confirming
+counts as the confirmation too; *No interesado* never creates a deal. Confirming
+also completes the first-contact task. Reassigning a prospect moves the previous
+salesperson's open tasks and linked open deal to the new one; records owned by
+anyone else stay as they are.

@@ -21,8 +21,8 @@
       calendly.event_scheduled message client-side. Amends the SAME
       lead record with the Calendly event/invitee references rather
       than creating a duplicate. This is a client-side confirmation
-      signal, not server-verified (Calendly webhooks need a paid
-      plan) — see CONFIGURATION.md.
+      signal; the server-verified one is api/calendly-webhook.js, and
+      it always wins. An unknown id changes nothing.
 
    With no storage/notification configured, this still returns 200
    { stored: false } rather than erroring — a missing channel must
@@ -32,6 +32,7 @@
 const email = require("./_lib/email");
 const store = require("./_lib/store");
 const crm = require("./_lib/crm");
+const bookings = require("./_lib/bookings");
 
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_SECONDS = 600;
@@ -95,20 +96,28 @@ module.exports = async (req, res) => {
     if (storeReady) {
       try {
         const retentionDays = Number(process.env.LEAD_RETENTION_DAYS) || DEFAULT_RETENTION_DAYS;
-        const existing = await store.getLead(incomingId);
-        const merged = Object.assign({}, existing || {}, {
-          calendlyConfirmed: true,
-          calendlyEventUri: sanitize(body.calendlyEventUri, 300),
-          calendlyInviteeUri: sanitize(body.calendlyInviteeUri, 300),
-          calendlyConfirmedAt: new Date().toISOString(),
-          bookingStatus: "confirmed",
+        await bookings.withLeadLock(incomingId, async () => {
+          const existing = await store.getLead(incomingId);
+          // No such application: nothing to confirm (never create an empty
+          // "confirmed" record). Already verified by Calendly's webhook:
+          // the browser has nothing better to say.
+          if (!existing) return;
+          if (existing.serverVerified) {
+            result = { stored: true, updated: false };
+            return;
+          }
+          const merged = Object.assign({}, existing, {
+            calendlyConfirmed: true,
+            calendlyEventUri: sanitize(body.calendlyEventUri, 300),
+            calendlyInviteeUri: sanitize(body.calendlyInviteeUri, 300),
+            calendlyConfirmedAt: new Date().toISOString(),
+            bookingStatus: "confirmed",
+          });
+          await store.saveLead(incomingId, merged, retentionDays);
+          await store.markLeadConfirmed(incomingId);
+          result = { stored: true, updated: true };
+          if (!existing.calendlyConfirmed) await crm.onBookingConfirmed(incomingId, merged, "browser");
         });
-        await store.saveLead(incomingId, merged, retentionDays);
-        await store.markLeadConfirmed(incomingId);
-        result = { stored: true, updated: true };
-        if (existing && !existing.calendlyConfirmed) {
-          await crm.onBookingConfirmed(incomingId, merged, "browser");
-        }
       } catch (err) {
         console.error("lead confirmation update failed", err);
       }

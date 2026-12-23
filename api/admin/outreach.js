@@ -12,7 +12,8 @@
    POST  r=review {id, version, decision:"approve"|"reject", basis?, note?, reason?}
    POST  r=assign {id, version, owner}
    PATCH r=draft {id, version, draft}
-   POST  r=chat {id, text}             returns the wa.me link; records "chat opened"
+   POST  r=chat {id, version?, text}   returns the wa.me link; records "chat opened"
+                                       (edited text is saved as the draft)
    POST  r=contacted {id, version, note?}   manual confirmation
    PATCH r=stage {id, version, stage, note?}
    PATCH r=authorization {id, version, basis|null, note?}
@@ -76,11 +77,17 @@ const STATUS = {
   window_closed: 409,
   sending_disabled: 409,
   sync_unavailable: 409,
+  nothing_to_undo: 409,
   sync_already_requested: 409,
   invalid_sync_type: 400,
   simulation_disabled: 403,
   graph_error: 502,
   network_error: 502,
+  contact_in_progress: 409,
+  not_assigned: 409,
+  pipeline_opp_busy: 409,
+  pipeline_crm_contact_missing: 409,
+  crm_contact_missing: 409,
 };
 
 module.exports = async (req, res) => {
@@ -121,14 +128,18 @@ module.exports = async (req, res) => {
       });
     }
     if (m === "GET" && r === "prospect") {
-      const p = await outreach.getProspect(String(q.id || ""));
-      if (!p || !outreach.canSee(session, p)) return reply({ error: "not_found" });
-      return reply({ prospect: outreach.view(session, p), history: await outreach.listHistory(p.id, 100), conversationId: p.waNumber ? inbox.convIdFor(p.waNumber) : null });
+      const { prospect: p, error } = await outreach.getProspectView(session, q.id);
+      if (error) return reply({ error });
+      return reply({ prospect: p, history: await outreach.listHistory(p.id, 100), conversationId: p.waNumber ? inbox.convIdFor(p.waNumber) : null });
     }
+    if (m === "GET" && r === "batches") return reply(await outreach.listBatchGroups(session, q.offset, q.limit));
+    if (m === "GET" && r === "batch") return reply(await outreach.getBatchGroup(session, q.id));
+    if (m === "POST" && r === "batch-undo") return reply(await outreach.undoImport(session, body.id, body.confirm === true));
     if (m === "POST" && r === "import") {
       if (!manager) return reply({ error: "forbidden" });
       if (typeof body.text !== "string" || body.text.length > MAX_IMPORT_CHARS) return reply({ error: "invalid_file" });
-      return reply(await outreach.importBatch(body, session.username, Boolean(body.dryRun)));
+      // method stays server-chosen: manual uploads only. Agent sync is not enabled.
+      return reply(await outreach.importBatch(Object.assign({}, body, { method: undefined }), session.username, Boolean(body.dryRun)));
     }
     if (m === "POST" && r === "review") return reply(await outreach.review(session, body.id, body));
     if (m === "POST" && r === "assign") return reply(await outreach.assign(session, body.id, body, await staffUsernames()));

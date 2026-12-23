@@ -32,17 +32,8 @@ function meetUrlFromLocation(location) {
   return location.status === "pushed" ? location.join_url || null : null;
 }
 
-// Every meeting (any status) booked by this invitee email, newest first.
-// Calendly's own exact-email filter; returns { configured, events }.
-async function eventsForInviteeEmail(email) {
-  const apiToken = token();
-  if (!apiToken) return { configured: false, events: [] };
-  const orgUri = await getOrgUri(apiToken);
-  const url =
-    "https://api.calendly.com/scheduled_events?organization=" + encodeURIComponent(orgUri) +
-    "&invitee_email=" + encodeURIComponent(email) + "&count=50&sort=start_time:desc";
-  const data = await calendlyFetch(url, apiToken);
-  const events = (data.collection || []).map((ev) => ({
+function toMeeting(ev) {
+  return {
     uuid: ev.uri.split("/").pop(),
     eventName: ev.name,
     status: ev.status,
@@ -50,8 +41,32 @@ async function eventsForInviteeEmail(email) {
     endTime: ev.end_time,
     meetUrl: meetUrlFromLocation(ev.location),
     canceledReason: (ev.cancellation && ev.cancellation.reason) || null,
-  }));
+  };
+}
+
+// Every meeting (any status) booked by this invitee email, newest first
+// (Calendly's own exact-email filter), plus `eventUuids`: meetings known to
+// be this contact's although they were booked with another email.
+// Returns { configured, events }.
+async function eventsForInvitee(email, eventUuids) {
+  const apiToken = token();
+  if (!apiToken) return { configured: false, events: [] };
+  let events = [];
+  if (email) {
+    const orgUri = await getOrgUri(apiToken);
+    const url =
+      "https://api.calendly.com/scheduled_events?organization=" + encodeURIComponent(orgUri) +
+      "&invitee_email=" + encodeURIComponent(email) + "&count=50&sort=start_time:desc";
+    events = ((await calendlyFetch(url, apiToken)).collection || []).map(toMeeting);
+  }
+  const missing = (eventUuids || []).filter((u) => !events.some((e) => e.uuid === u));
+  const extra = await Promise.all(missing.map((u) =>
+    calendlyFetch("https://api.calendly.com/scheduled_events/" + encodeURIComponent(u), apiToken)
+      .then((d) => (d.resource ? toMeeting(d.resource) : null))
+      .catch(() => null)
+  ));
+  events = events.concat(extra.filter(Boolean)).sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime));
   return { configured: true, events };
 }
 
-module.exports = { token, calendlyFetch, getOrgUri, meetUrlFromLocation, eventsForInviteeEmail };
+module.exports = { token, calendlyFetch, getOrgUri, meetUrlFromLocation, eventsForInvitee };

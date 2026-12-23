@@ -19,7 +19,12 @@
     });
   }
 
-  function show(el) { if (el) el.hidden = false; }
+  function show(el) {
+    var wasHidden = el.hidden;
+    el.hidden = false;
+    // On phones the dialog is its own scroller: always open it at the top.
+    if (wasHidden && el.classList.contains("admin-modal-backdrop")) el.querySelector(".admin-modal").scrollTop = 0;
+  }
   function hide(el) { if (el) el.hidden = true; }
 
   /* ------------------------------- Auth ------------------------------- */
@@ -110,6 +115,7 @@
   }
   menuOpenBtn.addEventListener("click", function () { setDrawer(true); });
   scrim.addEventListener("click", function () { setDrawer(false); });
+  document.getElementById("mg-menu-close").addEventListener("click", function () { setDrawer(false); menuOpenBtn.focus(); });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     if (!userMenu.hidden) setUserMenu(false);
@@ -153,7 +159,7 @@
     if (page === "overview") loadOverview();
     if (page === "leads") { loadMetrics(); loadLeads(); }
     if (page === "contacts") loadContacts();
-    if (page === "pipeline") loadPipeline();
+    if (page === "pipeline") { loadPipeline(); if (sub && /^o-[a-z0-9-]+$/i.test(sub)) openOpp(sub); }
     if (page === "tasks") loadTasks();
     if ((page === "astra" || page === "inbox") && window.MGSalesWhatsApp) window.MGSalesWhatsApp.load(page, sub, currentUser);
     if (page === "projects") loadClients();
@@ -291,6 +297,13 @@
     en_negociacion: "En negociación", ganado: "Ganado", perdido: "Perdido",
   };
 
+  // lead.bookingStatus -> [pill class, label]
+  var BOOKING_PILL = {
+    confirmed: ["confirmed", "Agendado"],
+    canceled: ["canceled", "Cancelada"],
+    pending: ["pending", "Sin agendar"],
+  };
+
   function fmtDate(iso) {
     if (!iso) return "—";
     var d = new Date(iso);
@@ -329,8 +342,8 @@
         "<td>" + escapeHtml(lead.company || "—") + "</td>" +
         "<td>" + escapeHtml(lead.industry || "—") + "</td>" +
         "<td>" + fmtDate(lead.receivedAt) + "</td>" +
-        "<td><span class=\"admin-pill admin-pill--" + (lead.bookingStatus === "confirmed" ? "confirmed" : "pending") + "\">" +
-          (lead.bookingStatus === "confirmed" ? "Agendado" : "Sin agendar") + "</span></td>" +
+        "<td><span class=\"admin-pill admin-pill--" + (BOOKING_PILL[lead.bookingStatus] || BOOKING_PILL.pending)[0] + "\">" +
+          (BOOKING_PILL[lead.bookingStatus] || BOOKING_PILL.pending)[1] + "</span></td>" +
         "<td><span class=\"admin-pill admin-pill--" + (lead.salesStatus || "nuevo") + "\">" +
           (SALES_LABELS[lead.salesStatus] || "Nuevo") + "</span></td>";
       tr.addEventListener("click", function () { openLead(lead.id); });
@@ -392,7 +405,10 @@
         ["Cita Calendly", lead.bookingStatus === "confirmed"
           ? "Confirmada" + (lead.calendlyConfirmedAt ? " — " + fmtDate(lead.calendlyConfirmedAt) : "") +
             (lead.serverVerified ? " (verificada por servidor)" : " (confirmación del navegador del visitante)")
-          : "Sin confirmar"],
+          : lead.bookingStatus === "canceled"
+            ? "Cancelada" + (lead.calendlyCanceledAt ? " — " + fmtDate(lead.calendlyCanceledAt) : "") +
+              (lead.calendlyCancelReason ? " · " + escapeHtml(lead.calendlyCancelReason) : "")
+            : "Sin confirmar"],
       ];
       rows.forEach(function (r) { detailGrid.appendChild(detailItem(r[0], r[1])); });
 
@@ -466,9 +482,12 @@
     sales_status: "Estado de venta cambiado",
     lead_notes_edited: "Notas internas del prospecto editadas",
     booking_confirmed: "Cita confirmada en Calendly",
+    booking_rescheduled: "Cita reprogramada en Calendly",
+    booking_canceled: "Cita cancelada en Calendly",
     duplicate_dismissed: "Marcado como persona distinta",
     outreach_linked: "Vinculado a un prospecto de Astra",
     outreach_assigned: "Prospecto de Astra asignado",
+    pipeline_contact: "Primer contacto confirmado en Pipeline",
     outreach_stage: "Etapa de prospección cambiada",
     whatsapp_chat_opened: "Se abrió WhatsApp con el borrador (no confirma envío)",
     whatsapp_manual: "Contacto por WhatsApp registrado a mano",
@@ -630,6 +649,7 @@
       var d = a.data || {};
       if (a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
       if (a.type === "stage_changed" || a.type === "opp_created" || a.type === "opp_updated" || a.type === "opp_owner_changed") text = activityText(a);
+      if (/^booking_/.test(a.type) || a.type === "contact_created") text = activityText(a);
       if (a.type === "sales_status") text += ": " + (SALES_LABELS[d.from] || d.from) + " → " + (SALES_LABELS[d.to] || d.to);
       if (a.type === "contact_updated" && d.fields) text += " (" + d.fields.map(function (f) { return FIELD_LABELS[f] || f; }).join(", ") + ")";
       li.innerHTML = escapeHtml(text) +
@@ -667,7 +687,7 @@
       row.className = "admin-meeting-row";
       var booking = l.bookingStatus === "confirmed"
         ? "Cita confirmada" + (l.serverVerified ? " (verificada por servidor)" : "")
-        : "Sin cita";
+        : l.bookingStatus === "canceled" ? "Cita cancelada" : "Sin cita";
       row.innerHTML =
         '<div class="admin-meeting-row__main">' +
           '<div class="admin-meeting-row__name">' + escapeHtml(fmtDate(l.receivedAt)) + " · " + escapeHtml(SALES_LABELS[l.salesStatus] || "Nuevo") + "</div>" +
@@ -705,7 +725,7 @@
       renderContactMeetings(res.data.meetings || [], res.data.meetingsStatus);
       renderContactAppointments(res.data.appointments || []);
       renderComms(document.getElementById("contact-comms"), {
-        contact: c, wa: res.data.whatsapp, links: res.data.links || {},
+        contact: c, wa: res.data.whatsapp, waBlocked: res.data.whatsappBlocked, links: res.data.links || {},
         save: function (fields) { return api("/api/admin/crm?r=links", { method: "PATCH", body: JSON.stringify(Object.assign({ contactId: c.id }, fields)) }); },
       });
       document.getElementById("contact-note").value = "";
@@ -842,11 +862,14 @@
     var d = a.data || {};
     var text = ACTIVITY_LABELS[a.type] || a.type;
     if (a.type === "contact_created" && d.source === "manual") text = "Contacto creado a mano";
+    if (a.type === "contact_created" && /^cal-/.test(d.leadId || "")) text = "Contacto creado desde una reserva en Calendly";
+    if (/^booking_/.test(a.type) && d.start) text += " · " + fmtDateTime(d.start);
     if (a.type === "stage_changed") text += ": " + (STAGE_LABELS[d.from] || d.from) + " → " + (STAGE_LABELS[d.to] || d.to);
     if (a.type === "opp_owner_changed" || a.type === "owner_changed") text += ": " + (d.from || "sin asignar") + " → " + (d.to || "sin asignar");
     if (a.type === "opp_updated" && d.fields) text += " (" + d.fields.map(function (f) { return OPP_FIELD_LABELS[f] || f; }).join(", ") + ")";
     if (a.type === "opp_created" && d.title) text += ": " + d.title;
     if (a.type === "whatsapp_followup" && d.template) text += ": " + d.template;
+    if (a.type === "pipeline_contact") text += " · " + (d.channelLabel || "") + (d.action === "created" ? " · oportunidad creada" : d.action === "advanced" ? " · movida a Contacto iniciado" : " · etapa conservada");
     return text;
   }
 
@@ -3344,6 +3367,15 @@
       .then(function (res) { afterAppt(res, "Reunión marcada como realizada."); });
   });
 
+  // Every dialog is announced as one, named by its title.
+  Array.prototype.forEach.call(document.querySelectorAll(".admin-modal"), function (m, i) {
+    var title = m.querySelector(".admin-modal__title");
+    if (!title.id) title.id = "admin-modal-title-" + i;
+    m.setAttribute("role", "dialog");
+    m.setAttribute("aria-modal", "true");
+    m.setAttribute("aria-labelledby", title.id);
+  });
+
   // Escape closes the top-most open dialog.
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
@@ -5412,7 +5444,7 @@
     a.textContent = label;
     return a;
   }
-  // opts: {contact?, wa?, links, save(fields) -> api promise}
+  // opts: {contact?, wa?, waBlocked?, links, save(fields) -> api promise}
   function renderComms(box, opts) {
     box.innerHTML = "";
     var links = opts.links || {};
@@ -5445,7 +5477,7 @@
         });
         row.appendChild(sel);
       } else {
-        var none = document.createElement("span"); none.className = "mg-comms__none"; none.textContent = "Sin WhatsApp válido";
+        var none = document.createElement("span"); none.className = "mg-comms__none"; none.textContent = opts.waBlocked === "do_not_contact" ? "Marcado como «No contactar»" : opts.waBlocked ? "Sin autorización para contactar (Astra)" : "Sin WhatsApp válido";
         row.appendChild(none);
       }
     }
