@@ -190,13 +190,32 @@ function normKey(k) {
   return String(k).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 }
 
+// Research fields that may come split over several columns ("findings" and
+// "notes"): every filled one is kept. Other fields use the first filled one.
+const MULTI_FIELDS = ["sources", "opportunities", "findings"];
+
+function isBlank(v) {
+  return v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
+}
+
 function mapRow(raw) {
   const out = {};
   Object.keys(raw || {}).forEach((k) => {
     const f = KEY_TO_FIELD[normKey(k)];
-    if (f && out[f] === undefined) out[f] = raw[k];
+    if (!f || isBlank(raw[k])) return;
+    if (MULTI_FIELDS.indexOf(f) !== -1) (out[f] = out[f] || []).push(raw[k]);
+    else if (out[f] === undefined) out[f] = raw[k];
   });
   return out;
+}
+
+// Column names in the file that match no known field.
+function ignoredColumns(rows) {
+  const names = new Set();
+  rows.forEach((r) => Object.keys(r).forEach((k) => {
+    if (!KEY_TO_FIELD[normKey(k)] && !isBlank(r[k])) names.add(clean(k, 60));
+  }));
+  return Array.from(names).slice(0, 30);
 }
 
 function listOf(v) {
@@ -213,6 +232,8 @@ function listOf(v) {
 function intlPhone(v) {
   const n = comms.waNumber(typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
   if (!n) return null;
+  // "+809 555 0101": no country code starts with 809, 829 or 849.
+  if (/^8[024]9\d{7}$/.test(n)) return "1" + n;
   if (n[0] === "1" && n.length !== 11) return null;
   if (n.length < 10 || n.length > 15) return null;
   return n;
@@ -313,7 +334,7 @@ function validateRow(raw) {
 
   const sources = [];
   let badSources = 0;
-  listOf(r.sources).forEach((s) => {
+  (r.sources || []).flatMap(listOf).forEach((s) => {
     const u = httpUrl(s);
     if (u) {
       if (sources.indexOf(u) === -1 && sources.length < MAX_SOURCES) sources.push(u);
@@ -323,8 +344,8 @@ function validateRow(raw) {
   if (badSources) warnings.push(badSources + " fuente(s) ignorada(s) por no ser URL válidas.");
   f.sources = sources;
 
-  f.opportunities = listOf(r.opportunities).map((x) => clean(x, 300)).filter(Boolean).slice(0, 15);
-  f.findings = cleanMultiline(typeof r.findings === "string" ? r.findings : "", 4000);
+  f.opportunities = (r.opportunities || []).flatMap(listOf).map((x) => clean(x, 300)).filter(Boolean).slice(0, 15);
+  f.findings = cleanMultiline((r.findings || []).map((x) => (typeof x === "string" ? x : listOf(x).join("\n"))).join("\n"), 4000);
 
   f.score = null;
   if (r.score !== undefined && r.score !== null && String(r.score).trim() !== "") {
@@ -333,8 +354,7 @@ function validateRow(raw) {
     else f.score = Math.round(n);
   } else warnings.push("Sin puntuación de calificación.");
 
-  f.draft = cleanMultiline(typeof r.draft === "string" ? r.draft : "", 1000);
-  if (!f.draft) warnings.push("Sin mensaje personalizado de primer contacto.");
+  f.importedMessage = cleanMultiline(typeof r.draft === "string" ? r.draft : "", 1000);
 
   if (!f.waNumber && !f.email && !f.website && !f.instagram) errors.push("No hay ningún dato de contacto.");
   return { fields: f, errors, warnings };
@@ -372,6 +392,43 @@ async function findDuplicates(f, crmNames) {
   });
   if (contactId) out.push({ in: "crm", kind: "email", id: contactId });
   return out;
+}
+
+/* ------------------------ First-contact message ----------------------- */
+
+// Messaging policy: the first message introduces the agency and invites a
+// conversation. It never mentions what the research found. Imported
+// messages are written from that research, so they are kept as an internal
+// note (importedMessage) and never offered as the text to send. No sender
+// name: the salesperson is not known until the prospect is assigned.
+function introMessage(name) {
+  return (
+    "Hola, equipo de " + name + ". Les escribimos de Mvrtin Grow®. " +
+    "Acompañamos a negocios en su transformación digital con servicios de tecnología: experiencias web, automatización y sistemas de inteligencia artificial.\n\n" +
+    "Nos gustaría presentarnos y conocer más sobre " + name + ". ¿Les parece bien si conversamos por aquí?"
+  );
+}
+
+// Prospects stored before the policy have no draftSource and their draft is
+// the imported message, unless a person changed it: saved it, or opened
+// WhatsApp with other text. Resolved in memory; it is stored only when
+// someone next acts on the prospect.
+async function resolveDraft(p) {
+  if (p.draftSource) return p;
+  const original = p.draft;
+  const edit = (await listHistory(p.id, HISTORY_CAP)).find((h) => {
+    const d = h.data || {};
+    return (h.action === "draft_edited" && d.changed) || (h.action === "chat_opened" && d.text && d.text !== original);
+  });
+  if (edit) {
+    p.draftSource = "manual";
+    if (edit.action === "chat_opened") p.draft = edit.data.text;
+  } else {
+    p.draftSource = "standard";
+    p.importedMessage = original;
+    p.draft = introMessage(p.business.name);
+  }
+  return p;
 }
 
 /* ------------------------------ Records ------------------------------ */
@@ -433,7 +490,9 @@ function buildProspect(f, batchId, by) {
     opportunities: f.opportunities,
     findings: f.findings,
     score: f.score,
-    draft: f.draft,
+    draft: introMessage(f.name),
+    draftSource: "standard", // or "manual" once a person edits it
+    importedMessage: f.importedMessage,
     stage: "pending_approval",
     owner: null,
     authorization: null,
@@ -567,7 +626,7 @@ async function importBatch({ text, format, filename, batchName, method }, by, dr
     batch.counts = counts;
     await cmd(["set", "ob:batch:" + batchId, JSON.stringify(batch)]);
   }
-  return { dryRun: Boolean(dryRun), format: parsed.format, counts, batch: batchSaved ? batch : null, report };
+  return { dryRun: Boolean(dryRun), format: parsed.format, counts, batch: batchSaved ? batch : null, report, ignoredColumns: ignoredColumns(parsed.rows) };
 }
 
 async function listBatches(limit) {
@@ -580,7 +639,8 @@ async function listBatches(limit) {
 
 const LEGACY_BATCH = "_legacy";
 const APPROVED_STAGES = STAGES.filter((s) => s !== "pending_approval");
-const CONTACTED_STAGES = ["contacted", "replied", "interested", "follow_up", "not_interested"];
+// "No interesado" can be set without any contact; contactedAt tells.
+const CONTACTED_STAGES = ["contacted", "replied", "interested", "follow_up"];
 
 function batchMethod(b) {
   if (b && BATCH_METHODS[b.method]) return b.method;
@@ -849,8 +909,8 @@ function touch(p, by) {
 async function load(session, id, expectedVersion) {
   const p = await getProspect(String(id || ""));
   if (!p || !canSee(session, p)) return { error: "not_found" };
-  if (expectedVersion !== undefined && !versionOk(p, expectedVersion)) return { error: "version_conflict", prospect: view(session, p) };
-  return { p };
+  if (expectedVersion !== undefined && !versionOk(p, expectedVersion)) return { error: "version_conflict", prospect: view(session, await resolveDraft(p)) };
+  return { p: await resolveDraft(p) };
 }
 
 // Owner/manager: approve (needs an authorization basis) or reject.
@@ -993,6 +1053,7 @@ async function setDraft(session, id, body) {
   touch(p, session.username);
   const before = p.draft;
   p.draft = draft;
+  if (before !== draft) p.draftSource = "manual";
   await saveProspect(p);
   await audit(p, "draft_edited", session.username, { length: draft.length, changed: before !== draft });
   return { prospect: view(session, p) };
@@ -1003,7 +1064,8 @@ function waLink(number, text) {
 }
 
 // Builds the Click-to-Chat link with the reviewed text and records that
-// the chat was opened. Never records a sent message.
+// the chat was opened. Never records a sent message. Text edited in the box
+// becomes the saved draft, unless the prospect changed since it was loaded.
 async function openChat(session, id, body) {
   const { p, error } = await load(session, id);
   if (error) return { error };
@@ -1014,8 +1076,14 @@ async function openChat(session, id, body) {
   const from = p.stage;
   if (p.stage === "assigned") p.stage = "contact_pending";
   p.chatOpenedAt = new Date().toISOString();
+  const edited = Boolean(text) && text !== p.draft && text !== p.importedMessage && body.version !== undefined && versionOk(p, body.version);
+  if (edited) {
+    p.draft = text;
+    p.draftSource = "manual";
+  }
   touch(p, by);
   await saveProspect(p);
+  if (edited) await audit(p, "draft_edited", by, { length: text.length, changed: true });
   await audit(p, "chat_opened", by, { stageFrom: from, stageTo: p.stage, text });
   if (p.contactId) await crm.logActivity(p.contactId, "whatsapp_chat_opened", by, { prospectId: p.id, note: "Se abrió WhatsApp con el borrador. No confirma un envío." });
   return { url: waLink(p.waNumber, text), prospect: view(session, p) };
@@ -1164,6 +1232,27 @@ async function setAuthorization(session, id, body) {
   return { prospect: view(session, p) };
 }
 
+// One prospect for the panel: the draft to offer and the linked deal's
+// stage as it is now, not as it was when the contact was confirmed.
+async function getProspectView(session, id) {
+  const { p, error } = await load(session, id);
+  if (error) return { error };
+  const opp = p.pipeline && p.pipeline.oppId ? await require("./crm-pipeline").getOpp(p.pipeline.oppId) : null;
+  if (opp) p.pipeline = Object.assign({}, p.pipeline, { stage: opp.stage });
+  return { prospect: view(session, p) };
+}
+
+// Why WhatsApp must stay closed on a CRM contact that came from Astra:
+// "do_not_contact", "no_authorization" or null. activity: the contact's
+// timeline, which names the prospects linked to it.
+async function contactBlock(phoneDigits, activity) {
+  const ids = activity.filter((a) => a.type === "outreach_linked" || a.type === "outreach_assigned").map((a) => a.data && a.data.prospectId);
+  const linked = (await Promise.all(Array.from(new Set(ids)).map((id) => getProspect(id)))).filter(Boolean);
+  const byPhone = await getProspect(await prospectIdForNumber(phoneDigits));
+  if (linked.concat(byPhone || []).some((p) => p.doNotContact)) return "do_not_contact";
+  return linked.some((p) => !p.authorization) ? "no_authorization" : null;
+}
+
 /* ----------------------- Hooks from WhatsApp sync --------------------- */
 
 async function prospectIdForNumber(digits) {
@@ -1238,6 +1327,8 @@ module.exports = {
   undoImport,
   ensureBatchIndex,
   getProspect,
+  getProspectView,
+  contactBlock,
   listProspects,
   listHistory,
   listAudit,

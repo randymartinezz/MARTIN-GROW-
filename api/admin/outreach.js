@@ -12,7 +12,8 @@
    POST  r=review {id, version, decision:"approve"|"reject", basis?, note?, reason?}
    POST  r=assign {id, version, owner}
    PATCH r=draft {id, version, draft}
-   POST  r=chat {id, text}             returns the wa.me link; records "chat opened"
+   POST  r=chat {id, version?, text}   returns the wa.me link; records "chat opened"
+                                       (edited text is saved as the draft)
    POST  r=contacted {id, version, note?}   manual confirmation
    PATCH r=stage {id, version, stage, note?}
    PATCH r=authorization {id, version, basis|null, note?}
@@ -127,9 +128,9 @@ module.exports = async (req, res) => {
       });
     }
     if (m === "GET" && r === "prospect") {
-      const p = await outreach.getProspect(String(q.id || ""));
-      if (!p || !outreach.canSee(session, p)) return reply({ error: "not_found" });
-      return reply({ prospect: outreach.view(session, p), history: await outreach.listHistory(p.id, 100), conversationId: p.waNumber ? inbox.convIdFor(p.waNumber) : null });
+      const { prospect: p, error } = await outreach.getProspectView(session, q.id);
+      if (error) return reply({ error });
+      return reply({ prospect: p, history: await outreach.listHistory(p.id, 100), conversationId: p.waNumber ? inbox.convIdFor(p.waNumber) : null });
     }
     if (m === "GET" && r === "batches") return reply(await outreach.listBatchGroups(session, q.offset, q.limit));
     if (m === "GET" && r === "batch") return reply(await outreach.getBatchGroup(session, q.id));

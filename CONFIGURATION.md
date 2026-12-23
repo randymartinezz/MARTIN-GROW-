@@ -251,6 +251,15 @@ batch, so they are not touched. Each removal is kept in the audit log and
 frees the duplicate keys, so the business can be imported again. When
 nothing is left, the batch record is deleted too.
 
+**First-contact message.** The draft offered for WhatsApp is always the
+agency's introduction (`introMessage` in `api/_lib/outreach.js`): who we are,
+what we do, the business name and an invitation to talk. It never mentions what
+the research found. The message column of the file is kept on the prospect as an
+internal note. A draft edited by hand is never replaced, and text edited in the
+box is saved when WhatsApp is opened. Prospects imported before this rule follow
+it when they are opened; no stored data is rewritten in bulk. Unrecognized
+columns are named in the import report.
+
 ### 8.2 Web Push (free)
 
 1. Generate a VAPID key pair once, on your own computer:

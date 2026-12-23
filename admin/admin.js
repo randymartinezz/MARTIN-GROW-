@@ -725,7 +725,7 @@
       renderContactMeetings(res.data.meetings || [], res.data.meetingsStatus);
       renderContactAppointments(res.data.appointments || []);
       renderComms(document.getElementById("contact-comms"), {
-        contact: c, wa: res.data.whatsapp, links: res.data.links || {},
+        contact: c, wa: res.data.whatsapp, waBlocked: res.data.whatsappBlocked, links: res.data.links || {},
         save: function (fields) { return api("/api/admin/crm?r=links", { method: "PATCH", body: JSON.stringify(Object.assign({ contactId: c.id }, fields)) }); },
       });
       document.getElementById("contact-note").value = "";
@@ -5444,7 +5444,7 @@
     a.textContent = label;
     return a;
   }
-  // opts: {contact?, wa?, links, save(fields) -> api promise}
+  // opts: {contact?, wa?, waBlocked?, links, save(fields) -> api promise}
   function renderComms(box, opts) {
     box.innerHTML = "";
     var links = opts.links || {};
@@ -5477,7 +5477,7 @@
         });
         row.appendChild(sel);
       } else {
-        var none = document.createElement("span"); none.className = "mg-comms__none"; none.textContent = "Sin WhatsApp válido";
+        var none = document.createElement("span"); none.className = "mg-comms__none"; none.textContent = opts.waBlocked === "do_not_contact" ? "Marcado como «No contactar»" : opts.waBlocked ? "Sin autorización para contactar (Astra)" : "Sin WhatsApp válido";
         row.appendChild(none);
       }
     }

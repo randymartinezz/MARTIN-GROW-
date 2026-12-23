@@ -75,6 +75,7 @@
    ==================================================================== */
 
 const comms = require("../_lib/int-comms");
+const outreach = require("../_lib/outreach");
 const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const crm = require("../_lib/crm");
@@ -252,6 +253,8 @@ module.exports = async (req, res) => {
         isSales(session) ? [] : appointments.listForContact(contact.id),
         comms.getLinks("contact", contact.id),
       ]);
+      const waNumber = comms.waNumber(contact.phone);
+      const whatsappBlocked = await outreach.contactBlock(waNumber, activity);
       res.status(200).json({
         contact,
         company,
@@ -266,7 +269,9 @@ module.exports = async (req, res) => {
         activity,
         duplicates: duplicates.filter(Boolean).map(summary),
         // WhatsApp (wa.me number) and the contact's group / Dropbox links.
-        whatsapp: comms.waNumber(contact.phone),
+        // Closed when its Astra prospect may not be contacted.
+        whatsapp: whatsappBlocked ? null : waNumber,
+        whatsappBlocked,
         links,
       });
       return;

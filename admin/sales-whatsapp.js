@@ -538,7 +538,7 @@
   /* ------------------------------ Import ------------------------------- */
   var TEMPLATE_HEADER = ["business_name", "category", "location", "website", "phone", "email", "instagram", "whatsapp", "sources", "opportunities", "findings", "score", "message"];
   function downloadTemplate() {
-    var example = ["Nombre verificado del negocio", "Restaurante", "Bávaro, Punta Cana", "https://ejemplo.com", "+1 809 555 0000", "info@ejemplo.com", "@usuario", "https://wa.me/18095550000", "https://ejemplo.com/contacto | https://www.instagram.com/usuario/", "Sin reservas online | Web lenta en móvil", "Resumen de la investigación", "80", "Hola, soy … de Mvrtin Grow®. Vi que …"];
+    var example = ["Nombre verificado del negocio", "Restaurante", "Bávaro, Punta Cana", "https://ejemplo.com", "+1 809 555 0000", "info@ejemplo.com", "@usuario", "https://wa.me/18095550000", "https://ejemplo.com/contacto | https://www.instagram.com/usuario/", "Sin reservas online | Web lenta en móvil", "Resumen de la investigación", "80", "Nota interna: el CRM no envía este texto"];
     var csv = TEMPLATE_HEADER.join(",") + "\n" + example.map(function (v) { return '"' + v.replace(/"/g, '""') + '"'; }).join(",") + "\n";
     var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     var a = document.createElement("a");
@@ -553,7 +553,7 @@
     state.importValidated = null;
     var body = modal("sw-import-modal", "Importar investigación de Astra", true);
     body.innerHTML =
-      '<p class="admin-hint">CSV o JSON con los negocios que Astra investigó. Cada fila se valida, el teléfono se pasa a formato internacional y se buscan duplicados por nombre, dominio web, teléfono y email, en Astra y en el CRM. Todo entra como <b>Pendiente de aprobación</b>.</p>' +
+      '<p class="admin-hint">CSV o JSON con los negocios que Astra investigó. Cada fila se valida, el teléfono se pasa a formato internacional y se buscan duplicados por nombre, dominio web, teléfono y email, en Astra y en el CRM. Todo entra como <b>Pendiente de aprobación</b>. El mensaje del archivo se guarda como nota interna; el borrador para enviar es la presentación de Mvrtin Grow®.</p>' +
       '<div class="admin-field"><label for="sw-file">Archivo (.csv o .json)</label><input type="file" id="sw-file" accept=".csv,.json,text/csv,application/json" /></div>' +
       '<div class="admin-field"><label for="sw-paste">O pega el contenido</label><textarea id="sw-paste" rows="6" placeholder="business_name,category,location,…"></textarea></div>' +
       '<div class="admin-field"><label for="sw-batch-name">Nombre del lote</label><input type="text" id="sw-batch-name" maxlength="120" placeholder="Astra · Punta Cana · 50 negocios" /></div>' +
@@ -607,6 +607,7 @@
       '<div class="sw-report-sum">' +
         "<span><b>" + d.counts.total + "</b> filas</span><span><b>" + d.counts.imported + "</b> " + (d.dryRun ? "listas" : "importadas") + "</span>" +
         "<span><b>" + d.counts.duplicates + "</b> duplicadas</span><span><b>" + d.counts.invalid + "</b> con errores</span></div>" +
+      (d.ignoredColumns && d.ignoredColumns.length ? '<p class="sw-warn">Columnas no reconocidas, no se importan: ' + esc(d.ignoredColumns.join(", ")) + "</p>" : "") +
       '<div class="admin-table-wrap sw-report"><table class="admin-table"><thead><tr><th>#</th><th>Negocio</th><th>WhatsApp</th><th>Punt.</th><th>Resultado</th></tr></thead><tbody>' +
       d.report.map(function (l) {
         var notes = (l.errors || []).map(function (e) { return '<div class="sw-err">' + esc(e) + "</div>"; }).join("") +
@@ -649,13 +650,19 @@
   }
 
   /* ----------------------------- Prospect ------------------------------ */
-  function openProspect(id) {
+  // keepText: a refresh after an action keeps message text typed but not saved.
+  function openProspect(id, keepText) {
+    var box = document.querySelector("#sw-prospect-modal #sw-draft");
+    var typed = keepText && state.openProspectId === id && box && box.value !== box.defaultValue ? box.value : null;
     state.openProspectId = id;
     var body = modal("sw-prospect-modal", "Prospecto", true);
     body.innerHTML = '<p class="admin-hint">Cargando…</p>';
     call("prospect", null, null, "id=" + encodeURIComponent(id)).then(function (res) {
       if (!res.ok) { body.innerHTML = '<p class="admin-error-text">' + esc(errText(res)) + "</p>"; return; }
+      if (state.openProspectId !== id) return;
       renderProspect(body, res.data);
+      var draft = body.querySelector("#sw-draft");
+      if (typed !== null && draft) draft.value = typed;
     });
   }
 
@@ -677,13 +684,14 @@
   function act(r, method, payload, okMsg) {
     return call(r, method, payload).then(function (res) {
       if (!res.ok) {
-        toast(errText(res), "error");
-        if (res.data && res.data.error === "version_conflict" && prospectIsOpen()) openProspect(state.openProspectId);
+        var conflict = res.data && res.data.error === "version_conflict";
+        toast(conflict && r === "draft" ? "Alguien cambió este prospecto. Tu texto sigue en el cuadro, sin guardar." : errText(res), "error");
+        if (conflict && prospectIsOpen()) openProspect(state.openProspectId, true);
         return null;
       }
       if (res.data.prospect) { replaceProspect(res.data.prospect); }
       if (okMsg) toast(okMsg, "success");
-      if (prospectIsOpen() && res.data.prospect) openProspect(state.openProspectId);
+      if (prospectIsOpen() && res.data.prospect) openProspect(state.openProspectId, r !== "draft");
       return res.data;
     });
   }
@@ -718,6 +726,7 @@
         "</dl>" +
         (p.opportunities && p.opportunities.length ? '<h4 class="sw-h4">Oportunidades de mejora digital</h4><ul class="sw-list">' + p.opportunities.map(function (o) { return "<li>" + esc(o) + "</li>"; }).join("") + "</ul>" : "") +
         (p.findings ? '<h4 class="sw-h4">Hallazgos</h4><p class="sw-pre">' + esc(p.findings) + "</p>" : "") +
+        (p.importedMessage ? '<h4 class="sw-h4">Mensaje del archivo (uso interno, no enviar)</h4><p class="sw-pre">' + esc(p.importedMessage) + "</p>" : "") +
         '<h4 class="sw-h4">Fuentes</h4><ul class="sw-list sw-sources">' + (p.sources || []).map(function (s) { return '<li><a href="' + esc(safeUrl(s)) + '" target="_blank" rel="noopener noreferrer">' + esc(s) + "</a></li>"; }).join("") + "</ul>" +
       "</section>" +
 
@@ -750,13 +759,13 @@
       var canMark = p.stage === "assigned" || p.stage === "contact_pending";
       html +=
         '<div class="sw-box sw-box--wa"><h3 class="sw-h">Primer contacto por WhatsApp</h3>' +
-        '<div class="admin-field"><label for="sw-draft">Mensaje (revísalo y edítalo antes de abrir WhatsApp)</label><textarea id="sw-draft" rows="6" maxlength="1000">' + esc(p.draft || "") + "</textarea></div>" +
+        '<div class="admin-field"><label for="sw-draft">Mensaje (revísalo y edítalo antes de abrir WhatsApp)</label><textarea id="sw-draft" rows="10" maxlength="1000">' + esc(p.draft || "") + "</textarea></div>" +
         '<div class="admin-btn-row">' +
           '<button type="button" class="admin-btn sw-wa-btn" id="sw-chat"' + (p.canContact ? "" : " disabled") + ">Contactar por WhatsApp</button>" +
           '<button type="button" class="admin-btn admin-btn--ghost" id="sw-save-draft">Guardar borrador</button>' +
         "</div>" +
         (p.canContact ? "" : '<p class="sw-blocked">' + esc(BLOCK_REASONS[p.contactBlockedReason] || "No disponible.") + "</p>") +
-        '<p class="admin-hint">Se abre WhatsApp Web o Desktop con el chat y el texto escritos. No hace falta guardar el contacto. El envío lo haces tú en WhatsApp; abrirlo no cuenta como enviado.</p>' +
+        '<p class="admin-hint">Se abre WhatsApp (la app en el móvil; Web o Desktop en la computadora) con el chat y el texto escritos. No hace falta guardar el contacto. El envío lo haces tú en WhatsApp; abrirlo no cuenta como enviado.</p>' +
         (canMark ? '<div class="sw-inline"><input id="sw-contacted-note" maxlength="300" placeholder="Nota opcional" /><button type="button" class="admin-btn admin-btn--ghost" id="sw-contacted">Marcar como contactado</button></div>' : "") +
         (p.contactedAt ? '<p class="admin-hint">Contactado ' + esc(fmtDateTime(p.contactedAt)) + " · " + (p.contactedVia === "manual" ? "registro manual" : p.contactedVia === "api_echo" ? "verificado por WhatsApp" : "simulación de Preview") + "</p>" : "") +
         (p.pipeline && p.pipeline.oppId ? '<p class="admin-hint">Pipeline: ' + esc(OPP_STAGE_LABELS[p.pipeline.stage] || "oportunidad") + ' · <a href="#/pipeline/' + esc(p.pipeline.oppId) + '" class="sw-opp-link">Ver oportunidad</a></p>' : "") +
@@ -765,7 +774,7 @@
 
       html +=
         '<div class="sw-box"><h3 class="sw-h">Estado</h3>' +
-        '<div class="sw-inline"><select id="sw-stage-set">' + state.manualStages.map(function (s) { return '<option value="' + esc(s) + '"' + (s === p.stage ? " selected" : "") + ">" + esc(stageLabel(s)) + "</option>"; }).join("") + "</select>" +
+        '<div class="sw-inline"><select id="sw-stage-set">' + (state.manualStages.indexOf(p.stage) === -1 ? '<option value="" selected disabled>Elige…</option>' : "") + state.manualStages.map(function (s) { return '<option value="' + esc(s) + '"' + (s === p.stage ? " selected" : "") + ">" + esc(stageLabel(s)) + "</option>"; }).join("") + "</select>" +
         '<input id="sw-stage-note" maxlength="300" placeholder="Nota" /><button type="button" class="admin-btn admin-btn--ghost" id="sw-stage-save">Guardar</button></div>' +
         (p.classification ? '<p class="admin-hint">Última clasificación: <b>' + esc(p.classification.label) + "</b> (" + esc(p.classification.source === "ai" ? "IA" : p.classification.source === "manual" ? "corregida a mano" : "reglas") + ")" + (p.classification.reason ? ". " + esc(p.classification.reason) : "") + "</p>" : "") +
         '<p class="admin-hint">Autorización: ' + (basis ? "<b>" + esc(basis) + "</b>" + (p.authorization.note ? " · " + esc(p.authorization.note) : "") + " · " + esc(p.authorization.by) : "<b>sin registrar</b>") + "</p>" +
@@ -803,21 +812,24 @@
       act("draft", "PATCH", { id: p.id, version: p.version, draft: body.querySelector("#sw-draft").value }, "Borrador guardado.");
     });
     on("sw-chat", function () {
+      var btn = this;
+      btn.disabled = true;
       // Open the tab inside the click so the browser doesn't block it.
       var w = window.open("about:blank", "_blank");
       if (w) w.opener = null;
-      call("chat", "POST", { id: p.id, text: body.querySelector("#sw-draft").value }).then(function (res) {
-        if (!res.ok) { if (w) w.close(); toast(errText(res), "error"); return; }
+      call("chat", "POST", { id: p.id, version: p.version, text: body.querySelector("#sw-draft").value }).then(function (res) {
+        if (!res.ok) { btn.disabled = false; if (w) w.close(); toast(errText(res), "error"); return; }
         if (w) w.location.href = res.data.url; else window.location.href = res.data.url;
         replaceProspect(res.data.prospect);
         toast("WhatsApp abierto. Cuando lo envíes, márcalo como contactado.", "success");
-        if (prospectIsOpen()) openProspect(p.id);
+        if (prospectIsOpen() && state.openProspectId === p.id) openProspect(p.id, true);
       });
     });
     on("sw-contacted", function () {
       act("contacted", "POST", { id: p.id, version: p.version, note: body.querySelector("#sw-contacted-note").value }, PIPELINE_OK);
     });
     on("sw-stage-save", function () {
+      if (!body.querySelector("#sw-stage-set").value) { toast("Elige un estado.", "error"); return; }
       act("stage", "PATCH", { id: p.id, version: p.version, stage: body.querySelector("#sw-stage-set").value, note: body.querySelector("#sw-stage-note").value }, "Etapa actualizada.").then(function (d) {
         if (d && d.pipeline && !d.pipeline.repeated) toast(PIPELINE_OK, "success");
       });
