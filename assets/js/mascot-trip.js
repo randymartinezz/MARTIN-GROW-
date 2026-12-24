@@ -48,9 +48,21 @@ async function run() {
      sits or stands and stays on screen while it flies. */
   function hold(parent) {
     parent.appendChild(canvas);
-    hero.size(canvas.clientWidth, Math.min(window.devicePixelRatio || 1, 2.5));
+    fit();
+  }
+  /* Resizing gives the canvas new graphics memory, so only when its size on
+     the page really changed: iOS fires "resize" all through a pinch. */
+  let fitted = "";
+  function fit() {
+    const width = canvas.clientWidth;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+    if (width && fitted !== width + "@" + ratio) {
+      fitted = width + "@" + ratio;
+      hero.size(width, ratio);
+    }
     hero.draw();
   }
+  const zoomed = () => Boolean(window.visualViewport) && window.visualViewport.scale > 1.02;
   function feet(el) {
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.bottom, w: r.width };
@@ -58,7 +70,8 @@ async function run() {
 
   /* Where the parachute should be for the furthest scroll reached. */
   function route(home) {
-    const vw = page.clientWidth, vh = window.innerHeight, top = window.scrollY;
+    // Not innerHeight: on iOS that shrinks with a pinch zoom.
+    const vw = page.clientWidth, vh = page.clientHeight, top = window.scrollY;
     // Touchdown: the panel's edge is a little below the middle of the screen.
     const end = Math.max(1, Math.min(page.scrollHeight - vh - 2, home.y + top - vh * 0.62));
     best = Math.max(best, clamp(top / end));
@@ -115,7 +128,7 @@ async function run() {
     next();
   }
   function next() {
-    if (!frameId && shown && !document.hidden) frameId = window.requestAnimationFrame(frame);
+    if (!frameId && shown && !document.hidden && !zoomed()) frameId = window.requestAnimationFrame(frame);
   }
   function wake() {
     if (!frameId) last = performance.now();
@@ -154,7 +167,7 @@ async function run() {
   }
   // As with the video, ignore a position the browser restores on reload.
   function onScroll() {
-    if (window.scrollY > 24) window.setTimeout(() => { if (window.scrollY > 24) takeOff(); }, 120);
+    if (window.scrollY > 24) window.setTimeout(() => { if (window.scrollY > 24 && !zoomed()) takeOff(); }, 120);
   }
 
   // Nothing is drawn while it is out of sight.
@@ -164,10 +177,17 @@ async function run() {
   }, { rootMargin: "80px" }).observe(canvas);
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("resize", () => {
-    if (canvas.isConnected) hold(canvas.parentElement);
+    if (canvas.isConnected && !zoomed()) fit();
+  });
+  // Zoomed in, the last frame stays as it is; back at 1:1 it moves again.
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", () => {
+    if (zoomed() || !canvas.isConnected) return;
+    wake();
+    if (state === "seat") onScroll();
   });
   canvas.addEventListener("webglcontextlost", () => {
-    // Back to the pictures, for good.
+    // Back to the pictures, for good; once it has left, not the hero's.
+    if (state !== "seat") seat.remove();
     shown = false;
     canvas.remove();
     fly.remove();
