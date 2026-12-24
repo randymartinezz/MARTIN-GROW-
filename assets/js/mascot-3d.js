@@ -84,7 +84,6 @@ const GORES = 24, SUB = 6, RINGS = 16, RIM = GORES * SUB;
 class Parachute {
   constructor() {
     this.group = new Group();
-    this.compact = 0; // 1: a smaller canopy on short lines, for tight places
     const count = (RINGS + 1) * RIM;
     this.pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -129,9 +128,8 @@ class Parachute {
     if (!this.group.visible) return;
     const o = clamp(open, 0, 1.15);
     const breathe = 1 + 0.018 * Math.sin(time * 2.3);
-    const small = this.compact;
-    const R = mix(0.35, mix(6.6, 5, small), Math.pow(o, 1.25)) * breathe * mix(1, 0.72, fall);
-    const H = mix(3.4, mix(4.1, 3, small), o) / breathe * mix(1, 0.12, fall);
+    const R = mix(0.35, 6.6, Math.pow(o, 1.25)) * breathe * mix(1, 0.72, fall);
+    const H = mix(3.4, 4.1, o) / breathe * mix(1, 0.12, fall);
     const P = this.pos;
     for (let k = 0; k <= RINGS; k++) {
       const u = 0.035 + 0.965 * (k / RINGS);
@@ -153,7 +151,7 @@ class Parachute {
     this.geo.computeVertexNormals();
     // Seen from a little below, so the inside shows under the skirt.
     const c = this.canopy;
-    const lift = mix(8.5, mix(14.6, 11.6, small), smooth(o));
+    const lift = mix(8.5, 14.6, smooth(o));
     c.position.set(tilt * 9 + fall * 3, mix(lift, 0.8, fall * fall), mix(-0.6, -5, fall));
     c.rotation.set(-0.27 * (1 - fall), 0.13, -tilt * 0.8 - fall * 0.5);
     c.updateMatrix();
@@ -238,60 +236,6 @@ function enterHeight(t) {
   return SEAT - 0.22 * Math.exp(-s * 7) * Math.sin(s * 16);
 }
 
-/* Walking. A sole swings back LEG * sin(angle) from the hip, so the page can
-   move the figure exactly as far as the planted foot pushes it. */
-const LEG = 2.3, STEP = 0.58, PACE = 6.4, WALK_YAW = 1.12;
-/* One leg through its cycle: planted for half a turn, then lifted forward. */
-function leg(phase, size) {
-  const q = ((phase / (Math.PI * 2)) % 1 + 1) % 1 * 2;
-  if (q < 1) {
-    const thigh = -Math.asin(Math.sin(size) * (1 - 2 * q));
-    const shin = 0.16 * bump(q, 0, 0.5) + 0.35 * smooth((q - 0.75) / 0.25) * size / STEP;
-    return { thigh, shin, foot: mix(-thigh - shin, 0.15, smooth((q - 0.7) / 0.3)) };
-  }
-  const f = q - 1;
-  return { thigh: mix(size, -size, smooth(f / 0.9)) - 0.25 * size * bump(f, 0.1, 0.9), shin: mix(0.35 * size / STEP, 0, smooth(f)) + 1.9 * size * bump(f, 0, 0.85), foot: mix(0.15, size * 0.8, smooth(f)) };
-}
-/* Up off the ground and down behind the edge it stands on. */
-const CROUCH = 0.3, HOP = 15.5, FALL = 55;
-const hop = (t) => HOP * t - FALL * t * t / 2;
-const LEAVE = [
-  [0, { yaw: 0.2 }],
-  [CROUCH - 0.02, { yaw: 0, thighL: -0.95, thighR: -0.95, shinL: 1.5, shinR: 1.5, footL: -0.55, footR: -0.55, splayL: 0.15, splayR: -0.15, bend: 0.4, nod: 0.15, armLx: 0.9, armRx: 0.9 }],
-  [CROUCH + 0.2, { bend: -0.1, nod: -0.15, thighL: 0.15, thighR: 0.05, footL: 0.6, footR: 0.6, armLz: 1.6, armRz: -1.6, foreLz: 0.6, foreRz: -0.6, squash: 1.04 }],
-  [CROUCH + 0.5, { nod: 0.15, thighL: -0.7, thighR: -0.5, shinL: 0.8, shinR: 0.9, armLz: 1.7, armRz: -1.7, foreLz: 0.6, foreRz: -0.6 }]
-];
-/* A small party: up from behind the edge, two jumps, a raised fist. */
-const UP = { armLz: 1.6, armRz: -1.6, foreLz: 0.65, foreRz: -0.65 };
-const KNEES = { thighL: -0.85, thighR: -0.85, shinL: 1.35, shinR: 1.35, footL: -0.5, footR: -0.5, splayL: 0.18, splayR: -0.18, bend: 0.32 };
-const CHEER = [
-  [0, { ...UP }],
-  [0.35, { ...UP, nod: -0.1 }],
-  [0.62, { ...UP, thighL: -0.3, thighR: -0.3, shinL: 0.3, shinR: 0.3 }],
-  [0.8, { ...KNEES, armLz: 0.9, armRz: -0.9 }],
-  [1.02, { ...KNEES, armLx: 0.8, armRx: 0.8 }],
-  [1.24, { ...UP, thighL: 0.45, thighR: -0.9, shinL: 0.9, shinR: 1.1, nod: -0.2, yaw: 0.35 }],
-  [1.55, { ...UP, yaw: 0.2 }],
-  [1.7, { ...KNEES, armLx: 0.8, armRx: 0.8 }],
-  [1.92, { ...UP, thighL: -0.9, thighR: 0.45, shinL: 1.1, shinR: 0.9, nod: -0.2, yaw: -0.35 }],
-  [2.23, { ...UP, yaw: -0.2 }],
-  [2.4, { ...KNEES, armRz: -0.3, armLz: 0.5 }],
-  [2.62, { armRz: -1.75, foreRz: -0.55, armLz: 0.15, lean: 0.1, tip: 0.1, nod: -0.15 }],
-  [2.82, { armRz: -1.15, foreRz: -1.35, armLz: 0.2, lean: 0.03, tip: 0.05, bend: 0.1 }],
-  [3.0, { armRz: -1.75, foreRz: -0.55, armLz: 0.15, lean: 0.1, tip: 0.1, nod: -0.15 }],
-  [3.4, { armRz: -1.7, foreRz: -0.6, armLz: 0.15, lean: 0.08, tip: 0.1, nod: -0.1 }]
-];
-const APEX = 0.42;
-function cheerHeight(t) {
-  if (t < APEX) return mix(2.6, -12.5, Math.pow(1 - t / APEX, 2));
-  if (t < APEX + 0.25) return mix(2.6, 0, Math.pow((t - APEX) / 0.25, 2));
-  for (const at of [1.04, 1.72]) {
-    const q = (t - at) / 0.52;
-    if (q > 0 && q < 1) return 2.3 * 4 * q * (1 - q);
-  }
-  return 0;
-}
-
 export class Mascot {
   static async load(canvas, base) {
     const loader = new GLTFLoader();
@@ -360,10 +304,6 @@ export class Mascot {
     this.stringSpeed = 0;
     this.open = 0;
     this.fall = 0;
-    this.walked = 0; // how far the walk has gone, for the page to follow
-    this.toWalk = 0;
-    this.phase = 0;
-    this.pace = 0;
     this.lastY = this.y;
     this.hands = [new Vector3(), new Vector3()];
     this.hips = [new Vector3(), new Vector3()];
@@ -380,8 +320,7 @@ export class Mascot {
     this.scene_ = name;
     this.t = 0;
     this.fromY = this.y;
-    this.card.visible = name === "enter" || name === "sit" || name === "leave" || name === "cheer";
-    if (name === "walk") { this.walked = this.pace = 0; this.phase = Math.PI * 0.5; }
+    this.card.visible = name === "enter" || name === "sit";
     if (name === "drop") { this.open = 1; this.y = 0; Object.assign(this.pose, REST); }
   }
   get playing() { return this.scene_; }
@@ -491,42 +430,6 @@ export class Mascot {
         this.hello(p, (t % 13), 10, 1);
         return p;
       }
-      case "walk": {
-        // To the viewer's right, toWalk units; then it turns to face us.
-        this.y = 0;
-        const left = this.toWalk - this.walked, dt = this.dt;
-        const want = t < 0.22 || left <= 0.02 ? 0 : Math.min(PACE, Math.sqrt(2 * 14 * left));
-        this.pace = Math.min(want, this.pace + 18 * dt);
-        this.walked = Math.min(this.toWalk, this.walked + this.pace * dt);
-        const go = this.pace / PACE, size = STEP * (0.3 + 0.7 * go);
-        this.phase += Math.PI * this.pace * dt / (2 * LEG * Math.sin(size) * Math.sin(WALK_YAW));
-        if (left <= 0.02) return { ...REST, yaw: 0.2, armLz: 0.06, armRz: -0.06 };
-        const p = { ...REST, yaw: WALK_YAW * smooth(t / 0.3) };
-        const lead = this.phase + 0.05 * this.pace / PACE * 6; // the springs run a little late
-        const l = leg(lead, size), r = leg(lead + Math.PI, size), k = smooth(go * 2);
-        p.thighL = l.thigh * k; p.shinL = l.shin * k; p.footL = l.foot * k;
-        p.thighR = r.thigh * k; p.shinR = r.shin * k; p.footR = r.foot * k;
-        const w = Math.cos(lead) * k; // 1: left foot forward
-        p.armLx = 0.62 * w; p.armRx = -0.62 * w;
-        p.foreLx = -0.35 - 0.25 * Math.max(0, -w); p.foreRx = -0.35 - 0.25 * Math.max(0, w);
-        p.armLz = 0.1; p.armRz = -0.1;
-        p.twist = 0.13 * w;
-        p.roll = 0.035 * Math.sin(lead) * k;
-        p.bend = 0.07 * k;
-        p.turn = -0.35 + 0.1 * Math.sin(T * 1.3); // it looks where we are as it goes
-        p.nod = 0.04 * Math.cos(lead * 2);
-        return p;
-      }
-      case "leave": {
-        this.y = t < CROUCH ? 0 : Math.max(-12.5, hop(t - CROUCH));
-        if (t > CROUCH && this.y <= -12.5) this.scene_ = "gone";
-        return track(LEAVE, t);
-      }
-      case "cheer": {
-        this.y = cheerHeight(t);
-        if (t > 3.4) this.play("leave");
-        return track(CHEER, t);
-      }
       default:
         this.y = -12.5;
         return { ...REST };
@@ -557,15 +460,14 @@ export class Mascot {
     dt = Math.min(dt, 0.05);
     this.time += dt;
     this.t += dt;
-    this.dt = dt;
     const want = this.target();
     // Every joint chases its target on a soft spring, so parts overlap and
     // settle instead of stopping together.
     const n = 3, h = dt / n;
     for (const k in REST) {
       const quick = k.startsWith("reach") || k === "squash";
-      const f = quick ? 26 : this.scene_ === "walk" && /^(thigh|shin|foot)/.test(k) ? 40 : k === "nod" || k === "turn" || k === "tip" ? 13 : 17;
-      const z = quick || f === 40 ? 1 : 0.62;
+      const f = quick ? 26 : k === "nod" || k === "turn" || k === "tip" ? 13 : 17;
+      const z = quick ? 1 : 0.62;
       for (let i = 0; i < n; i++) {
         this.speed[k] += ((want[k] - this.pose[k]) * f * f - 2 * z * f * this.speed[k]) * h;
         this.pose[k] += this.speed[k] * h;
@@ -657,8 +559,7 @@ export class Mascot {
     }
     // Feet stay on the ground while the knees bend.
     let drop = 0;
-    const grounded = air === "walk" || (air === "leave" && this.t < CROUCH) || (air === "cheer" && this.y === 0 && this.t > APEX);
-    if (air === "land" || air === "stand" || grounded) {
+    if (air === "land" || air === "stand") {
       const low = Math.min(this.sole("L"), this.sole("R"));
       drop = -low * (air === "land" ? smooth((this.t - 0.4) / 0.15) : 1);
     }
@@ -704,16 +605,11 @@ export class Mascot {
       this.bones["arm" + s].node.getWorldPosition(this.hips[i]);
       this.hands[i].y += 0.35;
     });
-    this.chute.update(this.time, air === "fly" || air === "drop" || air === "jump" || air === "land" ? this.open : 0, air === "land" ? this.fall : 0, this.hands, this.hips, -swing);
+    this.chute.update(this.time, air === "enter" || air === "sit" || air === "stand" ? 0 : this.open, air === "land" ? this.fall : 0, this.hands, this.hips, -swing);
     this.renderer.render(this.scene, this.camera);
   }
   /* Behind the card until the top of the jump. */
-  behind(name) { return name === "wait" || name === "gone" || (name === "enter" && this.t < 3.24) || (name === "leave" && this.t > CROUCH + HOP / FALL) || (name === "cheer" && this.t < APEX); }
-  /* Gives the graphics memory back. */
-  dispose() {
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-  }
+  behind(name) { return name === "wait" || (name === "enter" && this.t < 3.24); }
   /* Height of a sole in the current pose, for planting the feet. */
   sole(s) {
     const x = this.bones["foot" + s].at.x;

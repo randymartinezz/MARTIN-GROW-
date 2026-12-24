@@ -234,6 +234,7 @@
     if (page === "pipeline") { loadPipeline(); if (sub && /^o-[a-z0-9-]+$/i.test(sub)) openOpp(sub); }
     if (page === "tasks") loadTasks();
     if ((page === "astra" || page === "inbox") && window.MGSalesWhatsApp) window.MGSalesWhatsApp.load(page, sub, currentUser);
+    if (window.MGMascot) { if (page === "overview") window.MGMascot.enter(); else window.MGMascot.leave(); }
     if (window.MGAgents) { if (page === "agents") window.MGAgents.load(sub); else window.MGAgents.leave(); }
     if (page === "projects") loadClients();
     if (page === "clients") loadClientDirectory();
@@ -334,7 +335,6 @@
     // after opening Astra or WhatsApp.
     if (window.MGSalesWhatsApp) window.MGSalesWhatsApp.init(currentUser);
     if (window.MGReflection) window.MGReflection.init(currentUser);
-    if (window.MGMascot) window.MGMascot.init(currentUser);
     if (currentUser.role === "sales") {
       // Sales reps work only in the CRM (their own deals and contacts);
       // lead metrics and the calendar stay with owner/manager, and the
@@ -1270,8 +1270,6 @@
       if (!res.ok) {
         o.stage = prev;
         toast(oppErrorText(res.data && res.data.error), "error");
-      } else if (stage === "ganado" && prev !== "ganado") {
-        toastWon("Movida a " + STAGE_LABELS[stage] + ".", o.id);
       } else {
         toast("Movida a " + STAGE_LABELS[stage] + ".", "success");
       }
@@ -1363,7 +1361,6 @@
       lostReason: document.getElementById("op-lost").value,
     };
     if (currentUser.role !== "sales") fields.owner = document.getElementById("op-owner").value || null;
-    var wasWon = currentOpp.stage === "ganado";
     api("/api/admin/crm?r=opp", { method: "PATCH", body: JSON.stringify(fields) }).then(function (res) {
       btn.disabled = false;
       if (!res.ok) {
@@ -1374,10 +1371,8 @@
       loadPipeline();
       loadOverview();
       // A newly won deal stays open so staff see payment + onboarding.
-      if (res.data.opp && res.data.opp.stage === "ganado") {
-        openOpp(res.data.opp.id);
-        if (!wasWon) toastWon("Movida a " + STAGE_LABELS.ganado + ".", res.data.opp.id);
-      } else hide(oppModal);
+      if (res.data.opp && res.data.opp.stage === "ganado") openOpp(res.data.opp.id);
+      else hide(oppModal);
     });
   });
 
@@ -3122,7 +3117,7 @@
   /* ------------------------------ Toasts -------------------------------- */
   // Short confirmation or error, announced to screen readers; replaces
   // window.alert for routine results.
-  function toast(message, kind, ms) {
+  function toast(message, kind) {
     var wrap = document.getElementById("mg-toasts");
     var el = document.createElement("div");
     el.className = "mg-toast mg-toast--" + (kind || "info");
@@ -3130,18 +3125,10 @@
     el.textContent = message;
     wrap.appendChild(el);
     requestAnimationFrame(function () { el.classList.add("is-in"); });
-    el.dismiss = function () {
+    setTimeout(function () {
       el.classList.remove("is-in");
       setTimeout(function () { el.remove(); }, 250);
-    };
-    setTimeout(el.dismiss, ms || (kind === "error" ? 6000 : 3200));
-    return el;
-  }
-  // A won deal: the mascot celebrates for a moment on top of the message.
-  function toastWon(message, oppId) {
-    var cheers = window.MGMascot && window.MGMascot.canCheer(oppId);
-    var el = toast(message, "success", cheers ? window.MGMascot.CHEER_MS : 0);
-    if (cheers) window.MGMascot.cheer(el, oppId);
+    }, kind === "error" ? 6000 : 3200);
   }
 
   /* ------------------------- Collapsible sidebar ------------------------ */
