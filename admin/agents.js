@@ -662,9 +662,9 @@
     });
   }
   /* Pinch zoom on phones and tablets. The browser redraws every layer of the
-     page at the zoomed size, and the office has dozens (robots, eyes, glass):
+     page at the zoomed size, and the blurred cards and glass are large ones:
      enough to run Safari out of memory, which blanks or reloads the page.
-     While zoomed, .ag-zoomed turns the office into a still picture. */
+     While zoomed, .ag-zoomed turns the blur off; the robots keep working. */
   var ZOOM_ON = 1.05;
   var touching = false; // a pinch is in progress
   function zoom() {
