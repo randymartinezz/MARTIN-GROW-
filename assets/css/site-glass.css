@@ -328,6 +328,16 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 .mg-site .next-version__cta { margin-top: 1.4rem; }
 @media (min-width: 768px) { .mg-site .panel--cta { padding-block: 4.5rem; } }
 
+/* The mascot stands on the panel's top edge and blinks now and then: the
+   second image is its visor with the eyes off, laid over the first. */
+.mg-site .mascot { position: relative; width: 5rem; margin: 0 auto -1px; }
+.mg-site .mascot::before { content: ""; position: absolute; inset: auto 4% -0.2rem; height: 0.5rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
+.mg-site .mascot img { position: relative; display: block; width: 100%; height: auto; }
+.mg-site .mascot .mascot__blink { position: absolute; left: 47.74%; top: 25.35%; width: 40.37%; opacity: 0; }
+@media (min-width: 768px) { .mg-site .mascot { width: 7rem; } }
+@media (prefers-reduced-motion: no-preference) { .mg-site .mascot__blink { animation: mascot-blink 6s linear infinite; } }
+@keyframes mascot-blink { 0%, 95.5%, 98.5%, 100% { opacity: 0; } 96.5%, 97.5% { opacity: 1; } }
+
 /* -------------------------------- Footer -------------------------- */
 .mg-site .site-footer { isolation: isolate; margin-top: 1rem; overflow: hidden; border-top: 1px solid var(--mg-glass-border); font-family: var(--mg-font); }
 /* The clip is already blurred, so no live filter runs over the video. */
