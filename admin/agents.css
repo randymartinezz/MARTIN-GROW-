@@ -274,9 +274,12 @@
   .ag-lit:not(.is-on) { display: none; }
 }
 
-/* Zoomed in with two fingers (see watchZoom in agents.js): no moving parts
-   and no blur, so the page is drawn as a few layers instead of dozens. */
-.ag-zoomed :is(.ag-part, .ag-eyes, .ag-eyes i) { animation: none; will-change: auto; }
+/* Zoomed in with two fingers (see watchZoom in agents.js): no blur, so the
+   cards and the glass need no layers of their own. The robots keep moving:
+   their pieces are small, and cost little memory even at full zoom. */
+/* Drawn after the rest of the page: otherwise everything below the office is
+   stacked over the moving robots, in one more page-sized layer. */
+.ag-zoomed .ag-stage { z-index: 1; }
 .ag-zoomed :is(.ag-bot, .ag-office__img, .ag-lit) { transition: none; }
 .ag-zoomed :is(.ag-glass, .admin-card) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
