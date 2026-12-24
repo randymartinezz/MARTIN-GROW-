@@ -17,6 +17,12 @@
       "destination": "/api/oauth/metadata?type=resource"
     }
   ],
+  "headers": [
+    {
+      "source": "/admin/office/:file*",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ],
   "functions": {
     "api/whatsapp-webhook.js": {
       "maxDuration": 60

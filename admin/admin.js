@@ -35,6 +35,8 @@
         hide(viewLogin);
         currentUser = res.data;
         enterDashboard();
+        // Once the first page has settled, get the agents' office ready.
+        if (window.MGAgents) setTimeout(window.MGAgents.warm, 2500);
       } else {
         show(viewLogin);
       }

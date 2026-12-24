@@ -32,7 +32,7 @@
 .ag-lit {
   position: absolute;
   inset: 0;
-  background: url("/admin/office/office.webp") center / 100% 100% no-repeat;
+  background: var(--ag-img) center / 100% 100% no-repeat;
   -webkit-mask: var(--ag-mask) center / 100% 100% no-repeat;
   mask: var(--ag-mask) center / 100% 100% no-repeat;
   opacity: 0;
@@ -41,6 +41,14 @@
   pointer-events: none;
 }
 .ag-lit.is-on { opacity: 1; }
+
+/* Until every piece is here, only the message shows (see reveal). */
+.ag-wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--adm-text-muted); font-size: 0.85rem; }
+.ag-wait[hidden] { display: none; }
+.ag-stage:not(.is-ready) :is(.ag-lit, .ag-glass, .ag-count) { display: none; }
+.ag-stage:not(.is-ready) :is(.ag-office__img, .ag-bot) { opacity: 0; }
+.ag-stage.is-ready :is(.ag-office__img, .ag-bot) { animation: ag-show 0.4s ease; }
+@keyframes ag-show { from { opacity: 0; } }
 
 /* ------------------------------- Robots ------------------------------ */
 /* Each one starts at a different point (--ag-at), so they never move in step. */
@@ -107,8 +115,7 @@
 }
 .ag-tag.is-on { opacity: 1; border-color: rgba(255, 255, 255, 0.6); }
 /* The desk already carries the name: the label gives the status. */
-.ag-tag b { display: none; }
-.ag-tag b, .ag-tag small { font: inherit; }
+.ag-tag small { font: inherit; }
 .ag-tag i { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
 .ag-tag[data-status="ready"] i { background: #7fdc9d; }
 .ag-tag[data-status="pending"] i { background: #f3bf5f; }
@@ -241,16 +248,12 @@
   .ag-panel.admin-card { position: fixed; top: 0.75rem; right: 0.75rem; bottom: 0.75rem; z-index: 66; width: min(30rem, calc(100vw - 1.5rem)); background: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.86); }
 }
 
-/* Phones: the office uses the full width, with the names as labels. */
+/* Phones: the office uses the full width, with its own render. */
 @media (max-width: 640px) {
   /* The render has empty margins: zoom past them, without a sideways scroll. */
   .ag-office { margin: 0 -0.9rem 0.4rem; overflow: hidden; overflow: clip; }
   .ag-stage { width: 113%; margin: -2% 0 0 -9%; }
-/* The rendered names are too small here: a label with the same white neon
-     covers each nameplate, at its angle. */
-  .ag-tag { left: var(--plate-x); top: var(--plate-y); justify-content: center; box-sizing: border-box; width: 17.6%; height: 9.6%; padding: 0; transform: translate(-50%, -50%) skewY(-6.4deg); border: 1.5px solid #fff; border-radius: 0.35rem; background: #15120f; box-shadow: 0 0 0.4rem rgba(255, 255, 255, 0.65); font-size: 0.56rem; line-height: 1.1; text-align: center; white-space: normal; opacity: 1; }
-  .ag-tag b { display: inline; }
-  .ag-tag small, .ag-tag i { display: none; }
+  .ag-tag { display: none; } /* a tap opens the agent */
   .ag-count { min-width: 1.15rem; height: 1.15rem; padding: 0 0.2rem; font-size: 0.62rem; line-height: calc(1.15rem - 3px); }
   .ag-stats { gap: 0.6rem; }
   .ag-stats > div { padding: 0.75rem 0.65rem; }
