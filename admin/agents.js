@@ -21,7 +21,7 @@
   // Geometry of the render, in percentages of the office image. box: hotspot;
   // shape: its outline; tag and plate: where its label goes
   // (below the desk, or over the nameplate on phones); head and arms: x, y, width, height and the point they
-  // turn around; eyes: inside the head.
+  // turn around; eyes: inside the head; near: the part its close-up covers.
   var AGENTS = [
     {
       key: "sales", name: "Sales Agent", role: "Prospecting & Sales Intelligence", platform: "astra",
@@ -119,21 +119,25 @@
   ];
   var GEOMETRY = {
     sales: {
+      near: [27.23, 34.01, 30, 56],
       box: [35.5, 43.1, 25.44, 38.53], tag: [48.22, 82.43], plate: [49.67, 72.21],
       head: [38.39, 43.01, 7.67, 11.56, 49.76, 88.73], arml: [37.06, 55.91, 6.61, 6.99, 36.37, 25.6], armr: [44.61, 53.85, 3.89, 8.15, 14.47, 24.8], eyes: [[55.51, 66.82, 9.1, 14.93], [83.9, 60.02, 7.28, 15.03]],
       shape: "0% 53%, 7% 9%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 61%, 99% 78%, 19% 99%, 15% 100%, 12% 99%, 5% 88%, 2% 83%, 1% 76%, 0% 63%, 0% 56%",
     },
     business: {
+      near: [52.03, 19.76, 30, 56],
       box: [60.94, 28.94, 23.22, 34.77], tag: [72.56, 64.51], plate: [74.06, 55.35],
       head: [63.5, 28.76, 7.06, 10.66, 46.9, 89.78], arml: [62.22, 40.68, 6.28, 6.27, 33.51, 26.99], armr: [69.28, 38.98, 3.11, 7.17, 1.26, 26.07], eyes: [[51.9, 66.05, 9.04, 14.91], [81.04, 62.2, 7.47, 14.98]],
       shape: "0% 74%, 0% 64%, 0% 56%, 5% 11%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 60%, 98% 78%, 93% 82%, 20% 99%, 15% 99%, 12% 96%, 0% 84%",
     },
     content: {
+      near: [7.66, 20.39, 30, 56],
       box: [16.33, 29.48, 22.5, 34.95], tag: [27.58, 65.23], plate: [29.28, 56.04],
       head: [19.11, 29.39, 7.11, 10.66, 51.83, 89.66], arml: [17.94, 41.4, 5.89, 6.18, 39.34, 25.99], armr: [24.83, 39.61, 3.83, 7.17, 22.27, 25.95], eyes: [[54.16, 65.05, 9.13, 14.96], [82.64, 58.16, 7.4, 15.04]],
       shape: "0% 53%, 9% 10%, 20% 3%, 22% 1%, 27% 0%, 31% 0%, 89% 14%, 100% 46%, 95% 76%, 94% 80%, 20% 98%, 15% 99%, 9% 95%, 5% 88%, 2% 83%, 1% 74%, 0% 55%",
     },
     video: {
+      near: [33.02, 9.19, 30, 56],
       box: [42.39, 18.28, 20.17, 31.81], tag: [52.47, 50.89], plate: [54.38, 42.72],
       head: [44.72, 18.19, 6.61, 9.86, 49.01, 90.62], arml: [43.61, 29.3, 5.67, 5.73, 35.79, 27.22], armr: [50.06, 27.87, 3.22, 6.36, 11.96, 26.34], eyes: [[52.67, 63.85, 8.94, 15.16], [81.21, 59.06, 7.32, 15.21]],
       shape: "0% 54%, 7% 12%, 20% 2%, 23% 1%, 30% 0%, 91% 15%, 99% 48%, 100% 83%, 22% 99%, 17% 100%, 1% 78%, 0% 67%",
@@ -263,6 +267,15 @@
       AGENTS.reduce(function (list, a) { return list.concat(a.key + "-head", a.key + "-arml", a.key + "-armr"); }, [])
     ).forEach(function (name) { new Image().src = office(name); });
   }
+  // A robot's close-up: its surroundings and its moving parts in high
+  // resolution, laid over the office while the camera is near (see visit).
+  function nearName(key) { return "near-" + key + (window.matchMedia(PHONE).matches ? "" : "-wide"); }
+  function warmNear() {
+    if (navigator.connection && navigator.connection.saveData) return;
+    AGENTS.forEach(function (a) {
+      [nearName(a.key), "near-" + a.key + "-head", "near-" + a.key + "-arml", "near-" + a.key + "-armr"].forEach(function (name) { new Image().src = office(name); });
+    });
+  }
   // The office appears complete: a robot is never seen without its head.
   function reveal() {
     var stage = $(".ag-stage"), img = $(".ag-office__img");
@@ -271,6 +284,7 @@
       if (--left > 0) return;
       stage.classList.add("is-ready");
       $(".ag-wait").hidden = true;
+      warmNear();
     };
     parts.forEach(function (el) {
       if (el.complete) return done();
@@ -327,7 +341,8 @@
     panel = $(".ag-panel");
     all("[data-agent]").forEach(function (b) {
       var key = b.getAttribute("data-agent");
-      b.addEventListener("click", function () { if (select(key)) opener = b; });
+      var open = function () { if (select(key)) opener = b; };
+      b.addEventListener("click", b.classList.contains("ag-spot") ? function () { visit(key, open); } : open);
       ["pointerenter", "focus"].forEach(function (t) { b.addEventListener(t, function () { light(key); }); });
       ["pointerleave", "blur"].forEach(function (t) { b.addEventListener(t, function () { light(null); }); });
     });
@@ -533,6 +548,76 @@
     focusTitle();
     return true;
   }
+
+  /* Tapping a robot: the camera moves in on it, alone in the light, moves back
+     and then its panel opens (then). A tap or a key skips to the panel. It is
+     a copy of the office over the page, so nothing on the page moves. */
+  var VISIT_MS = 1500;
+  var endVisit = null; // removes the copy while the camera is moving
+  function visit(key, then) {
+    var stage = $(".ag-stage"), view = window.visualViewport;
+    if (endVisit) return;
+    if (key === current || editing || !stage.animate || !stage.classList.contains("is-ready") ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches || (view && view.scale > ZOOM_ON)) return then();
+    var from = stage.getBoundingClientRect(), head = GEOMETRY[key].head;
+    var W = window.innerWidth, H = window.innerHeight;
+    var cam = document.createElement("div"), copy = stage.cloneNode(true);
+    cam.className = "ag-cam";
+    cam.setAttribute("aria-hidden", "true");
+    copy.classList.remove("has-lit");
+    Array.prototype.forEach.call(copy.querySelectorAll(".ag-spot, .ag-tag, .ag-lit, .ag-wait"), function (el) { el.remove(); });
+    // The head ends up about a third of a phone's width, over the middle.
+    // The copy is laid out at that size and starts reduced to the size of the
+    // page, so the close-up is always drawn at full sharpness.
+    var scale = Math.max(1.5, Math.min(W * 0.32, H * 0.24) / (from.width * head[2] / 100));
+    var x = from.width * (head[0] + head[2] / 2) / 100, y = from.height * (head[1] + head[3]) / 100;
+    var left = W / 2 - x * scale, top = H * 0.42 - y * scale;
+    copy.style.cssText += ";left:" + left + "px;top:" + top + "px;width:" + from.width * scale + "px;--ag-near:" + scale;
+    var far = "translate(" + (from.left - left) + "px," + (from.top - top) + "px) scale(" + 1 / scale + ")";
+    var hd = new Image();
+    hd.className = "ag-near";
+    hd.alt = "";
+    hd.style.cssText = place(GEOMETRY[key].near);
+    hd.src = office(nearName(key));
+    copy.querySelector("picture").after(hd);
+    ["head", "arml", "armr"].forEach(function (name) { copy.querySelector('[data-bot="' + key + '"] .ag-' + name + " img").src = office("near-" + key + "-" + name); });
+    cam.appendChild(copy);
+    document.body.appendChild(cam);
+    // The copy continues each robot's movement where the page has it.
+    var moves = function (el) { return el.getAnimations({ subtree: true }).filter(function (a) { return /^ag-(look|gaze|type|blink)$/.test(a.animationName); }); };
+    var now = moves(stage);
+    moves(copy).forEach(function (a, i) { if (now[i]) a.currentTime = now[i].currentTime; });
+
+    var ease = "cubic-bezier(0.35, 0, 0.15, 1)";
+    var play = function (el, prop, away, close, pseudo) {
+      var frame = function (value, offset) { var f = { offset: offset, easing: ease }; f[prop] = value; return f; };
+      return el.animate([frame(away, 0), frame(close, 0.36), frame(close, 0.66), frame(away, 1)], { duration: VISIT_MS, fill: "both", pseudoElement: pseudo });
+    };
+    var over = false;
+    var end = endVisit = function () {
+      over = true;
+      endVisit = null;
+      document.removeEventListener("keydown", skip, true);
+      window.removeEventListener("resize", finish);
+      stage.style.visibility = "";
+      cam.remove();
+    };
+    var finish = function () { if (!over) { end(); then(); } };
+    var skip = function (e) { e.preventDefault(); e.stopPropagation(); finish(); };
+    cam.addEventListener("click", finish);
+    document.addEventListener("keydown", skip, true);
+    window.addEventListener("resize", finish);
+    // Starts once the copy can be painted, so the office never flickers.
+    var ready = Promise.all(Array.prototype.map.call(copy.querySelectorAll("img"), function (img) { return img.decode().catch(function () {}); }));
+    Promise.race([ready, new Promise(function (go) { setTimeout(go, 600); })]).then(function () {
+      if (over) return;
+      stage.style.visibility = "hidden";
+      cam.classList.add("is-on");
+      play(cam, "opacity", 0, 1, "::before");
+      play(cam, "opacity", 0, 1, "::after");
+      play(copy, "transform", far, "none").onfinish = finish;
+    });
+  }
   function focusTitle() { panel.querySelector("#ag-title").focus({ preventScroll: true }); }
   function close() {
     if (!current || !release()) return;
@@ -710,7 +795,10 @@
     else if (current) setTimeout(function () { if (!root.hidden) { setHash(); setModal(); } });
   }
   // Another page was opened: an unsaved text stays here until the return.
-  function leave() { document.documentElement.classList.remove("ag-lock", "ag-zoomed"); }
+  function leave() {
+    if (endVisit) endVisit();
+    document.documentElement.classList.remove("ag-lock", "ag-zoomed");
+  }
 
   /* A lead's record: its tasks, with the results to read. query: "prospect=<id>"
      or "contact=<id>". The box stays hidden when there are none. */
