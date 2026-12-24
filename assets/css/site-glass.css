@@ -388,6 +388,16 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 }
 @keyframes hero-rise { from { transform: translateY(14px); } }
 
+/* ---------------------------- Pinch zoom --------------------------- */
+/* Set by main.js while the page is zoomed in: fewer and lighter layers, so
+   iOS does not run out of memory. A plain dark tint stands in for the blur. */
+.is-zoomed .mg-site *, .is-zoomed .mg-site *::before, .is-zoomed .mg-site *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; will-change: auto !important; }
+.is-zoomed .mg-site .glass, .is-zoomed .mg-site .hero-card { background-color: rgba(24, 22, 20, 0.45); }
+.is-zoomed .mg-site .site-header::before { background-color: rgba(60, 58, 56, 0.88); }
+.is-zoomed .video-float { background-color: rgba(24, 22, 20, 0.88); }
+.is-zoomed .hero__slide { transform: none; backface-visibility: visible; }
+.is-zoomed .hero__slide:not(.is-active) { visibility: hidden; }
+
 /* --------------------- Progressive enhancement -------------------- */
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .mg-site .glass, .mg-site .site-header, .mg-site .hero-card { background: var(--mg-glass-fallback); }

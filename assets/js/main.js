@@ -72,6 +72,16 @@
     }, HOLD_MS);
   })();
 
+  /* --------------------------- Pinch zoom -------------------------- */
+  // Zoomed in, iOS redraws every layer at the zoomed size and closes the
+  // tab when they no longer fit in memory. The class lets the CSS drop the
+  // glass blur and the hidden photos until the page is back at 1:1.
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", function () {
+      document.documentElement.classList.toggle("is-zoomed", window.visualViewport.scale > 1.02);
+    });
+  }
+
   /* ----------------------------- Accordion ------------------------ */
   var triggers = document.querySelectorAll(".accordion__trigger");
   triggers.forEach(function (btn) {
