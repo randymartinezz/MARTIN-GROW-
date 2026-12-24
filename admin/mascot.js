@@ -17,6 +17,17 @@
 
   var START_MS = 900;        // after the figures are on screen
   var SEATED_FRAME_MS = 1000 / 30;
+  // What the canvas shows, in the character's units: the seated figure and
+  // its jump, without the room the website keeps for the parachute.
+  var FRAME = { left: -5, right: 5, bottom: -2.4, top: 13 };
+  var MAX_PIXELS = 1000000;  // of the canvas, however far the page is zoomed
+  var LITE_PIXELS = 150000;  // after the device has run out of graphics memory
+
+  /* Canvas pixels per CSS pixel: finer than the screen, so thin seams and
+     cords come out smooth, and following the pinch zoom up to a limit. */
+  function sharpness(density, zoom, width, height, most) {
+    return Math.min(Math.max(2, density * 1.5) * Math.max(1, zoom), Math.sqrt(most / (width * height)));
+  }
 
   /* A place to sit. edges: top edges, in order of preference; taken: what
      must stay uncovered (text, buttons, other cards); m: the figure's width;
@@ -37,7 +48,7 @@
     return null;
   }
 
-  if (typeof module === "object" && module.exports) { module.exports = { pickSeat: pickSeat }; return; }
+  if (typeof module === "object" && module.exports) { module.exports = { pickSeat: pickSeat, sharpness: sharpness, MAX_PIXELS: MAX_PIXELS }; return; }
 
   var here = false;          // Resumen is the open page
   var hero = null;
@@ -48,6 +59,9 @@
   var timer = 0;
   var frameId = 0;
   var last = 0;
+  var watcher = null;
+  var ratio = 0;
+  var losses = 0;            // times the device took the graphics memory back
 
   var webgl = null;
   function able() {
@@ -73,7 +87,7 @@
   function all(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
 
   function findSeat() {
-    var m = (root.innerWidth <= 680 ? 2.6 : 2.9) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    var m = (document.documentElement.clientWidth <= 680 ? 2.6 : 2.9) * parseFloat(getComputedStyle(document.documentElement).fontSize);
     var page = document.querySelector('[data-page="overview"]');
     var period = page.querySelector(".mg-period");
     var cards = all(".mg-kpi", page);
@@ -102,8 +116,19 @@
     holder.style.left = (seat.x - p.left).toFixed(1) + "px";
     holder.style.top = (seat.y - p.top).toFixed(1) + "px";
     if (holder.parentNode !== page) page.appendChild(holder);
-    hero.size(canvas.offsetWidth, Math.min(root.devicePixelRatio || 1, 2));
+    fit();
     return true;
+  }
+
+  /* Sizes the drawing for the screen and the current zoom. */
+  function fit() {
+    var w = canvas.offsetWidth, h = canvas.offsetHeight;
+    var zoom = root.visualViewport ? root.visualViewport.scale : 1;
+    var next = sharpness(root.devicePixelRatio || 1, zoom, w, h, losses ? LITE_PIXELS : MAX_PIXELS);
+    if (Math.abs(next - ratio) < 0.05 && canvas.width === Math.floor(w * ratio)) return;
+    ratio = next;
+    hero.renderer.setPixelRatio(ratio);
+    hero.renderer.setSize(w, h, false);
   }
 
   function load() {
@@ -113,19 +138,30 @@
     holder.setAttribute("aria-hidden", "true");
     canvas = document.createElement("canvas");
     holder.appendChild(canvas);
-    canvas.addEventListener("webglcontextlost", function () { drop(); });
+    canvas.addEventListener("webglcontextlost", function () {
+      // Too little memory, or a long time in the background: come back once
+      // or twice, drawn smaller.
+      drop();
+      losses++;
+      if (here && losses < 3) timer = root.setTimeout(function () { start(0); }, 1500);
+    });
     loading = import("/assets/js/mascot-3d.js").then(function (mod) {
       return mod.Mascot.load(canvas, "/assets/models/");
     }).then(function (h) {
       hero = h;
-      new IntersectionObserver(function (list) { inView = list[list.length - 1].isIntersecting; wake(); }, { rootMargin: "40px" }).observe(canvas);
+      ratio = 0;
+      Object.assign(hero.camera, FRAME).updateProjectionMatrix();
+      watcher = new IntersectionObserver(function (list) { inView = list[list.length - 1].isIntersecting; wake(); }, { rootMargin: "40px" });
+      watcher.observe(canvas);
     });
     loading.catch(drop); // the next visit to Resumen tries again
     return loading;
   }
   function drop() {
     if (holder) holder.remove();
-    hero = loading = null;
+    if (watcher) watcher.disconnect();
+    if (hero) hero.renderer.dispose();
+    hero = loading = watcher = null;
   }
 
   function awake() {
@@ -151,6 +187,7 @@
   /* Waits until the figures are in, so the card no longer changes. */
   function start(tries) {
     if (!here) return;
+    if (document.hidden) { timer = root.setTimeout(function () { start(tries); }, 1000); return; }
     if (tries < 20 && document.querySelector('[data-page="overview"] .is-loading')) {
       timer = root.setTimeout(function () { start(tries + 1); }, 400);
       return;
@@ -187,6 +224,12 @@
     resized = root.setTimeout(function () { if (here && hero && hero.playing !== "wait" && place()) { hero.draw(); wake(); } }, 200);
   }
   root.addEventListener("resize", moved);
+  // Once the fingers stop, and never during the pinch.
+  var pinched = 0;
+  if (root.visualViewport) root.visualViewport.addEventListener("resize", function () {
+    root.clearTimeout(pinched);
+    pinched = root.setTimeout(function () { if (here && hero && holder.isConnected) { fit(); hero.draw(); wake(); } }, 250);
+  });
   // The menu collapses, or the cards change height.
   var sizes = new ResizeObserver(moved);
   all(".mg-page-head, .mg-kpis").forEach(function (el) { sizes.observe(el); });
