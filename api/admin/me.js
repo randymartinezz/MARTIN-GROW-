@@ -5,7 +5,8 @@
 
    GET    username, role, profile (displayName, email, avatar), the store
           label, and for owner/manager which integrations are configured
-          (booleans only: never a key, token or address).
+          (booleans only: never a key, token or address). The panel calls
+          it on every load, so it also renews the session.
    PATCH  { nightMode: { on, intensity 0-100 } }  the caller's own
           display preference, stored on their account
    PATCH  { displayName?, email?, avatar? }  edits only the caller's own
@@ -84,6 +85,7 @@ module.exports = async (req, res) => {
     // Which parts of Finanzas this account may open (booleans only).
     const f = fin.access(user);
     out.finance = { any: !!f.any, owner: !!f.owner, ver: !!f.ver, gastos: !!f.gastos, ingresos: !!f.ingresos, proyecciones: !!f.proyecciones, planificar: !!f.planificar };
+    await auth.renewSession(req, res);
     res.status(200).json(out);
     return;
   }

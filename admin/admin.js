@@ -28,8 +28,18 @@
   function hide(el) { if (el) el.hidden = true; }
 
   /* ------------------------------- Auth ------------------------------- */
-  function checkSession() {
-    api("/api/admin/me").then(function (res) {
+  // Only a 401 means "signed out". A dropped connection or a server error
+  // keeps the loading screen and tries again, instead of asking for the
+  // password while the session is still valid.
+  function retrySession(attempt) {
+    if (attempt >= 2) viewLoading.textContent = "Sin conexión con el servidor. Reintentando…";
+    show(viewLoading);
+    setTimeout(function () { checkSession(attempt + 1); }, Math.min(1000 * Math.pow(2, attempt), 15000));
+  }
+  function checkSession(attempt) {
+    attempt = attempt || 0;
+    api("/api/admin/me").catch(function () { return { ok: false, status: 0 }; }).then(function (res) {
+      if (!res.ok && res.status !== 401) { retrySession(attempt); return; }
       hide(viewLoading);
       if (res.ok) {
         hide(viewLogin);
