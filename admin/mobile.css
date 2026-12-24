@@ -31,6 +31,18 @@
   }
   .mg-sidebar.is-open { visibility: visible; transition: transform 0.25s ease; }
   .mg-sidebar__brand { padding-right: 3.5rem; }
+  /* Almost opaque already: blurring the whole page behind it while it
+     slides is the slowest thing a phone draws here, and barely shows. */
+  .mg-sidebar.admin-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 55%), rgba(24, 22, 20, 0.98);
+  }
+  /* More modules below: the list fades out instead of ending in a clean cut. */
+  .mg-nav.has-more {
+    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 3.5rem), transparent);
+    mask-image: linear-gradient(180deg, #000 calc(100% - 3.5rem), transparent);
+  }
   .mg-sidebar > .mg-sidebar__close { display: inline-flex; position: absolute; top: 0.85rem; right: 0.75rem; z-index: 3; }
 
   /* A single "1fr" column grows with its widest child and pushes the page

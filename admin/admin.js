@@ -12,12 +12,63 @@
     options = options || {};
     options.headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
     options.credentials = "same-origin";
+    if (options.method && options.method !== "GET") calWindows = []; // something changed: read meetings again
     return fetch(path, options).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         return { ok: r.ok, status: r.status, data: data };
       });
     });
   }
+
+  /* Meetings in a window. Resumen asks for the month twice (calendar and
+     KPI) and every answer costs several requests to Calendly, so a month
+     window asked for in the last few seconds is reused. */
+  var CAL_REUSE_MS = 10000;
+  var CAL_REUSE_MAX_SPAN = 45 * 86400000; // longer windows may hit the server's event limit
+  var calWindows = [];
+  function calendarEvents(start, end) {
+    var from = start.getTime(), to = end.getTime(), now = Date.now();
+    calWindows = calWindows.filter(function (w) { return now - w.at < CAL_REUSE_MS; });
+    var hit = calWindows.filter(function (w) { return w.from <= from && w.to >= to; })[0];
+    if (hit) {
+      return hit.promise.then(function (res) {
+        if (!res.ok) return res;
+        var events = (res.data.events || []).filter(function (ev) {
+          var t = Date.parse(ev.startTime);
+          return t >= from && t < to;
+        });
+        return { ok: true, status: res.status, data: Object.assign({}, res.data, { events: events }) };
+      });
+    }
+    var promise = api("/api/admin/calendar?start=" + encodeURIComponent(start.toISOString()) + "&end=" + encodeURIComponent(end.toISOString()));
+    if (to - from <= CAL_REUSE_MAX_SPAN) calWindows.push({ from: from, to: to, at: now, promise: promise });
+    return promise;
+  }
+
+  /* The browser never retries a CSS background that failed to download, so
+     one dropped connection left the panel without its photo until the next
+     reload. Load it here too and try again until it arrives. */
+  (function keepBackground() {
+    var landscape = window.matchMedia("(orientation: landscape)");
+    var run = 0;
+    function load(attempt, id) {
+      var src = "/assets/images/portal/portal-bg-office" + (landscape.matches ? "-wide" : "") + ".webp" + (attempt ? "?r=" + attempt : "");
+      var img = new Image();
+      img.onload = function () {
+        if (id === run) document.body.style.setProperty("--mg-bg-image-set", 'url("' + src + '")');
+      };
+      img.onerror = function () {
+        if (id === run && attempt < 6) setTimeout(function () { if (id === run) load(attempt + 1, id); }, 1000 * Math.pow(2, attempt));
+      };
+      img.src = src;
+    }
+    function start() {
+      document.body.style.removeProperty("--mg-bg-image-set");
+      load(0, ++run);
+    }
+    if (landscape.addEventListener) landscape.addEventListener("change", start);
+    start();
+  })();
 
   function show(el) {
     var wasHidden = el.hidden;
@@ -124,7 +175,16 @@
     scrim.hidden = !open;
     menuOpenBtn.setAttribute("aria-expanded", open ? "true" : "false");
     document.body.classList.toggle("mg-drawer-open", open);
+    if (open) navMore();
   }
+  // The module list scrolls on its own: fade its edge while there are more
+  // modules below, so the last ones are not taken for missing.
+  var navList = sidebar.querySelector(".mg-nav");
+  function navMore() {
+    navList.classList.toggle("has-more", navList.scrollHeight - navList.clientHeight - navList.scrollTop > 8);
+  }
+  navList.addEventListener("scroll", navMore, { passive: true });
+  window.addEventListener("resize", navMore);
   menuOpenBtn.addEventListener("click", function () { setDrawer(true); });
   scrim.addEventListener("click", function () { setDrawer(false); });
   document.getElementById("mg-menu-close").addEventListener("click", function () { setDrawer(false); menuOpenBtn.focus(); });
@@ -997,7 +1057,7 @@
       return;
     }
     var win = periodWindow(ovPeriod);
-    api("/api/admin/calendar?start=" + encodeURIComponent(win.start.toISOString()) + "&end=" + encodeURIComponent(win.end.toISOString())).then(function (res) {
+    calendarEvents(win.start, win.end).then(function (res) {
       if (!res.ok) { setKpi("ov-meetings", "—", "Calendario no disponible", "ov-meetings-note"); return; }
       var events = (res.data.events || []).filter(function (ev) { return ev.status !== "canceled"; });
       var now = Date.now();
@@ -2035,7 +2095,7 @@
         ? fmtDayLabel(win.start) + " – " + fmtDayLabel(addDays(win.end, -1))
         : MONTH_LABELS[calAnchor.getMonth()] + " " + calAnchor.getFullYear();
 
-    api("/api/admin/calendar?start=" + encodeURIComponent(win.start.toISOString()) + "&end=" + encodeURIComponent(win.end.toISOString()))
+    calendarEvents(win.start, win.end)
       .then(function (res) {
         calGridEvents = res.ok ? (res.data.events || []) : [];
         var note = document.getElementById("cal-note");

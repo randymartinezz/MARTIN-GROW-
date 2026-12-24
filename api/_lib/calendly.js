@@ -22,9 +22,16 @@ async function calendlyFetch(url, apiToken) {
   return data;
 }
 
+// The organization of a token never changes, so each server instance asks
+// for it once instead of before every calendar read. Only a real answer is
+// kept: a failure is asked again next time.
+const orgUris = new Map();
 async function getOrgUri(apiToken) {
+  if (orgUris.has(apiToken)) return orgUris.get(apiToken);
   const me = await calendlyFetch("https://api.calendly.com/users/me", apiToken);
-  return me.resource && me.resource.current_organization;
+  const uri = me.resource && me.resource.current_organization;
+  if (uri) orgUris.set(apiToken, uri);
+  return uri;
 }
 
 function meetUrlFromLocation(location) {
