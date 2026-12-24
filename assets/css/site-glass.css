@@ -168,72 +168,21 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   .mg-site .hero-card__text { font-size: 0.68rem; }
 }
 
-/* The mascot peeks over the AI Systems card, ducks, jumps and sits on its
-   edge. --m is its width and every length follows from it; the box ends at
-   the card's edge, where the hem rests. The rules below are the final, seated
-   pose, and the animation only leads up to it. While it is behind the card,
-   the stage is cut at the edge, so nothing shows through the glass.
-   Mirrored, to look toward the headline. */
+/* The mascot. --m is its width; mascot-trip.js replaces the two pictures
+   with one 3D character that climbs onto the AI Systems card, sits on its
+   edge, floats down the page under a parachute and lands on the closing
+   panel. Without JavaScript, WebGL or motion, the pictures stay. */
 .mg-site .hero-card--accent { overflow: visible; }
-.mg-site .hero-sit { --m: 3.3rem; position: absolute; right: 0.8rem; bottom: 100%; width: var(--m); height: calc(var(--m) * 1.41); transform: scaleX(-1); pointer-events: none; }
-.mg-site .hero-sit::before { content: ""; position: absolute; inset: auto 12% -0.12rem; height: 0.3rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
-.mg-site .hero-sit__stage, .mg-site .hero-sit__figure { position: absolute; inset: 0; }
-.mg-site .hero-sit__figure { transform-origin: 50% 100%; }
-.mg-site .hero-sit img { position: absolute; display: block; height: auto; }
-.mg-site .hero-sit .hero-sit__body { inset: 0 auto auto 0; width: 100%; }
-.mg-site .hero-sit .mascot__blink { top: 29.94%; }
-.mg-site .hero-sit .hero-sit__leg { left: 17%; top: 91%; width: 32%; transform: rotate(4deg); transform-origin: 50% 20%; }
-.mg-site .hero-sit .hero-sit__leg--b { left: 51.3%; width: 33.4%; transform: rotate(-4deg); }
-.mg-site .hero-sit .hero-sit__hand { bottom: calc(var(--m) * -0.07); left: 0; width: 17%; opacity: 0; }
-.mg-site .hero-sit .hero-sit__hand--far { left: auto; right: 0; }
+.mg-site .hero-sit { --m: 3.3rem; position: absolute; right: 0.8rem; bottom: 100%; width: var(--m); height: 0; pointer-events: none; }
+.mg-site .hero-sit img { position: absolute; left: 50%; bottom: calc(var(--m) * -0.233); display: block; width: calc(var(--m) * 1.167); max-width: none; height: auto; margin-left: calc(var(--m) * -0.583); }
 @media (max-width: 767px) { .mg-site .hero__cards { margin-top: clamp(3.9rem, 11svh, 5.4rem); } }
+.mascot-fly { position: fixed; inset: 0 auto auto 0; z-index: 40; width: 0; height: 0; pointer-events: none; will-change: transform; }
+/* The canvas frame is 18 x 23 units and the figure 6 wide; the frame's
+   origin, 2.4 units up from the bottom, sits on the holder's lower edge. */
+.mascot-3d { position: absolute; left: 50%; bottom: calc(var(--m) * -0.4); display: block; width: calc(var(--m) * 3); max-width: none; height: calc(var(--m) * 23 / 6); margin-left: calc(var(--m) * -1.5); pointer-events: none; }
+.mascot-live .hero-sit img, .mascot-live .mascot img, .mascot-live .mascot::before { visibility: hidden; }
+.mascot-live .mascot.is-here::before { visibility: visible; }
 @media (min-width: 768px) { .mg-site .hero-sit { --m: 6rem; right: 3.4rem; } }
-@media (prefers-reduced-motion: no-preference) {
-  .mg-site .hero-sit__figure { animation: sit-move 3.6s linear 1.2s backwards; }
-  .mg-site .hero-sit__stage { animation: sit-cut 3.6s step-end 1.2s backwards; }
-  .mg-site .hero-sit::before { animation: sit-shadow 3.6s linear 1.2s backwards; }
-  .mg-site .hero-sit__hand { animation: sit-hands 3.6s linear 1.2s backwards; }
-  .mg-site .hero-sit__leg { animation: sit-swing 2.8s ease-in-out 4.8s infinite alternate; }
-  .mg-site .hero-sit__leg--b { animation-name: sit-swing-b; }
-}
-@keyframes sit-move {
-  0%, 14% { transform: translateY(104%); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
-  36%, 57% { transform: translateY(50%); animation-timing-function: ease-in-out; }
-  67% { transform: translateY(92%); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
-  79% { transform: translateY(-27%) scale(0.97, 1.04); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
-  87% { transform: none; animation-timing-function: ease-out; }
-  90% { transform: scale(1.05, 0.93); animation-timing-function: ease-in-out; }
-  95% { transform: scale(0.985, 1.015); }
-  100% { transform: none; }
-}
-/* Cut at the edge until the top of the jump. */
-@keyframes sit-cut { 0% { clip-path: inset(-80% -30% 1px); } 79%, 100% { clip-path: inset(-80% -30% -40%); } }
-@keyframes sit-shadow { 0%, 81% { opacity: 0; } 88%, 100% { opacity: 1; } }
-@keyframes sit-hands {
-  0% { opacity: 0; transform: translateY(45%); }
-  8%, 64% { opacity: 1; transform: none; }
-  69%, 100% { opacity: 0; transform: translateY(45%); }
-}
-@keyframes sit-swing { from { transform: rotate(5deg); } to { transform: rotate(-3deg); } }
-@keyframes sit-swing-b { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
-
-/* The parachute trip between the hero and the closing panel; main.js moves
-   it. Below the nav, the video window and WhatsApp, and never clickable. */
-.mg-site .hero-sit.is-gone { visibility: hidden; }
-.mg-site .mascot.is-away { visibility: hidden; }
-.mascot-fly { position: fixed; inset: 0 auto auto 0; z-index: 40; width: 5rem; pointer-events: none; will-change: transform; transform-origin: 0 0; }
-.mascot-fly[hidden] { display: none; }
-.mascot-fly img, .mascot-fly svg { position: absolute; display: block; height: auto; }
-.mascot-fly__sway { position: relative; aspect-ratio: 381 / 640; transform-origin: 50% -70%; }
-.mascot-fly__chute { position: absolute; inset: 0; transform-origin: 50% 40%; }
-.mascot-fly__chute img { left: -55%; top: -98.2%; width: 210%; max-width: none; }
-.mascot-fly__chute svg { left: -60%; top: -40%; width: 220%; overflow: visible; fill: none; stroke: rgba(255, 255, 255, 0.72); stroke-width: 1.1; }
-.mascot-fly__body { position: absolute; inset: 0; }
-.mascot-fly__body img { inset: 0 auto auto 0; width: 100%; }
-@media (min-width: 768px) { .mascot-fly { width: 7rem; } }
-.mg-site .mascot.is-landed img { transform-origin: 50% 100%; }
-@media (prefers-reduced-motion: no-preference) { .mg-site .mascot.is-landed > img:first-child { animation: mascot-land 0.5s ease-out; } }
-@keyframes mascot-land { 25% { transform: scale(1.06, 0.92); } 60% { transform: scale(0.985, 1.02); } }
 
 /* -------------------------- Section frame ------------------------- */
 /* Text set straight on the photo, without glass behind it. */
@@ -395,15 +344,12 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
 .mg-site .next-version__cta { margin-top: 1.4rem; }
 @media (min-width: 768px) { .mg-site .panel--cta { padding-block: 4.5rem; } }
 
-/* The mascot stands on the panel's top edge and blinks now and then: the
-   second image is its visor with the eyes off, laid over the first. */
-.mg-site .mascot { position: relative; width: 5rem; margin: 0 auto -1px; }
+/* The mascot's landing place, on the panel's top edge. */
+.mg-site .mascot { --m: 5rem; position: relative; width: var(--m); margin: 0 auto -1px; }
 .mg-site .mascot::before { content: ""; position: absolute; inset: auto 4% -0.2rem; height: 0.5rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
 .mg-site .mascot img { position: relative; display: block; width: 100%; height: auto; }
-.mg-site .mascot .mascot__blink, .mg-site .hero-sit .mascot__blink { position: absolute; left: 47.74%; top: 25.35%; width: 40.37%; opacity: 0; }
-@media (min-width: 768px) { .mg-site .mascot { width: 7rem; } }
-@media (prefers-reduced-motion: no-preference) { .mg-site .mascot__blink { animation: mascot-blink 6s linear infinite; } }
-@keyframes mascot-blink { 0%, 95.5%, 98.5%, 100% { opacity: 0; } 96.5%, 97.5% { opacity: 1; } }
+.mascot-fly { --m: 5rem; }
+@media (min-width: 768px) { .mg-site .mascot, .mascot-fly { --m: 7rem; } }
 
 /* -------------------------------- Footer -------------------------- */
 .mg-site .site-footer { isolation: isolate; margin-top: 1rem; overflow: hidden; border-top: 1px solid var(--mg-glass-border); font-family: var(--mg-font); }

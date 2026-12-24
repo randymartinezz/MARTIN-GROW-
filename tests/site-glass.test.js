@@ -39,9 +39,11 @@ test("the CRM and the client portal do not load the website's glass layer", () =
   for (const page of ["admin/index.html", "admin/setup.html", "client/index.html"]) assert.ok(!read(page).includes("site-glass"), page);
 });
 
-test("the mascot's trip: its images exist and it starts from a complete page", () => {
-  const js = read("assets/js/main.js");
-  for (const [, file] of js.matchAll(/dir \+ '([\w-]+\.webp)/g)) assert.ok(fs.existsSync(path.join(root, "assets/images/site", file)), file);
+test("the mascot: pictures for everyone, one 3D character where it can run", () => {
   assert.equal((html.match(/class="hero-sit"/g) || []).length, 1);
-  assert.equal((html.match(/class="mascot"/g) || []).length, 1); // is-away is added by main.js only
+  assert.equal((html.match(/class="mascot"/g) || []).length, 1);
+  // The hiding class is only ever added by the script that replaces them.
+  assert.ok(!/<html[^>]*mascot-live/.test(html));
+  assert.ok(html.includes('src="assets/js/mascot-trip.js" type="module"'));
+  for (const file of ["assets/js/mascot-3d.js", "assets/vendor/three-mascot.min.js", "assets/models/mascot.glb"]) assert.ok(fs.existsSync(path.join(root, file)), file);
 });
