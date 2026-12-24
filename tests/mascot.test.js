@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
-const { pickSeat } = require("../admin/mascot.js");
+const { pickSeat, sharpness, MAX_PIXELS } = require("../admin/mascot.js");
 const html = read("admin/index.html");
 const js = read("admin/mascot.js");
 const css = read("admin/mascot.css");
@@ -46,4 +46,12 @@ test("the 3D code is not part of the page's first load, and it never takes a cli
   assert.match(css, /\.mg-mascot canvas \{[^}]*pointer-events: none/);
   assert.match(js, /aria-hidden/);
   assert.match(js, /prefers-reduced-motion: reduce/);
+});
+
+test("it is drawn finer than the screen, follows the zoom and stays within its memory limit", () => {
+  const w = 69, h = 107;
+  assert.equal(sharpness(3, 1, w, h, MAX_PIXELS), 4.5);
+  assert.equal(sharpness(1, 1, w, h, MAX_PIXELS), 2);
+  assert.ok(sharpness(3, 2, w, h, MAX_PIXELS) >= 6);
+  for (const zoom of [3, 5, 10]) assert.ok(sharpness(3, zoom, w, h, MAX_PIXELS) ** 2 * w * h <= MAX_PIXELS + 1);
 });
