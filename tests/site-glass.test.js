@@ -38,3 +38,10 @@ test("one video only, closed until the first scroll, muted, with an X", () => {
 test("the CRM and the client portal do not load the website's glass layer", () => {
   for (const page of ["admin/index.html", "admin/setup.html", "client/index.html"]) assert.ok(!read(page).includes("site-glass"), page);
 });
+
+test("the mascot's trip: its images exist and it starts from a complete page", () => {
+  const js = read("assets/js/main.js");
+  for (const [, file] of js.matchAll(/dir \+ '([\w-]+\.webp)/g)) assert.ok(fs.existsSync(path.join(root, "assets/images/site", file)), file);
+  assert.equal((html.match(/class="hero-sit"/g) || []).length, 1);
+  assert.equal((html.match(/class="mascot"/g) || []).length, 1); // is-away is added by main.js only
+});
