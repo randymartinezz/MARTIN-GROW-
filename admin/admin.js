@@ -234,6 +234,7 @@
     if (page === "pipeline") { loadPipeline(); if (sub && /^o-[a-z0-9-]+$/i.test(sub)) openOpp(sub); }
     if (page === "tasks") loadTasks();
     if ((page === "astra" || page === "inbox") && window.MGSalesWhatsApp) window.MGSalesWhatsApp.load(page, sub, currentUser);
+    if (window.MGMascot) { if (page === "overview") window.MGMascot.enter(); else window.MGMascot.leave(); }
     if (window.MGAgents) { if (page === "agents") window.MGAgents.load(sub); else window.MGAgents.leave(); }
     if (page === "projects") loadClients();
     if (page === "clients") loadClientDirectory();

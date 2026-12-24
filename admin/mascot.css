@@ -1,0 +1,9 @@
+/* The mascot on Resumen (admin/mascot.js). --m is the figure's width. The
+   holder is a point on the top edge of the card it sits on; clicks always go
+   through it. */
+.mg-main [data-page="overview"] { position: relative; }
+.mg-mascot { --m: 2.9rem; position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; }
+/* The canvas frame is 18 x 23 units and the figure 6 wide; the frame's
+   origin, 2.4 units up from the bottom, is the holder itself. */
+.mg-mascot canvas { position: absolute; left: calc(var(--m) * -1.5); bottom: calc(var(--m) * -0.4); display: block; width: calc(var(--m) * 3); max-width: none; height: calc(var(--m) * 23 / 6); pointer-events: none; }
+@media (max-width: 680px) { .mg-mascot { --m: 2.6rem; } }
