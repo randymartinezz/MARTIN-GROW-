@@ -661,11 +661,31 @@
       renderPanel();
     });
   }
+  /* Pinch zoom on phones and tablets. The browser redraws every layer of the
+     page at the zoomed size, and the office has dozens (robots, eyes, glass):
+     enough to run Safari out of memory, which blanks or reloads the page.
+     While zoomed, .ag-zoomed turns the office into a still picture. */
+  var ZOOM_ON = 1.05;
+  var touching = false; // a pinch is in progress
+  function zoom() {
+    var on = !root.hidden && (touching || window.visualViewport.scale > ZOOM_ON);
+    document.documentElement.classList.toggle("ag-zoomed", on);
+  }
+  function watchZoom() {
+    if (!window.visualViewport || !window.matchMedia("(any-pointer: coarse)").matches) return;
+    // From the second finger on: before the first enlarged frame is drawn.
+    document.addEventListener("touchstart", function (e) { if (e.touches.length > 1) { touching = true; zoom(); } }, { passive: true });
+    ["touchend", "touchcancel"].forEach(function (t) {
+      document.addEventListener(t, function (e) { if (touching && !e.touches.length) { touching = false; zoom(); } }, { passive: true });
+    });
+    window.visualViewport.addEventListener("resize", zoom);
+  }
   function load(key) {
     if (!root) {
       root = document.getElementById("view-agents");
       render();
       reveal();
+      watchZoom();
       panel.addEventListener("click", onPanelClick);
       panel.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -678,6 +698,7 @@
       window.addEventListener("beforeunload", function (e) { if (dirty()) e.preventDefault(); });
       sheet.addEventListener("change", setModal);
     }
+    if (window.visualViewport) zoom(); // back on this page, maybe still zoomed
     // An open editor keeps the revision it started from, so a save made
     // meanwhile by someone else is reported instead of overwritten.
     if (!editing) fetchAll();
@@ -689,7 +710,7 @@
     else if (current) setTimeout(function () { if (!root.hidden) { setHash(); setModal(); } });
   }
   // Another page was opened: an unsaved text stays here until the return.
-  function leave() { document.documentElement.classList.remove("ag-lock"); }
+  function leave() { document.documentElement.classList.remove("ag-lock", "ag-zoomed"); }
 
   /* A lead's record: its tasks, with the results to read. query: "prospect=<id>"
      or "contact=<id>". The box stays hidden when there are none. */
