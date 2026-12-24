@@ -13,7 +13,10 @@ const bcrypt = require("bcryptjs");
 const store = require("./store");
 
 const SESSION_COOKIE = "mg_admin_session";
-const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+// Staff stay signed in until they sign out: 400 days is the longest a
+// browser keeps a cookie, and renewSession restarts it on every panel load.
+const SESSION_TTL_SECONDS = 400 * 24 * 60 * 60;
+const CLIENT_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const BCRYPT_ROUNDS = 12;
 
 // Client portal uses its own cookie + Redis prefix (client:session:*,
@@ -80,24 +83,41 @@ async function createSessionForUser(res, user) {
   return token;
 }
 
-// Resolves the current session, or null if absent/expired/invalid. Does
-// not enforce a role itself — requireRole does, so 401 (not logged in)
-// and 403 (logged in, wrong role) stay distinguishable to the caller.
+// Restarts the session's expiry, in the store and in the browser. Best
+// effort: if it fails, the session just keeps its current expiry. EXPIRE
+// does nothing on a deleted key, so it can't bring back a closed session.
+async function renewSession(req, res) {
+  const token = parseCookies(req)[SESSION_COOKIE];
+  if (!token) return;
+  try {
+    if (await store.extendSession(token, SESSION_TTL_SECONDS)) setSessionCookie(res, token, SESSION_TTL_SECONDS);
+  } catch (err) {
+    // Keep the current expiry.
+  }
+}
+
+// Resolves the current session, or null if absent/expired/invalid.
+// Throws if the store can't be read: that is not a signed-out user, and
+// requireRole answers 503 for it. Does not enforce a role itself —
+// requireRole does, so 401 (not logged in) and 403 (logged in, wrong
+// role) stay distinguishable to the caller.
 async function getSessionUser(req) {
   const token = parseCookies(req)[SESSION_COOKIE];
   if (!token) return null;
-  try {
-    return (await store.getSession(token)) || null;
-  } catch (err) {
-    return null;
-  }
+  return (await store.getSession(token)) || null;
 }
 
 // Gate for every /api/admin/* endpoint except setup/login. Writes the
 // response and returns null when unauthorized — callers must return
 // immediately in that case.
 async function requireRole(req, res, roles) {
-  const session = await getSessionUser(req);
+  let session = null;
+  try {
+    session = await getSessionUser(req);
+  } catch (err) {
+    res.status(503).json({ error: "store_error" });
+    return null;
+  }
   if (!session) {
     res.status(401).json({ error: "unauthenticated" });
     return null;
@@ -144,8 +164,8 @@ async function logout(req, res) {
 
 async function createSessionForClient(res, clientUser) {
   const token = genToken();
-  await store.createClientSession(token, { username: clientUser.username, clientId: clientUser.clientId }, SESSION_TTL_SECONDS);
-  setCookie(res, CLIENT_SESSION_COOKIE, token, SESSION_TTL_SECONDS);
+  await store.createClientSession(token, { username: clientUser.username, clientId: clientUser.clientId }, CLIENT_SESSION_TTL_SECONDS);
+  setCookie(res, CLIENT_SESSION_COOKIE, token, CLIENT_SESSION_TTL_SECONDS);
   return token;
 }
 
@@ -197,6 +217,7 @@ module.exports = {
   hashPassword,
   verifyPassword,
   createSessionForUser,
+  renewSession,
   getSessionUser,
   requireRole,
   logout,

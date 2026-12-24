@@ -215,6 +215,11 @@ async function getSession(token) {
   return result ? JSON.parse(result) : null;
 }
 
+// Resolves to true only if the session still exists.
+async function extendSession(token, ttlSeconds) {
+  return Number(await cmd(["expire", "admin:session:" + token, String(ttlSeconds)])) === 1;
+}
+
 async function deleteSession(token) {
   await cmd(["del", "admin:session:" + token]);
 }
@@ -321,6 +326,7 @@ module.exports = {
   markOwnerCreated,
   createSession,
   getSession,
+  extendSession,
   deleteSession,
   getCalendlyWebhookSigningKey,
   setCalendlyWebhookSigningKey,
