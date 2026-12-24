@@ -39,6 +39,10 @@ body.mg-platform {
      tablets, horizontal image on desktop / landscape tablets. */
   --mg-bg-image: url("/assets/images/portal/portal-bg-office.jpg");
   --mg-bg-image-set: image-set(url("/assets/images/portal/portal-bg-office.webp") type("image/webp"), url("/assets/images/portal/portal-bg-office.jpg") type("image/jpeg"));
+  /* A ~300-byte blurred copy of the photo, painted under it: while the
+     photo downloads, or if it never arrives, the page keeps its colours
+     instead of going black. Regenerate it if the photo changes. */
+  --mg-bg-preview: url("data:image/webp;base64,UklGRuIAAABXRUJQVlA4INYAAACQBgCdASoYACQAPrVIoUsnJCMhsBVaqOAWiWMAwzQuHifKibz7IV788KC/ixtJ14pRESrVOyd7Y/6roVwUAP7p85KQ5WrClS1hrXU2o231qarhlGLy0kRpCPMW+OkulVlEwTdNPrgVVHQGJsiGE+1l3wPN8/+4WRoGiNWAMPUG1PmRxkOSgH7cO/PS6dgh5NSqe5ncB9OzxQ+zhpp+66wxY9rVCpvAhO7CSsbyUvwaKapkabxOrUZnJQJ0IBfUutmovGxPaQgveqgkMYPKb2NM/KuVqAAA");
   --mg-bg-position: center 40%;
 
   position: relative;
@@ -54,6 +58,7 @@ body.mg-platform {
   body.mg-platform {
     --mg-bg-image: url("/assets/images/portal/portal-bg-office-wide.jpg");
     --mg-bg-image-set: image-set(url("/assets/images/portal/portal-bg-office-wide.webp") type("image/webp"), url("/assets/images/portal/portal-bg-office-wide.jpg") type("image/jpeg"));
+    --mg-bg-preview: url("data:image/webp;base64,UklGRvYAAABXRUJQVlA4IOoAAAAwBgCdASokABQAPrVUok0nJKMiKrgIAOAWiWUAxn2NSNRNDXOQez/lcrF/UITeIhte1iTTI3fefSgAAP7w36Hi2NestwN1ZKp1fVqp/3sUnwhCuQJSrXx7nmU3ywaFfDPck4ATYwJviMUUo3ZQDH3ToUHSGFIrobRiV5x9cUWskxtmsKnBcHX5fhACtpwxqKb6dzS+sDd2xN2R/PXFcjKTE9kwriM5CaFR1TtFd1srJ5PlxWR+gQMCrilvEKbJvlXLS/OuZKx24K/fGoKsqj9ieZ7UGaNUc+YuyFRZwrqs2YAl5t1BAC7gAAA=");
     --mg-bg-position: center;
   }
 }
@@ -66,8 +71,8 @@ body.mg-platform::before {
   inset: 0;
   z-index: -2;
   background-color: #2a2826;
-  background-image: var(--mg-bg-image);
-  background-image: var(--mg-bg-image-set);
+  background-image: var(--mg-bg-image), var(--mg-bg-preview);
+  background-image: var(--mg-bg-image-set), var(--mg-bg-preview);
   background-size: cover;
   background-position: var(--mg-bg-position);
   background-repeat: no-repeat;
