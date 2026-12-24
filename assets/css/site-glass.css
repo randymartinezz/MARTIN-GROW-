@@ -168,6 +168,25 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
   .mg-site .hero-card__text { font-size: 0.68rem; }
 }
 
+/* The mascot peeks over the AI Systems card: its hands take the edge, then
+   the head rises. The window ends at that edge, so nothing shows through the
+   glass. Mirrored, to look toward the headline. It takes no space. */
+.mg-site .hero-card--accent { overflow: visible; }
+.mg-site .hero-peek { --peek: 3.9rem; position: absolute; right: 0.9rem; bottom: 100%; width: var(--peek); height: calc(var(--peek) * 0.71); transform: scaleX(-1); pointer-events: none; }
+.mg-site .hero-peek__window { position: absolute; inset: 0 0 1px; overflow: hidden; }
+.mg-site .hero-peek__body { position: relative; display: block; }
+.mg-site .hero-peek__hand { position: absolute; bottom: calc(var(--peek) * -0.07); left: 0; width: 17%; height: auto; }
+.mg-site .hero-peek__hand--far { left: auto; right: 0; }
+@media (min-width: 768px) { .mg-site .hero-peek { --peek: 6.5rem; right: 2.6rem; } }
+@media (max-width: 359px) { .mg-site .hero-peek { --peek: 3.4rem; right: 0.6rem; } }
+@media (prefers-reduced-motion: no-preference) {
+  .mg-site .hero-peek__hand { animation: peek-hand 0.35s cubic-bezier(0.22, 1, 0.36, 1) 1.2s backwards; }
+  .mg-site .hero-peek__hand--far { animation-delay: 1.35s; }
+  .mg-site .hero-peek__body { animation: peek-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1.7s backwards; }
+}
+@keyframes peek-hand { from { opacity: 0; transform: translateY(45%); } }
+@keyframes peek-rise { from { transform: translateY(45%); } }
+
 /* -------------------------- Section frame ------------------------- */
 /* Text set straight on the photo, without glass behind it. */
 .mg-site .chapter__title, .mg-site .chapter__subtitle, .mg-site .steps, .mg-site .site-footer__info { text-shadow: 0 0 2px rgba(0, 0, 0, 0.5), 0 0 6px rgba(0, 0, 0, 0.4), 0 0 16px rgba(0, 0, 0, 0.4); }
@@ -332,8 +351,8 @@ body.mg-site::after { background: linear-gradient(180deg, rgba(14, 13, 12, 0.34)
    second image is its visor with the eyes off, laid over the first. */
 .mg-site .mascot { position: relative; width: 5rem; margin: 0 auto -1px; }
 .mg-site .mascot::before { content: ""; position: absolute; inset: auto 4% -0.2rem; height: 0.5rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
-.mg-site .mascot img { position: relative; display: block; width: 100%; height: auto; }
-.mg-site .mascot .mascot__blink { position: absolute; left: 47.74%; top: 25.35%; width: 40.37%; opacity: 0; }
+.mg-site .mascot img, .mg-site .hero-peek__body img { position: relative; display: block; width: 100%; height: auto; }
+.mg-site .mascot .mascot__blink, .mg-site .hero-peek .mascot__blink { position: absolute; left: 47.74%; top: 25.35%; width: 40.37%; opacity: 0; }
 @media (min-width: 768px) { .mg-site .mascot { width: 7rem; } }
 @media (prefers-reduced-motion: no-preference) { .mg-site .mascot__blink { animation: mascot-blink 6s linear infinite; } }
 @keyframes mascot-blink { 0%, 95.5%, 98.5%, 100% { opacity: 0; } 96.5%, 97.5% { opacity: 1; } }
