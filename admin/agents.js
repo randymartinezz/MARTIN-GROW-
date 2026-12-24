@@ -252,16 +252,46 @@
   }
 
   /* ------------------------------- Page -------------------------------- */
+  // Office images are cached for a year (vercel.json): change the number
+  // whenever one of them changes.
+  var PHONE = "(max-width: 640px)";
+  function office(name) { return "/admin/office/" + name + ".webp?v=2"; }
+  // Downloads the office ahead of time, so the page opens with it ready.
+  function warm() {
+    if (root || (navigator.connection && navigator.connection.saveData)) return;
+    [window.matchMedia(PHONE).matches ? "office-phone" : "office"].concat(
+      AGENTS.reduce(function (list, a) { return list.concat(a.key + "-head", a.key + "-arml", a.key + "-armr"); }, [])
+    ).forEach(function (name) { new Image().src = office(name); });
+  }
+  // The office appears complete: a robot is never seen without its head.
+  function reveal() {
+    var stage = $(".ag-stage"), img = $(".ag-office__img");
+    var parts = all(".ag-office__img, .ag-part img"), left = parts.length;
+    var done = function () {
+      if (--left > 0) return;
+      stage.classList.add("is-ready");
+      $(".ag-wait").hidden = true;
+    };
+    parts.forEach(function (el) {
+      if (el.complete) return done();
+      el.addEventListener("load", done, { once: true });
+      el.addEventListener("error", done, { once: true });
+    });
+    // The lit desk repeats the picture on screen, which depends on the width.
+    var lit = function () { stage.style.setProperty("--ag-img", 'url("' + img.currentSrc + '")'); };
+    if (img.complete) lit();
+    img.addEventListener("load", lit);
+  }
   function pct(v) { return v + "%"; }
   function place(r) { return "left:" + pct(r[0]) + ";top:" + pct(r[1]) + ";width:" + pct(r[2]) + ";height:" + pct(r[3]); }
   function part(key, name, inner) {
     var r = GEOMETRY[key][name];
-    return '<div class="ag-part ag-' + name + '" style="' + place(r) + ";transform-origin:" + pct(r[4]) + " " + pct(r[5]) + '"><img src="/admin/office/' + key + "-" + name + '.webp" alt="" />' + (inner || "") + "</div>";
+    return '<div class="ag-part ag-' + name + '" style="' + place(r) + ";transform-origin:" + pct(r[4]) + " " + pct(r[5]) + '"><img src="' + office(key + "-" + name) + '" alt="" />' + (inner || "") + "</div>";
   }
   function station(a, i) {
     var g = GEOMETRY[a.key];
     var eyes = '<span class="ag-eyes">' + g.eyes.map(function (e) { return '<i style="' + place(e) + '"></i>'; }).join("") + "</span>";
-    return '<div class="ag-lit" data-lit="' + a.key + '" style="--ag-mask:url(/admin/office/mask-' + a.key + '.webp)"></div>' +
+    return '<div class="ag-lit" data-lit="' + a.key + '" style="--ag-mask:url(' + office("mask-" + a.key) + ')"></div>' +
       '<div class="ag-bot" data-bot="' + a.key + '" style="--ag-at:' + -1.7 * i + 's">' +
         part(a.key, "arml") + part(a.key, "armr") + part(a.key, "head", eyes) +
       "</div>";
@@ -270,7 +300,7 @@
   function hotspot(a) {
     var g = GEOMETRY[a.key];
     return '<button type="button" class="ag-spot" data-agent="' + a.key + '" aria-haspopup="dialog" style="' + place(g.box) + ";clip-path:polygon(" + g.shape + ')"><span class="ag-sr">' + esc(a.name) + "</span></button>" +
-      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="--x:' + pct(g.tag[0]) + ";--y:" + pct(g.tag[1]) + ";--plate-x:" + pct(g.plate[0]) + ";--plate-y:" + pct(g.plate[1]) + '"><i></i><b>' + esc(a.name.replace(/ Agent$/, "")) + "</b><small></small></span>" +
+      '<span class="ag-tag" data-tag="' + a.key + '" aria-hidden="true" style="--x:' + pct(g.tag[0]) + ";--y:" + pct(g.tag[1]) + '"><i></i><small></small></span>' +
       '<span class="ag-count" data-count="' + a.key + '" aria-hidden="true" style="left:' + pct(g.plate[0] + 8.2) + ";top:" + pct(g.plate[1] - 5.4) + '" hidden></span>';
   }
   function render() {
@@ -279,14 +309,17 @@
         '<div class="mg-page-head"><div><h1 class="mg-greeting">Agent Office</h1><p class="mg-page-sub ag-sub">Centro operativo de los agentes internos de Mvrtin Grow®.</p></div></div>' +
         '<section class="ag-office" aria-label="Oficina virtual"><div class="ag-stage">' +
           GLASS.map(function (p) { return '<div class="ag-glass" style="clip-path:polygon(' + p + ')"></div>'; }).join("") +
-          '<img class="ag-office__img" src="/admin/office/office.webp" srcset="/admin/office/office-1000.webp 1000w, /admin/office/office.webp ' + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina en 3D de piedra clara y cristal con cuatro robots trabajando, cada uno en su escritorio frente a su iMac." />' +
+          '<p class="ag-wait" role="status">Preparando la oficina…</p>' +
+          // Phones get their own render, with larger names on the desks.
+          '<picture><source media="' + PHONE + '" srcset="' + office("office-phone") + '" />' +
+          '<img class="ag-office__img" fetchpriority="high" src="' + office("office") + '" srcset="' + office("office-1000") + " 1000w, " + office("office") + " " + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina en 3D de piedra clara y cristal con cuatro robots trabajando, cada uno en su escritorio frente a su iMac." /></picture>' +
           AGENTS.map(station).join("") + AGENTS.map(hotspot).join("") +
         "</div></section>" +
         '<p class="admin-error-text ag-load-error" role="alert" hidden></p>' +
         '<dl class="ag-stats"><div class="admin-card"><dt>Tareas pendientes</dt><dd id="ag-n-tasks">—</dd></div><div class="admin-card"><dt>Por revisar</dt><dd id="ag-n-review">—</dd></div><div class="admin-card"><dt>Agentes configurados</dt><dd id="ag-n-ready">—</dd></div></dl>' +
         '<section class="admin-card ag-system"><h2 class="mg-block-title">Sistema de Agentes</h2><div class="ag-cards">' +
           AGENTS.map(function (a) {
-            return '<button type="button" class="ag-card" data-agent="' + a.key + '" aria-haspopup="dialog"><img src="/admin/office/avatar-' + a.key + '.webp" width="160" height="160" alt="" loading="lazy" />' +
+            return '<button type="button" class="ag-card" data-agent="' + a.key + '" aria-haspopup="dialog"><img src="' + office("avatar-" + a.key) + '" width="160" height="160" alt="" loading="lazy" />' +
               '<span class="ag-card__text"><b>' + esc(a.name) + "</b><small>" + esc(a.role) + '</small><span data-pill="' + a.key + '"></span></span>' + icon(ICON.next) + "</button>";
           }).join("") +
         "</div></section>" +
@@ -453,7 +486,7 @@
   function renderPanel() {
     var a = agent(current);
     panel.innerHTML =
-      '<header class="ag-panel__head"><img src="/admin/office/avatar-' + a.key + '.webp" width="160" height="160" alt="" /><div><h2 id="ag-title" tabindex="-1">' + esc(a.name) + "</h2><p>" + esc(a.role) + "</p><p>Opera en: <b>" + esc(PLATFORMS[a.platform].name) + "</b></p>" + pill(a.key) + "</div>" +
+      '<header class="ag-panel__head"><img src="' + office("avatar-" + a.key) + '" width="160" height="160" alt="" /><div><h2 id="ag-title" tabindex="-1">' + esc(a.name) + "</h2><p>" + esc(a.role) + "</p><p>Opera en: <b>" + esc(PLATFORMS[a.platform].name) + "</b></p>" + pill(a.key) + "</div>" +
       '<button type="button" class="admin-modal__close" data-do="close" aria-label="Cerrar">' + "✕</button></header>" +
       '<div class="admin-view-toggle ag-tabs" role="tablist" aria-label="Secciones del agente">' + TABS.map(function (t) {
         var on = t[0] === tab;
@@ -632,6 +665,7 @@
     if (!root) {
       root = document.getElementById("view-agents");
       render();
+      reveal();
       panel.addEventListener("click", onPanelClick);
       panel.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -678,5 +712,6 @@
     };
   }
 
-  window.MGAgents = { load: load, leave: leave, lead: lead };
+  if (/^#\/agents/.test(location.hash)) warm();
+  window.MGAgents = { warm: warm, load: load, leave: leave, lead: lead };
 })();

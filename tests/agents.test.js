@@ -159,7 +159,7 @@ test("notes are saved and cleared; bad input changes nothing", async () => {
 test("the page has the same four agents, its images exist and it loads nothing external", () => {
   const js = file("admin/agents.js");
   assert.deepEqual([...js.matchAll(/^ {6}key: "(\w+)"/gm)].map((m) => m[1]), lib.AGENTS);
-  for (const f of ["office", "office-1000", ...lib.AGENTS.flatMap((k) => ["mask-" + k, "avatar-" + k, k + "-head", k + "-arml", k + "-armr"])]) {
+  for (const f of ["office", "office-1000", "office-phone", ...lib.AGENTS.flatMap((k) => ["mask-" + k, "avatar-" + k, k + "-head", k + "-arml", k + "-armr"])]) {
     assert.ok(fs.existsSync(path.join(__dirname, "../admin/office", f + ".webp")), f);
   }
   assert.doesNotMatch(file("admin/agents.css"), /url\("?https?:/);

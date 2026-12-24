@@ -384,3 +384,5 @@ the CRM keeps their master prompts and their tasks, and does not run them.
 - **Image:** `admin/office/`, a transparent render made for this project, with each
   robot's head and arms as separate images that CSS moves. Their positions and the
   clickable areas in `admin/agents.js` belong to that render; a new one needs new ones.
+  Phones use `office-phone.webp`, the same scene with larger names on the desks. The
+  images are cached for a year, so change the version in `office()` when one changes.
