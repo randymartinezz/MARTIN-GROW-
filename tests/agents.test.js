@@ -166,3 +166,11 @@ test("the page has the same four agents, its images exist and it loads nothing e
   assert.match(file("admin/index.html"), /data-view-tab="agents" data-roles="owner manager sales"/);
   assert.doesNotMatch(file("index.html") + file("client/index.html"), /agents\.(js|css)/);
 });
+
+test("zoomed in, the office stops its animations and blur, and leaving the page undoes it", () => {
+  const css = file("admin/agents.css"), js = file("admin/agents.js");
+  assert.match(css, /\.ag-zoomed :is\(\.ag-part, \.ag-eyes, \.ag-eyes i\) \{ animation: none; will-change: auto; \}/);
+  assert.match(css, /\.ag-zoomed :is\(\.ag-glass, \.admin-card\) \{ -webkit-backdrop-filter: none; backdrop-filter: none; \}/);
+  assert.match(js, /classList\.toggle\("ag-zoomed", on\)/);
+  assert.match(js, /function leave\(\) \{[^}]*"ag-zoomed"/);
+});
