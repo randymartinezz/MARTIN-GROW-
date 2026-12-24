@@ -550,73 +550,196 @@
   }
 
   /* Tapping a robot: the camera moves in on it, alone in the light, moves back
-     and then its panel opens (then). A tap or a key skips to the panel. It is
-     a copy of the office over the page, so nothing on the page moves. */
+     and then its panel opens (then). A tap or a key skips to the panel.
+     Every frame is drawn on one canvas over the page. Safari on iPhone does not
+     show the robots' pieces when they move inside an office that is moving
+     too, so nothing here depends on how the browser stacks its layers. */
   var VISIT_MS = 1500;
-  var endVisit = null; // removes the copy while the camera is moving
+  var endVisit = null; // removes the canvas while the camera is moving
+  // How near the camera is, from 0 to 1, at a point of the visit.
+  function nearness(t) {
+    var p = t < 0.36 ? t / 0.36 : t < 0.66 ? 1 : (1 - t) / 0.34;
+    return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(2 - 2 * p, 3) / 2;
+  }
   function visit(key, then) {
     var stage = $(".ag-stage"), view = window.visualViewport;
     if (endVisit) return;
-    if (key === current || editing || !stage.animate || !stage.classList.contains("is-ready") ||
+    if (key === current || editing || !stage.classList.contains("is-ready") ||
         window.matchMedia("(prefers-reduced-motion: reduce)").matches || (view && view.scale > ZOOM_ON)) return then();
     var from = stage.getBoundingClientRect(), head = GEOMETRY[key].head;
-    var W = window.innerWidth, H = window.innerHeight;
-    var cam = document.createElement("div"), copy = stage.cloneNode(true);
+    var W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    var cam = document.createElement("canvas"), c = cam.getContext("2d");
+    if (!c) return then();
     cam.className = "ag-cam";
     cam.setAttribute("aria-hidden", "true");
-    copy.classList.remove("has-lit");
-    Array.prototype.forEach.call(copy.querySelectorAll(".ag-spot, .ag-tag, .ag-lit, .ag-wait"), function (el) { el.remove(); });
-    // The head ends up about a third of a phone's width, over the middle.
-    // The copy is laid out at that size and starts reduced to the size of the
-    // page, so the close-up is always drawn at full sharpness.
-    var scale = Math.max(1.5, Math.min(W * 0.32, H * 0.24) / (from.width * head[2] / 100));
-    var x = from.width * (head[0] + head[2] / 2) / 100, y = from.height * (head[1] + head[3]) / 100;
-    var left = W / 2 - x * scale, top = H * 0.42 - y * scale;
-    copy.style.cssText += ";left:" + left + "px;top:" + top + "px;width:" + from.width * scale + "px;--ag-near:" + scale;
-    var far = "translate(" + (from.left - left) + "px," + (from.top - top) + "px) scale(" + 1 / scale + ")";
-    var hd = new Image();
-    hd.className = "ag-near";
-    hd.alt = "";
-    hd.style.cssText = place(GEOMETRY[key].near);
-    hd.src = office(nearName(key));
-    copy.querySelector("picture").after(hd);
-    ["head", "arml", "armr"].forEach(function (name) { copy.querySelector('[data-bot="' + key + '"] .ag-' + name + " img").src = office("near-" + key + "-" + name); });
-    cam.appendChild(copy);
-    document.body.appendChild(cam);
-    // The copy continues each robot's movement where the page has it.
-    var moves = function (el) { return el.getAnimations({ subtree: true }).filter(function (a) { return /^ag-(look|gaze|type|blink)$/.test(a.animationName); }); };
-    var now = moves(stage);
-    moves(copy).forEach(function (a, i) { if (now[i]) a.currentTime = now[i].currentTime; });
+    cam.width = Math.round(W * dpr);
+    cam.height = Math.round(H * dpr);
+    cam.style.width = W + "px";
+    cam.style.height = H + "px";
 
-    var ease = "cubic-bezier(0.35, 0, 0.15, 1)";
-    var play = function (el, prop, away, close, pseudo) {
-      var frame = function (value, offset) { var f = { offset: offset, easing: ease }; f[prop] = value; return f; };
-      return el.animate([frame(away, 0), frame(close, 0.36), frame(close, 0.66), frame(away, 1)], { duration: VISIT_MS, fill: "both", pseudoElement: pseudo });
-    };
-    var over = false;
-    var end = endVisit = function () {
+    // The head ends up about a third of a phone's width, over the middle.
+    var scale = Math.max(1.5, Math.min(W * 0.32, H * 0.24) / (from.width * head[2] / 100));
+    var left = W / 2 - from.width * scale * (head[0] + head[2] / 2) / 100;
+    var top = H * 0.42 - from.height * scale * (head[1] + head[3]) / 100;
+
+    // The close-up in high resolution. Until a piece arrives, the one on the
+    // page is drawn in its place: a robot is never left without it.
+    var sharp = {};
+    [nearName(key)].concat(["head", "arml", "armr"].map(function (name) { return "near-" + key + "-" + name; })).forEach(function (name) {
+      sharp[name] = new Image();
+      sharp[name].src = office(name);
+    });
+    var usable = function (img) { return img && img.complete && img.naturalWidth; };
+    var image = $(".ag-office__img");
+    var bots = AGENTS.map(function (a) {
+      var bot = $('[data-bot="' + a.key + '"]');
+      return {
+        parts: ["arml", "armr", "head"].map(function (name) {
+          var el = bot.querySelector(".ag-" + name);
+          return { el: el, img: el.querySelector("img"), hd: a.key === key ? sharp["near-" + key + "-" + name] : null, box: GEOMETRY[a.key][name] };
+        }),
+        gaze: bot.querySelector(".ag-eyes"),
+        eyes: GEOMETRY[a.key].eyes.map(function (box, i) { return { el: bot.querySelectorAll(".ag-eyes i")[i], box: box }; }),
+      };
+    });
+    var badges = all(".ag-count").filter(function (el) { return !el.hidden; }).map(function (el) {
+      var r = el.getBoundingClientRect();
+      return { x: r.left - from.left + r.width / 2, y: r.top - from.top + r.height / 2, w: r.width, h: r.height, text: el.textContent, font: getComputedStyle(el).fontSize };
+    });
+
+    // Applies the movement that el has on the page right now, around (x, y).
+    // k: how much larger than on the page it is drawn.
+    function follow(el, x, y, k) {
+      var t = getComputedStyle(el).transform;
+      if (!t || t === "none") return;
+      var m = new DOMMatrix(t);
+      c.translate(x, y);
+      c.transform(m.a, m.b, m.c, m.d, m.e * k, m.f * k);
+      c.translate(-x, -y);
+    }
+    function draw(near) {
+      var k = 1 + (scale - 1) * near, w = from.width * k, h = from.height * k;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, W, H);
+      c.globalAlpha = near;
+      c.fillStyle = "#141210";
+      c.fillRect(0, 0, W, H);
+      c.globalAlpha = 1;
+      c.save();
+      c.translate(from.left + (left - from.left) * near, from.top + (top - from.top) * near);
+      // The shadow under the office and its window panes.
+      c.save();
+      c.translate(w * 0.54, h * 0.93);
+      c.rotate(-8 * Math.PI / 180);
+      c.scale(w * 0.42, h * 0.1);
+      var shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      shade.addColorStop(0, "rgba(0,0,0,0.42)");
+      shade.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = shade;
+      c.fillRect(-1, -1, 2, 2);
+      c.restore();
+      c.fillStyle = "rgba(110,106,102,0.18)";
+      GLASS.forEach(function (pane) {
+        c.beginPath();
+        pane.split(", ").forEach(function (p) { p = p.split(" "); c.lineTo(w * parseFloat(p[0]) / 100, h * parseFloat(p[1]) / 100); });
+        c.fill();
+      });
+      c.drawImage(image, 0, 0, w, h);
+      var area = GEOMETRY[key].near, close = sharp[nearName(key)];
+      if (usable(close)) c.drawImage(close, w * area[0] / 100, h * area[1] / 100, w * area[2] / 100, h * area[3] / 100);
+      bots.forEach(function (bot) {
+        bot.parts.forEach(function (part) {
+          var b = part.box, x = w * b[0] / 100, y = h * b[1] / 100, pw = w * b[2] / 100, ph = h * b[3] / 100;
+          c.save();
+          follow(part.el, x + pw * b[4] / 100, y + ph * b[5] / 100, k);
+          var img = usable(part.hd) ? part.hd : part.img;
+          if (usable(img)) c.drawImage(img, x, y, pw, ph);
+          if (part.el.classList.contains("ag-head")) {
+            follow(bot.gaze, x + pw / 2, y + ph / 2, k);
+            bot.eyes.forEach(function (eye) {
+              var rx = pw * eye.box[2] / 200, ry = ph * eye.box[3] / 200, cx = x + pw * eye.box[0] / 100 + rx, cy = y + ph * eye.box[1] / 100 + ry;
+              c.save();
+              follow(eye.el, cx, cy, k);
+              c.translate(cx, cy);
+              c.scale(rx, ry);
+              var light = c.createRadialGradient(0, -0.16, 0, 0, -0.16, 1.5);
+              light.addColorStop(0, "#fff");
+              light.addColorStop(0.45, "#c9e2ff");
+              light.addColorStop(1, "#6db0ff");
+              c.fillStyle = light;
+              c.shadowColor = "rgba(96,170,255,0.85)";
+              c.shadowBlur = 5 * k * dpr;
+              c.beginPath();
+              c.arc(0, 0, 1, 0, 2 * Math.PI);
+              c.fill();
+              c.restore();
+            });
+          }
+          c.restore();
+        });
+      });
+      badges.forEach(function (b) {
+        var r = b.h / 2 - 0.75, side = b.w / 2 - b.h / 2;
+        c.save();
+        c.translate(b.x * k, b.y * k);
+        c.scale(k, k);
+        c.beginPath();
+        c.arc(-side, 0, r, Math.PI / 2, Math.PI * 1.5);
+        c.arc(side, 0, r, -Math.PI / 2, Math.PI / 2);
+        c.closePath();
+        c.fillStyle = "#15120f";
+        c.fill();
+        c.lineWidth = 1.5;
+        c.strokeStyle = c.fillStyle = "#fff";
+        c.stroke();
+        c.font = "700 " + b.font + " " + getComputedStyle(document.body).fontFamily;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(b.text, 0, 0.5);
+        c.restore();
+      });
+      c.restore();
+      // The light stays on the robot.
+      c.save();
+      c.globalAlpha = near;
+      c.translate(W * 0.52, H * 0.52);
+      c.scale(Math.min(W * 0.62, H * 0.52), H * 0.43);
+      var dark = c.createRadialGradient(0, 0, 0.52, 0, 0, 1);
+      dark.addColorStop(0, "rgba(12,11,10,0)");
+      dark.addColorStop(1, "rgba(12,11,10,0.86)");
+      c.fillStyle = dark;
+      c.fillRect(-9, -9, 18, 18);
+      c.restore();
+    }
+
+    var over = false, began = null;
+    endVisit = function () {
       over = true;
       endVisit = null;
       document.removeEventListener("keydown", skip, true);
       window.removeEventListener("resize", finish);
-      stage.style.visibility = "";
+      stage.style.opacity = "";
       cam.remove();
+      cam.width = cam.height = 0; // Safari keeps a canvas in memory for a while
     };
-    var finish = function () { if (!over) { end(); then(); } };
-    var skip = function (e) { e.preventDefault(); e.stopPropagation(); finish(); };
+    function finish() { if (!over) { endVisit(); then(); } }
+    function skip(e) { e.preventDefault(); e.stopPropagation(); finish(); }
+    function frame(now) {
+      if (over) return;
+      if (began === null) began = now;
+      var t = (now - began) / VISIT_MS;
+      if (t >= 1) return finish();
+      try { draw(nearness(t)); } catch (e) { return finish(); }
+      // Hidden once the canvas shows the same picture. Its robots keep moving.
+      stage.style.opacity = "0";
+      requestAnimationFrame(frame);
+    }
+    document.body.appendChild(cam);
     cam.addEventListener("click", finish);
     document.addEventListener("keydown", skip, true);
     window.addEventListener("resize", finish);
-    // Starts once the copy can be painted, so the office never flickers.
-    var ready = Promise.all(Array.prototype.map.call(copy.querySelectorAll("img"), function (img) { return img.decode().catch(function () {}); }));
-    Promise.race([ready, new Promise(function (go) { setTimeout(go, 600); })]).then(function () {
-      if (over) return;
-      stage.style.visibility = "hidden";
-      cam.classList.add("is-on");
-      play(cam, "opacity", 0, 1, "::before");
-      play(cam, "opacity", 0, 1, "::after");
-      play(copy, "transform", far, "none").onfinish = finish;
-    });
+    var ready = Promise.all(Object.keys(sharp).map(function (name) { return sharp[name].decode().catch(function () {}); }));
+    Promise.race([ready, new Promise(function (go) { setTimeout(go, 600); })]).then(function () { requestAnimationFrame(frame); });
   }
   function focusTitle() { panel.querySelector("#ag-title").focus({ preventScroll: true }); }
   function close() {

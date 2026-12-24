@@ -125,20 +125,9 @@
 .ag-count[hidden] { display: none; }
 
 /* ------------------------------- Visit ------------------------------- */
-/* The camera moving in on a robot (see visit in agents.js). The page goes
-   dark behind the office, and the light stays on the robot. */
-.ag-cam { position: fixed; inset: 0; z-index: 64; overflow: hidden; touch-action: none; visibility: hidden; -webkit-tap-highlight-color: transparent; }
-.ag-cam.is-on { visibility: visible; }
-.ag-cam::before, .ag-cam::after { content: ""; position: absolute; inset: 0; }
-.ag-cam::before { background: #141210; }
-.ag-cam::after { background: radial-gradient(ellipse min(62vw, 52vh) 43vh at 52% 52%, transparent 52%, rgba(12, 11, 10, 0.86) 100%); }
-.ag-cam .ag-stage { position: absolute; max-width: none; margin: 0; transform-origin: 0 0; }
-.ag-cam .ag-stage::before { border-radius: 0; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.42), transparent); filter: none; }
-.ag-cam :is(.ag-office__img, .ag-bot) { animation: none; }
-.ag-cam .ag-eyes { font-size: calc(1em * var(--ag-near)); }
-.ag-cam .ag-count { transform: translate(-50%, -50%) scale(var(--ag-near)); }
-.ag-near { position: absolute; }
-.ag-cam .ag-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* The camera moving in on a robot: a canvas over the page (see visit in
+   agents.js). */
+.ag-cam { position: fixed; top: 0; left: 0; z-index: 64; touch-action: none; -webkit-tap-highlight-color: transparent; }
 
 /* ------------------------------ Summary ------------------------------ */
 .ag-load-error { margin: 0.9rem 0 0; }
