@@ -269,6 +269,17 @@
   .ag-tabs button { min-height: 2.5rem; }
 }
 
+/* Touch screens: the unlit desks are full-size layers nobody sees. */
+@media (hover: none) {
+  .ag-lit:not(.is-on) { display: none; }
+}
+
+/* Zoomed in with two fingers (see watchZoom in agents.js): no moving parts
+   and no blur, so the page is drawn as a few layers instead of dozens. */
+.ag-zoomed :is(.ag-part, .ag-eyes, .ag-eyes i) { animation: none; will-change: auto; }
+.ag-zoomed :is(.ag-bot, .ag-office__img, .ag-lit) { transition: none; }
+.ag-zoomed :is(.ag-glass, .admin-card) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .ag-part, .ag-eyes, .ag-eyes i, .ag-panel:not([hidden]) { animation: none; }
   .ag-lit, .ag-bot, .ag-tag, .ag-office__img, .ag-card { transition: none; }
