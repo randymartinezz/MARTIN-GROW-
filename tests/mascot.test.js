@@ -55,3 +55,12 @@ test("it is drawn finer than the screen, follows the zoom and stays within its m
   assert.ok(sharpness(3, 2, w, h, MAX_PIXELS) >= 6);
   for (const zoom of [3, 5, 10]) assert.ok(sharpness(3, zoom, w, h, MAX_PIXELS) ** 2 * w * h <= MAX_PIXELS + 1);
 });
+
+test("on a computer it sits on Oportunidades activas, left of the period bar if that is over the card", () => {
+  const card = rect(761, 125, 987, 245), m = 46;
+  const taken = [rect(292, 33, 621, 70), rect(880, 62, 1250, 104), rect(782, 145, 962, 158)];
+  assert.equal(pickSeat([card], taken, m, 0), null);
+  const { x } = pickSeat([card], taken, m, 0, true);
+  assert.ok(x + m * 0.62 <= 880 && x - m * 0.62 >= 761);
+  assert.match(js, /getElementById\("ov-active"\)/);
+});
