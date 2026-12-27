@@ -32,15 +32,17 @@
   /* A place to sit. edges: top edges, in order of preference; taken: what
      must stay uncovered (text, buttons, other cards); m: the figure's width;
      ceiling: where the visible page begins. The rightmost free place wins, on the
-     right half: the left one is where a card's text begins. */
-  function pickSeat(edges, taken, m, ceiling) {
+     right half: the left one is where a card's text begins. anywhere: the
+     left half will do too, if the right one is taken. */
+  function pickSeat(edges, taken, m, ceiling, anywhere) {
     function free(left, top, right, bottom) {
       return taken.every(function (r) { return r.right <= left || r.left >= right || r.bottom <= top || r.top >= bottom; });
     }
     for (var i = 0; i < edges.length; i++) {
       var e = edges[i], head = e.top - m * 1.45;
       if (head < ceiling) continue;
-      for (var x = e.right - m * 0.85; x >= (e.left + e.right) / 2; x -= 2) {
+      var end = anywhere ? e.left + m * 0.66 : (e.left + e.right) / 2;
+      for (var x = e.right - m * 0.85; x >= end; x -= 2) {
         // The body above the edge, and the legs that hang over it.
         if (free(x - m * 0.62, head, x + m * 0.62, e.top - 1) && free(x - m * 0.36, e.top + 1, x + m * 0.36, e.top + m * 0.3)) return { index: i, x: x };
       }
@@ -91,8 +93,11 @@
     var page = document.querySelector('[data-page="overview"]');
     var period = page.querySelector(".mg-period");
     var cards = all(".mg-kpi", page);
-    // The cards when there is room over them; on a phone, the period bar.
-    var edges = [cards[1], cards[0], cards[2], cards[3], period].filter(Boolean);
+    // On a computer, with the four cards in one row: Oportunidades activas.
+    // Otherwise the cards with room over them; on a phone, the period bar.
+    var active = document.getElementById("ov-active").closest(".mg-kpi");
+    var row = cards.every(function (c) { return Math.abs(box(c).top - box(cards[0]).top) < 2; });
+    var edges = (row ? [active] : []).concat([cards[1], cards[0], cards[2], cards[3], period]).filter(function (el, k, list) { return el && list.indexOf(el) === k; });
     var boxes = edges.map(box);
     var texts = [document.getElementById("ov-greeting"), document.getElementById("ov-date")]
       .concat(all("button", period), all(".mg-kpi__label", page)).map(textBox);
@@ -101,7 +106,7 @@
     for (var i = 0; i < edges.length; i++) {
       // Everything but the card itself is in the way.
       var others = boxes.filter(function (b, k) { return k !== i; });
-      var seat = pickSeat([boxes[i]], texts.concat(others), m, bar.height ? Math.min(bar.bottom, 90) - top : -top);
+      var seat = pickSeat([boxes[i]], texts.concat(others), m, bar.height ? Math.min(bar.bottom, 90) - top : -top, row && edges[i] === active);
       if (seat) return { x: seat.x, y: boxes[i].top };
     }
     return null;
