@@ -2,7 +2,7 @@
    Agent Office — the "Agentes" page of the CRM.
 
    A pre-rendered 3D office (admin/office/) with one hotspot per desk, and
-   a panel with the selected agent's details and master prompt. The four
+   a panel with the selected agent's details and master prompt. Their
    descriptions live here; prompts, notes and the tasks on each desk come
    from /api/admin/agents, which also checks every permission. Nothing on
    this page runs an agent. MGAgents.lead() shows a lead's tasks on its
@@ -16,6 +16,8 @@
     astra: { name: "ChatGPT Astra", url: "https://chatgpt.com/", label: "Abrir ChatGPT" },
     chatgpt: { name: "ChatGPT", url: "https://chatgpt.com/", label: "Abrir ChatGPT" },
     claude: { name: "Claude Cloud", url: "https://claude.ai/", label: "Abrir Claude" },
+    // Inside the CRM: the same tab, and a page some accounts can't open.
+    crm: { name: "Finanzas › CFO Intelligence", url: "#/finance/cfo", label: "Abrir CFO Intelligence", inside: true },
   };
 
   // Geometry of the render, in percentages of the office image. box: hotspot;
@@ -111,36 +113,64 @@
       output: ["Plan de producción", "Instrucciones de edición", "Lista del material y los textos en pantalla"],
       limits: ["No está verificado que pueda renderizar o editar videos directamente.", "La conexión con herramientas de video se confirma caso por caso."],
     },
+    {
+      key: "cfo", name: "CFO Agent", role: "Corporate CFO & Financial Control", platform: "crm",
+      purpose: "Protege la liquidez y la rentabilidad de Mvrtin Grow® con análisis basados en los registros de Finanzas.",
+      when: "Antes de aprobar un gasto fijo, una contratación o una distribución, y para la revisión semanal y el cierre del mes.",
+      tasks: [
+        "Vigilar cobros, gastos, flujo de caja y cuentas por cobrar.",
+        "Evaluar la rentabilidad de cada proyecto.",
+        "Preparar la revisión semanal y el cierre mensual provisional.",
+        "Evaluar gastos nuevos, contrataciones y reinversión.",
+        "Señalar los datos que faltan en lugar de estimarlos.",
+      ],
+      flow: [
+        "Registra los pagos y los gastos del mes en Finanzas.",
+        "Confirma en CFO Intelligence que los gastos del mes están completos.",
+        "Revisa los indicadores, las alertas y los datos que faltan.",
+        "Escribe tu consulta: el informe del mes se incluye solo.",
+        "Una persona toma la decisión y la ejecuta.",
+      ],
+      input: ["Pagos y contratos registrados", "Gastos fijos y variables del mes", "Saldo y movimientos del banco", "La decisión que quieres evaluar"],
+      output: ["CFO Assessment con recomendación", "Revisión semanal", "Cierre mensual provisional", "Lista de datos que faltan"],
+      limits: ["Solo lectura: no hace pagos, transferencias, reembolsos ni cambios en los registros.", "Solo lo ven las cuentas con permiso de Finanzas.", "No sustituye a un contador ni a un asesor fiscal."],
+    },
   ];
   var SIZE = [1800, 1116];
   var GLASS = [
-    "44.07% 39.80%, 43.83% 12.21%, 69.25% 6.12%, 68.53% 32.71%",
-    "82.07% 49.91%, 83.47% 20.93%, 92.43% 30.36%, 90.54% 60.77%",
+    "49.00% 39.28%, 48.78% 14.63%, 71.50% 9.19%, 70.85% 32.94%",
+    "82.95% 48.30%, 84.19% 22.42%, 92.20% 30.84%, 90.52% 58.01%",
   ];
   var GEOMETRY = {
     sales: {
-      near: [27.23, 34.01, 30, 56],
-      box: [35.5, 43.1, 25.44, 38.53], tag: [48.22, 82.43], plate: [49.67, 72.21],
-      head: [38.39, 43.01, 7.67, 11.56, 49.76, 88.73], arml: [37.06, 55.91, 6.61, 6.99, 36.37, 25.6], armr: [44.61, 53.85, 3.89, 8.15, 14.47, 24.8], eyes: [[55.51, 66.82, 9.1, 14.93], [83.9, 60.02, 7.28, 15.03]],
-      shape: "0% 53%, 7% 9%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 61%, 99% 78%, 19% 99%, 15% 100%, 12% 99%, 5% 88%, 2% 83%, 1% 76%, 0% 63%, 0% 56%",
+      near: [33.62, 32.76, 30, 56],
+      box: [42.61, 41.85, 22.67, 34.41], tag: [53.94, 77.05], plate: [55.23, 67.8],
+      head: [45.17, 41.76, 6.89, 10.3, 49.24, 88.95], arml: [43.94, 53.32, 5.94, 6.18, 36.51, 25.21], armr: [50.72, 51.52, 3.44, 7.17, 13.7, 24.09], eyes: [[55.4, 66.95, 9.03, 14.93], [83.47, 60.17, 7.19, 15.02]],
+      shape: "0% 53%, 6% 9%, 21% 1%, 25% 0%, 29% 0%, 85% 14%, 100% 51%, 100% 60%, 99% 78%, 19% 98%, 15% 99%, 11% 96%, 7% 91%, 4% 86%, 1% 81%, 0% 75%, 0% 58%",
     },
     business: {
-      near: [52.03, 19.76, 30, 56],
-      box: [60.94, 28.94, 23.22, 34.77], tag: [72.56, 64.51], plate: [74.06, 55.35],
-      head: [63.5, 28.76, 7.06, 10.66, 46.9, 89.78], arml: [62.22, 40.68, 6.28, 6.27, 33.51, 26.99], armr: [69.28, 38.98, 3.11, 7.17, 1.26, 26.07], eyes: [[51.9, 66.05, 9.04, 14.91], [81.04, 62.2, 7.47, 14.98]],
-      shape: "0% 74%, 0% 64%, 0% 56%, 5% 11%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 60%, 98% 78%, 93% 82%, 20% 99%, 15% 99%, 12% 96%, 0% 84%",
+      near: [55.86, 20.12, 30, 56],
+      box: [65.39, 29.21, 20.72, 30.91], tag: [75.75, 60.93], plate: [77.14, 52.71],
+      head: [67.72, 29.12, 6.28, 9.41, 46.65, 89.77], arml: [66.56, 39.7, 5.61, 5.56, 33.58, 26.44], armr: [72.83, 38.17, 2.83, 6.36, 1.4, 25.71], eyes: [[52.14, 65.71, 9.06, 15.06], [81.25, 61.84, 7.45, 15.14]],
+      shape: "0% 81%, 0% 71%, 1% 62%, 1% 53%, 5% 10%, 20% 1%, 24% 0%, 29% 0%, 86% 14%, 100% 51%, 100% 58%, 98% 75%, 98% 81%, 17% 100%, 13% 97%, 4% 88%, 0% 83%",
     },
     content: {
-      near: [7.66, 20.39, 30, 56],
-      box: [16.33, 29.48, 22.5, 34.95], tag: [27.58, 65.23], plate: [29.28, 56.04],
-      head: [19.11, 29.39, 7.11, 10.66, 51.83, 89.66], arml: [17.94, 41.4, 5.89, 6.18, 39.34, 25.99], armr: [24.83, 39.61, 3.83, 7.17, 22.27, 25.95], eyes: [[54.16, 65.05, 9.13, 14.96], [82.64, 58.16, 7.4, 15.04]],
-      shape: "0% 53%, 9% 10%, 20% 3%, 22% 1%, 27% 0%, 31% 0%, 89% 14%, 100% 46%, 95% 76%, 94% 80%, 20% 98%, 15% 99%, 9% 95%, 5% 88%, 2% 83%, 1% 74%, 0% 55%",
+      near: [14.81, 18.87, 30, 56],
+      box: [24.22, 27.87, 20.56, 28.94], tag: [34.5, 57.61], plate: [35.62, 51.21],
+      head: [26.67, 27.87, 6.28, 9.32, 51.82, 89.84], arml: [25.67, 38.35, 5.17, 5.56, 39.18, 26.08], armr: [31.67, 36.83, 3.44, 6.36, 23.06, 25.81], eyes: [[54.12, 64.55, 9.08, 15.08], [82.46, 57.73, 7.38, 15.15]],
+      shape: "0% 57%, 8% 11%, 19% 2%, 23% 1%, 28% 0%, 32% 1%, 86% 15%, 100% 54%, 98% 82%, 98% 87%, 26% 100%, 2% 85%, 1% 65%",
     },
     video: {
-      near: [33.02, 9.19, 30, 56],
-      box: [42.39, 18.28, 20.17, 31.81], tag: [52.47, 50.89], plate: [54.38, 42.72],
-      head: [44.72, 18.19, 6.61, 9.86, 49.01, 90.62], arml: [43.61, 29.3, 5.67, 5.73, 35.79, 27.22], armr: [50.06, 27.87, 3.22, 6.36, 11.96, 26.34], eyes: [[52.67, 63.85, 8.94, 15.16], [81.21, 59.06, 7.32, 15.21]],
-      shape: "0% 54%, 7% 12%, 20% 2%, 23% 1%, 30% 0%, 91% 15%, 99% 48%, 100% 83%, 22% 99%, 17% 100%, 1% 78%, 0% 67%",
+      near: [38.3, 10.8, 30, 56],
+      box: [48.28, 19.89, 18.56, 28.23], tag: [57.56, 48.92], plate: [58.98, 41.65],
+      head: [50.39, 19.8, 5.83, 8.78, 49.06, 90.41], arml: [49.39, 29.75, 5.06, 5.02, 35.41, 26.46], armr: [55.11, 28.32, 2.83, 5.73, 12.17, 27.68], eyes: [[53.05, 63.56, 9.03, 15.17], [81.85, 58.78, 7.39, 15.23]],
+      shape: "0% 54%, 6% 11%, 19% 2%, 24% 0%, 31% 0%, 89% 15%, 99% 48%, 99% 54%, 100% 83%, 20% 100%, 0% 77%, 0% 66%",
+    },
+    cfo: {
+      near: [10.69, 43.24, 30, 56],
+      box: [19.06, 52.33, 24.61, 37.19], tag: [31.36, 90.32], plate: [32.54, 80.29],
+      head: [21.94, 52.24, 7.5, 11.02, 52.17, 88.1], arml: [20.83, 64.52, 6.06, 6.9, 39.26, 24.38], armr: [27.94, 62.46, 4.06, 7.97, 23.64, 23.55], eyes: [[43.21, 69.47, 8.97, 14.79], [73.59, 64.26, 8.13, 14.9]],
+      shape: "0% 53%, 9% 8%, 19% 2%, 23% 0%, 30% 0%, 85% 14%, 99% 50%, 100% 60%, 100% 76%, 98% 79%, 12% 100%, 7% 92%, 3% 81%, 2% 77%, 1% 63%, 0% 55%",
     },
   };
 
@@ -259,7 +289,7 @@
   // Office images are cached for a year (vercel.json): change the number
   // whenever one of them changes.
   var PHONE = "(max-width: 640px)";
-  function office(name) { return "/admin/office/" + name + ".webp?v=2"; }
+  function office(name) { return "/admin/office/" + name + ".webp?v=3"; }
   // Downloads the office ahead of time, so the page opens with it ready.
   function warm() {
     if (root || (navigator.connection && navigator.connection.saveData)) return;
@@ -310,7 +340,7 @@
         part(a.key, "arml") + part(a.key, "armr") + part(a.key, "head", eyes) +
       "</div>";
   }
-  // On top of the four desks, so no robot covers another one's hotspot.
+  // On top of the desks, so no robot covers another one's hotspot.
   function hotspot(a) {
     var g = GEOMETRY[a.key];
     return '<button type="button" class="ag-spot" data-agent="' + a.key + '" aria-haspopup="dialog" style="' + place(g.box) + ";clip-path:polygon(" + g.shape + ')"><span class="ag-sr">' + esc(a.name) + "</span></button>" +
@@ -326,7 +356,7 @@
           '<p class="ag-wait" role="status">Preparando la oficina…</p>' +
           // Phones get their own render, with larger names on the desks.
           '<picture><source media="' + PHONE + '" srcset="' + office("office-phone") + '" />' +
-          '<img class="ag-office__img" fetchpriority="high" src="' + office("office") + '" srcset="' + office("office-1000") + " 1000w, " + office("office") + " " + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina en 3D de piedra clara y cristal con cuatro robots trabajando, cada uno en su escritorio frente a su iMac." /></picture>' +
+          '<img class="ag-office__img" fetchpriority="high" src="' + office("office") + '" srcset="' + office("office-1000") + " 1000w, " + office("office") + " " + SIZE[0] + 'w" sizes="(max-width: 900px) 100vw, 75vw" width="' + SIZE[0] + '" height="' + SIZE[1] + '" alt="Oficina en 3D de piedra clara y cristal con cinco robots trabajando, cada uno en su escritorio frente a su iMac." /></picture>' +
           AGENTS.map(station).join("") + AGENTS.map(hotspot).join("") +
         "</div></section>" +
         '<p class="admin-error-text ag-load-error" role="alert" hidden></p>' +
@@ -426,6 +456,7 @@
     business: "Sin tareas. Llega una cuando un lead se marca como Interesado.",
     content: "Sin tareas. Llega una cuando el cliente cierra (Ganado en el Pipeline).",
     video: "Sin tareas. Llega una cuando el cliente cierra (Ganado en el Pipeline).",
+    cfo: "Este agente no recibe tareas: se le consulta en Finanzas › CFO Intelligence.",
   };
   function queueBody(a) {
     if (!data) return block("Tareas", '<p class="ag-empty">' + (failed ? esc(message(failed)) : "Cargando…") + "</p>");
@@ -496,7 +527,9 @@
     var pf = PLATFORMS[a.platform];
     return block("Propósito", "<p>" + esc(a.purpose) + "</p>") + block("Cuándo usarlo", "<p>" + esc(a.when) + "</p>") +
       '<div class="ag-pair">' + block("Información necesaria", bullets(a.input)) + block("Resultado esperado", bullets(a.output)) + "</div>" +
-      block("Plataforma", "<p>Se usa en " + esc(pf.name) + ". El CRM prepara el encargo y guarda el resultado, pero no ejecuta al agente.</p><a class=\"ag-link\" href=\"" + pf.url + '" target="_blank" rel="noopener noreferrer">' + pf.label + " ↗</a>") + promptBlock(a);
+      block("Plataforma", pf.inside
+        ? "<p>Trabaja dentro del CRM, en " + esc(pf.name) + ', con acceso de solo lectura.</p><a class="ag-link" href="' + pf.url + '">' + pf.label + "</a>"
+        : "<p>Se usa en " + esc(pf.name) + ". El CRM prepara el encargo y guarda el resultado, pero no ejecuta al agente.</p><a class=\"ag-link\" href=\"" + pf.url + '" target="_blank" rel="noopener noreferrer">' + pf.label + " ↗</a>") + promptBlock(a);
   }
   function renderPanel() {
     var a = agent(current);
@@ -945,5 +978,5 @@
   }
 
   if (/^#\/agents/.test(location.hash)) warm();
-  window.MGAgents = { warm: warm, load: load, leave: leave, lead: lead };
+  window.MGAgents = { warm: warm, load: load, leave: leave, lead: lead, rich: rich };
 })();

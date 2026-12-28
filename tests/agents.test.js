@@ -22,13 +22,13 @@ const one = (res, key) => res.data.agents.find((a) => a.key === key);
 
 test.beforeEach(() => mock.reset());
 
-test("four agents: Sales and Business Smart with Randy's prompts as version 1, the others pending, no made-up history", async () => {
+test("five agents: Sales, Business Smart and CFO with Randy's prompts as version 1, the others pending, no made-up history", async () => {
   const owner = await staff("randy", "owner");
   const res = await get(owner);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.data.agents.map((a) => a.key), ["sales", "business", "content", "video"]);
+  assert.deepEqual(res.data.agents.map((a) => a.key), ["sales", "business", "content", "video", "cfo"]);
   res.data.agents.forEach((a) => {
-    const text = { sales: ["MVRTIN GROW® — MASTER SALES INTELLIGENCE AGENT\n", "ESPERA LA PRIMERA MISIÓN."], business: ["MVRTIN GROW® — BUSINESS SMARTH AGENT™\n", "Espera mi primera empresa."] }[a.key];
+    const text = { sales: ["MVRTIN GROW® — MASTER SALES INTELLIGENCE AGENT\n", "ESPERA LA PRIMERA MISIÓN."], business: ["MVRTIN GROW® — BUSINESS SMARTH AGENT™\n", "Espera mi primera empresa."], cfo: ["MVRTIN GROW® | CORPORATE CFO\n", "YOUR MISSION IS TO MAKE IT FINANCIALLY STRONG."] }[a.key];
     if (text) {
       assert.deepEqual([a.status, a.prompt.version, a.prompt.by], ["ready", 1, "Randy"]);
       assert.ok(a.prompt.text.startsWith(text[0]) && a.prompt.text.endsWith(text[1]));
@@ -156,7 +156,7 @@ test("notes are saved and cleared; bad input changes nothing", async () => {
   assert.equal((await call(api, { method: "DELETE", cookie: owner })).status, 405);
 });
 
-test("the page has the same four agents, its images exist and it loads nothing external", () => {
+test("the page has the same agents, its images exist and it loads nothing external", () => {
   const js = file("admin/agents.js");
   assert.deepEqual([...js.matchAll(/^ {6}key: "(\w+)"/gm)].map((m) => m[1]), lib.AGENTS);
   for (const f of ["office", "office-1000", "office-phone", ...lib.AGENTS.flatMap((k) => ["mask-" + k, "avatar-" + k, k + "-head", k + "-arml", k + "-armr", "near-" + k, "near-" + k + "-wide", "near-" + k + "-head", "near-" + k + "-arml", "near-" + k + "-armr"])]) {

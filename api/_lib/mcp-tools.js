@@ -80,6 +80,8 @@ const TOOLS = [
         gastos_fijos: usd(c.fixedUsdCents),
         gastos_variables: usd(c.variableUsdCents),
         gastos_pagados: usd(c.expensesPaidUsdCents),
+        gastos_confirmados_completos: s.expensesConfirmed,
+        aviso_beneficio: s.expensesConfirmed ? null : "PENDIENTE: nadie ha confirmado que los gastos del mes estén completos. No presentes estas cifras de beneficio como reales.",
         beneficio_sobre_lo_cobrado: usd(c.realProfitUsdCents),
         beneficio_proyectado_sobre_lo_contratado: usd(c.projectedProfitUsdCents),
         flujo_de_caja: usd(c.cashFlowUsdCents),
@@ -153,7 +155,7 @@ const TOOLS = [
           : { alcanzable: false, motivo: "El margen por venta es cero o negativo con los supuestos actuales." },
         meta_de_ingresos: p.progress && p.progress.revenue.target ? { meta: usd(p.progress.revenue.target), cobrado: usd(p.progress.revenue.actual), falta: usd(p.progress.revenue.remaining), ventas_adicionales: p.progress.revenue.salesNeeded } : null,
         meta_de_beneficio: p.progress && p.progress.profit.target ? { meta: usd(p.progress.profit.target), actual: usd(p.progress.profit.actual), falta: usd(profitLeft), ventas_adicionales_estimadas: forProfit === null ? null : Math.max(0, forProfit) } : null,
-        estimacion_fin_de_mes: p.monthEnd ? { ingresos: usd(p.monthEnd.revenuePaceUsdCents), costes: usd(p.monthEnd.costsUsdCents), beneficio: usd(p.monthEnd.profitUsdCents), dia: p.monthEnd.dayOfMonth, dias_del_mes: p.monthEnd.daysInMonth, nota: "Proyección lineal al ritmo actual." } : null,
+        estimacion_fin_de_mes: p.monthEnd ? { ingresos: usd(p.monthEnd.revenuePaceUsdCents), costes: usd(p.monthEnd.costsUsdCents), beneficio: usd(p.monthEnd.profitUsdCents), dia: p.monthEnd.dayOfMonth, dias_del_mes: p.monthEnd.daysInMonth, nota: "Proyección lineal al ritmo actual." + (p.expensesConfirmed ? "" : " Beneficio PENDIENTE: falta confirmar que los gastos del mes están completos.") } : null,
       };
     },
   },
