@@ -3595,6 +3595,7 @@
     if (p.ver || p.gastos) tabs.push("gastos", "recurrentes");
     if (p.ver || p.proyecciones || p.planificar) tabs.push("presupuesto");
     if (p.proyecciones || p.planificar) tabs.push("proyecciones");
+    if (p.ver) tabs.push("cfo");
     if (p.owner) tabs.push("historial");
     return tabs;
   }
@@ -3633,6 +3634,7 @@
     if (finTab === "recurrentes") loadFinTemplates();
     if (finTab === "presupuesto") loadFinBudget();
     if (finTab === "proyecciones") loadFinProjections();
+    if (finTab === "cfo") window.MGCfo.load(finMonth);
     if (finTab === "historial") loadFinAudit();
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-fin-tab]"), function (b) {
@@ -4196,6 +4198,7 @@
     recurring_created: "Recurrente creado", recurring_updated: "Recurrente actualizado", recurring_generated: "Gasto recurrente generado",
     categories_updated: "Categorías actualizadas", permissions_updated: "Permisos de Finanzas cambiados",
     payment_created: "Pago registrado", payment_updated: "Pago actualizado", payment_voided: "Pago anulado", payment_restored: "Pago restaurado",
+    expenses_confirmed: "Gastos del mes confirmados como completos", expenses_reopened: "Confirmación de gastos retirada",
     contract_rate_set: "Tasa de contrato fijada", budget_updated: "Presupuesto actualizado", target_updated: "Metas actualizadas", rates_updated: "Porcentajes actualizados",
   };
   function auditValue(f, v) {
@@ -4272,9 +4275,11 @@
       box.appendChild(kpiCard("Cobrado", ["real", "Real"], usd(c.collectedUsdCents), (c.refundsUsdCents ? "Reembolsos restados: " + usd(c.refundsUsdCents) : "Pagos registrados en el mes") + (d.undatedCollectedUsdCents ? " · + " + usd(d.undatedCollectedUsdCents) + " con fecha por confirmar" : "")));
       box.appendChild(kpiCard("Por cobrar", ["date", "A la fecha"], usd(d.receivableUsdCents), d.receivableDeals + (d.receivableDeals === 1 ? " venta con saldo" : " ventas con saldo") + (d.dealsWithoutRate ? " · " + d.dealsWithoutRate + " en DOP sin tasa" : "")));
       box.appendChild(kpiCard("Gastos operativos", null, usd(c.expensesUsdCents), "Pagados " + usd(c.expensesPaidUsdCents)));
-      box.appendChild(kpiCard("Utilidad operativa", ["proj", "Proyectado"], usd(c.projectedProfitUsdCents), "Contratado − gastos", signClass(c.projectedProfitUsdCents)));
-      box.appendChild(kpiCard("Flujo de caja", ["real", "Real"], usd(c.cashFlowUsdCents), "Cobrado − gastos pagados", signClass(c.cashFlowUsdCents)));
-      box.appendChild(kpiCard("Margen operativo", ["proj", "Proyectado"], c.marginRatio === null ? "Sin ventas" : pctText(c.marginRatio), "Utilidad ÷ ventas contratadas", c.marginRatio === null ? "" : signClass(c.marginRatio)));
+      // Without all the expenses, profit and margin would look better than they are.
+      var known = d.expensesConfirmed;
+      box.appendChild(known ? kpiCard("Utilidad operativa", ["proj", "Proyectado"], usd(c.projectedProfitUsdCents), "Contratado − gastos", signClass(c.projectedProfitUsdCents)) : kpiCard("Utilidad operativa", null, "Pendiente", "Falta confirmar los gastos del mes"));
+      box.appendChild(kpiCard("Flujo de caja", ["real", "Real"], usd(c.cashFlowUsdCents), "Cobrado − gastos pagados" + (known ? "" : " registrados"), signClass(c.cashFlowUsdCents)));
+      box.appendChild(!known ? kpiCard("Margen operativo", null, "Pendiente", "Falta confirmar los gastos del mes") : kpiCard("Margen operativo", ["proj", "Proyectado"], c.marginRatio === null ? "Sin ventas" : pctText(c.marginRatio), "Utilidad ÷ ventas contratadas", c.marginRatio === null ? "" : signClass(c.marginRatio)));
       var goal = kpiCard("Meta del mes", null, d.target && d.target.revenue.target ? pctText(d.target.revenue.ratio) : "Sin meta",
         d.target && d.target.revenue.target ? usd(d.target.revenue.actual) + " de " + usd(d.target.revenue.target) + " cobrados" : (finMeta.permissions.planificar ? "Defínela en Proyecciones" : "Aún no está definida"));
       if (d.target && d.target.revenue.target) goal.appendChild(progressBar(d.target.revenue.ratio));
@@ -4994,9 +4999,9 @@
       var d = document.createElement("div"); d.className = "fin-target";
       var head = document.createElement("div"); head.className = "fin-target__head";
       var l = document.createElement("span"); l.textContent = t[0];
-      var v = document.createElement("b"); v.textContent = g.target ? usd(g.actual) + " de " + usd(g.target) : "Sin meta";
+      var v = document.createElement("b"); v.textContent = g.target ? (t[2] || finProj.expensesConfirmed ? usd(g.actual) : "Gastos por confirmar") + " de " + usd(g.target) : "Sin meta";
       head.appendChild(l); head.appendChild(v); d.appendChild(head);
-      if (g.target) {
+      if (g.target && (t[2] || finProj.expensesConfirmed)) {
         d.appendChild(progressBar(g.ratio));
         var n = document.createElement("small");
         var bits = [pctText(g.ratio), g.remaining ? "faltan " + usd(g.remaining) : "meta alcanzada"];
@@ -5023,7 +5028,7 @@
     }
     box.appendChild(outRow("Ingresos cobrados estimados", usd(m.revenuePaceUsdCents)));
     box.appendChild(outRow("Costos operativos estimados", usd(m.costsUsdCents)));
-    box.appendChild(outRow("Utilidad operativa estimada", usd(m.profitUsdCents), signClass(m.profitUsdCents)));
+    box.appendChild(finProj.expensesConfirmed ? outRow("Utilidad operativa estimada", usd(m.profitUsdCents), signClass(m.profitUsdCents)) : outRow("Utilidad operativa estimada", "Pendiente: falta confirmar los gastos"));
   }
   function resetBreakEven() {
     var s = finProj.suggested;

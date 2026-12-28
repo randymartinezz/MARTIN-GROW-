@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/admin/reflection.css" />
     <link rel="stylesheet" href="/admin/agents.css" />
     <link rel="stylesheet" href="/admin/mascot.css" />
+    <link rel="stylesheet" href="/admin/cfo.css" />
     <link rel="stylesheet" href="/admin/mobile.css" />
     <link rel="manifest" href="/admin/manifest.webmanifest" />
     <meta name="theme-color" content="#141312" />
@@ -400,6 +401,7 @@
               <button type="button" data-fin-tab="recurrentes" role="tab">Recurrentes</button>
               <button type="button" data-fin-tab="presupuesto" role="tab">Presupuesto</button>
               <button type="button" data-fin-tab="proyecciones" role="tab">Proyecciones</button>
+              <button type="button" data-fin-tab="cfo" role="tab">CFO Intelligence</button>
               <button type="button" data-fin-tab="historial" role="tab">Historial</button>
             </div>
           </div>
@@ -444,6 +446,7 @@
                 <li><b>Utilidad operativa proyectada:</b> ventas contratadas menos gastos operativos.</li>
                 <li><b>Flujo de caja real:</b> cobrado menos gastos pagados del mes.</li>
                 <li><b>Margen operativo:</b> utilidad proyectada entre ventas contratadas.</li>
+                <li><b>Pendiente:</b> la utilidad y el margen aparecen cuando alguien confirma, en CFO Intelligence, que los gastos del mes están completos.</li>
                 <li><b>Meta:</b> la de ingresos se mide sobre lo cobrado; la de utilidad, sobre cobrado menos gastos.</li>
               </ul>
             </details>
@@ -616,6 +619,8 @@
             </div>
             <p class="admin-empty" id="fin-proj-empty" hidden>Aún no hay proyectos.</p>
           </div>
+
+          <div data-fin-panel="cfo" id="fin-cfo" hidden></div>
 
           <div data-fin-panel="historial" hidden>
             <p class="admin-hint" style="margin:0 0 1rem;">Cada cambio financiero, con quién y cuándo. Solo visible para el dueño.</p>
@@ -1538,6 +1543,7 @@
     <script src="/admin/reflection.js"></script>
     <script src="/admin/mascot.js"></script>
     <script src="/admin/agents.js"></script>
+    <script src="/admin/cfo.js"></script>
     <script src="/admin/admin.js"></script>
   </body>
 </html>

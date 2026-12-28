@@ -450,6 +450,8 @@ async function summary(month, by) {
       profit: calc.targetProgress(target.profitCents, cur.realProfitUsdCents, 0),
     } : null,
     ticket,
+    // Until a person says so, profit and margin are not known.
+    expensesConfirmed: Boolean(await fin.expensesConfirmation(month)),
   };
 }
 
@@ -575,6 +577,7 @@ async function projections(month, by) {
   return {
     month,
     isCurrent,
+    expensesConfirmed: Boolean(await fin.expensesConfirmation(month)),
     figures: fig,
     suggested: {
       fixedCents: fixed,
@@ -661,4 +664,6 @@ module.exports = {
   setRates,
   projections,
   projectProfitability,
+  averageTicket,
+  allExpenses,
 };

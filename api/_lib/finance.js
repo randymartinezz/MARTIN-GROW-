@@ -19,6 +19,8 @@
      fin:recs                     set of template ids
      fin:rec:<id>:gen:<YYYY-MM>   SET NX -> expense id: one generated
                                   record per template and month
+     fin:expenses-done:<YYYY-MM>  a person confirmed that the month's
+                                  expenses are complete { complete, by, at }
      fin:audit                    list, newest first (capped)
 
    Recurring expenses are generated for a month the first time that
@@ -455,6 +457,23 @@ async function listConcepts() {
   return out.slice(0, 300);
 }
 
+/* ---------- the month's expenses are complete, says a person ---------- */
+
+async function expensesConfirmation(month) {
+  const c = await getJson("fin:expenses-done:" + month);
+  return c && c.complete ? c : null;
+}
+
+async function confirmExpenses(month, complete, by) {
+  if (!isMonth(month) || monthIndex(month) > monthIndex(currentMonth())) return { error: "invalid_month" };
+  const before = await expensesConfirmation(month);
+  if (Boolean(before) === complete) return { confirmation: before };
+  const value = { complete, by, at: new Date().toISOString() };
+  await setJson("fin:expenses-done:" + month, value);
+  await audit(by, complete ? "expenses_confirmed" : "expenses_reopened", "month", month, null);
+  return { confirmation: complete ? value : null };
+}
+
 /* ---------- recurring templates ---------- */
 
 async function getTemplate(id) {
@@ -661,6 +680,8 @@ module.exports = {
   createExpense,
   updateExpense,
   listExpensesInMonth,
+  expensesConfirmation,
+  confirmExpenses,
   totals,
   getTemplate,
   listTemplates,

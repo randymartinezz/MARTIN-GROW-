@@ -1,0 +1,61 @@
+/* CFO Intelligence (admin/cfo.js). Cards, tables and tags are the ones of Finanzas. */
+#cfo-body.is-loading { opacity: 0.55; }
+.cfo-head { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1rem; }
+.cfo-head img { width: 3.6rem; height: 3.6rem; border-radius: 50%; background: rgba(255, 255, 255, 0.05); }
+.cfo-head h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.cfo-head p { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--adm-text-muted); }
+
+.cfo-confirm { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; border-color: rgba(240, 179, 126, 0.45); }
+.cfo-confirm.is-done { border-color: rgba(0, 168, 136, 0.45); }
+.cfo-confirm b { font-size: 0.95rem; font-weight: 600; }
+.cfo-confirm p { margin: 0.25rem 0 0; font-size: 0.82rem; color: var(--adm-text-muted); }
+.cfo-confirm .admin-btn-row { margin: 0; flex: none; }
+.cfo-confirm .admin-btn { text-decoration: none; }
+
+.cfo-kpi.is-pendiente b, .cfo-kpi.is-no_disponible b { color: var(--adm-text-faint); }
+.cfo-kpi small { line-height: 1.45; }
+
+.cfo-block { margin-bottom: 1rem; }
+.cfo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.cfo-alerts, .cfo-missing { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; font-size: 0.86rem; }
+.cfo-alerts li { display: flex; justify-content: space-between; gap: 1rem; padding-left: 0.8rem; border-left: 2px solid #f0b37e; }
+.cfo-alerts li.is-alta { border-left-color: #f0a7a0; }
+.cfo-alerts a { flex: none; color: var(--adm-link); font-weight: 600; text-decoration: none; }
+.cfo-missing { grid-template-columns: repeat(2, minmax(0, 1fr)); color: var(--adm-text-muted); }
+.cfo-missing li { position: relative; padding-left: 0.9rem; }
+.cfo-missing li::before { content: "•"; position: absolute; left: 0; }
+
+.cfo-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.9rem; }
+.cfo-ask textarea { width: 100%; resize: vertical; }
+.cfo-text { font-size: 0.78rem; }
+.cfo-result { margin-top: 0.75rem; }
+.cfo-log { margin-top: 1rem; }
+.cfo-log__item { padding: 0.7rem 0; border-bottom: 1px solid var(--adm-line); }
+.cfo-log__item:last-child { border-bottom: 0; }
+.cfo-log__item p { margin: 0; }
+
+.cfo-aging { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.cfo-aging span { display: block; font-size: 0.72rem; color: var(--adm-text-faint); }
+.cfo-aging b { font-size: 0.9rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+table.cfo-table { min-width: 0; }
+.cfo-table :is(th, td) { padding: 0.7rem 0.6rem; }
+.cfo-table td { font-variant-numeric: tabular-nums; }
+.cfo-table td:not(:first-child) { overflow-wrap: normal; }
+.cfo-block .admin-hint { margin: 0.7rem 0; }
+.cfo-block > div > .admin-hint:last-child { margin-bottom: 0; }
+.cfo-late { display: block; font-size: 0.74rem; color: #f0a7a0; }
+
+@media (max-width: 900px) {
+  .cfo-pair, .cfo-missing { grid-template-columns: minmax(0, 1fr); }
+  .cfo-pair { gap: 0; }
+}
+@media (max-width: 640px) {
+  .cfo-confirm { flex-direction: column; align-items: stretch; }
+  .cfo-aging { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Each row becomes a small list, so no column is cut. */
+  .cfo-table thead { display: none; }
+  .cfo-table :is(tbody, tr, td) { display: block; }
+  .cfo-table tr { padding: 0.6rem 0.8rem; }
+  .cfo-table td, .cfo-table td:first-child { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0; border: 0; text-align: right; }
+  .cfo-table td::before { content: attr(data-label); color: var(--adm-text-faint); text-align: left; }
+}

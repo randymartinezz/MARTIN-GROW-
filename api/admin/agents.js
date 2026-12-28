@@ -3,7 +3,7 @@
 /* ====================================================================
    /api/admin/agents — Agent Office.
 
-   GET                     the four agents with their published prompt,
+   GET                     the agents with their published prompt,
                            and the tasks on their desks
    GET ?task=<id>          one task with its result and assignment text
    GET ?prospect= | ?contact=   a lead's tasks with their results

@@ -3,7 +3,8 @@
 /* ====================================================================
    Agent Office — master prompts and operational notes of the internal
    agents. The agents run on their own platforms (ChatGPT, Claude); the
-   CRM keeps their prompts and does not run them. Their work queue is in
+   CRM keeps their prompts and does not run them, except the CFO, which
+   works in Finanzas (cfo.js). Their work queue is in
    agent-tasks.js.
 
    Keys (additive, own namespace)
@@ -20,7 +21,7 @@
 const store = require("./store");
 const FIRST = require("./agent-prompts");
 
-const AGENTS = ["sales", "business", "content", "video"];
+const AGENTS = ["sales", "business", "content", "video", "cfo"];
 const PROMPT_MAX = 60000;
 const NOTES_MAX = 8000;
 const HISTORY_CAP = 30;

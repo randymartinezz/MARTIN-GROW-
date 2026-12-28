@@ -30,6 +30,9 @@
   "functions": {
     "api/whatsapp-webhook.js": {
       "maxDuration": 60
+    },
+    "api/admin/cfo.js": {
+      "maxDuration": 60
     }
   }
 }

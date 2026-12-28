@@ -358,13 +358,14 @@ day, on any device. No push, email or external service.
 
 ## Step 10 — Agent Office
 
-*Agentes* shows the four internal agents (Sales, Business Smart, Content Creator,
-Video Editor) in a pre-rendered 3D office. The agents run on ChatGPT or Claude;
-the CRM keeps their master prompts and their tasks, and does not run them.
+*Agentes* shows the five internal agents (Sales, Business Smart, Content Creator,
+Video Editor, CFO) in a pre-rendered 3D office. The agents run on ChatGPT or Claude;
+the CRM keeps their master prompts and their tasks, and does not run them. The CFO
+has no tasks: it works in *Finanzas › CFO Intelligence* (Step 11).
 
 - **Prompts:** owner and manager write them in the panel, as a draft or as a
   published version. Sales can only read and copy what is published. Until a prompt
-  is published the agent shows "Pending configuration". Sales and Business Smart
+  is published the agent shows "Pending configuration". Sales, Business Smart and CFO
   start with Randy's own prompts as version 1 (`api/_lib/agent-prompts.js`).
 - **Tasks:** marking an Astra prospect *Interesado* (by hand or from a classified
   WhatsApp reply) creates one diagnosis for Business Smart. Moving a deal to
@@ -386,3 +387,24 @@ the CRM keeps their master prompts and their tasks, and does not run them.
   clickable areas in `admin/agents.js` belong to that render; a new one needs new ones.
   Phones use `office-phone.webp`, the same scene with larger names on the desks. The
   images are cached for a year, so change the version in `office()` when one changes.
+
+## Step 11 — CFO Intelligence
+
+*Finanzas › CFO Intelligence* shows the month's figures with their status, source and
+cut-off date, the alerts, receivables by age, the agreed cash movements for 30, 60 and
+90 days, and the data that is missing (`api/_lib/cfo.js`). It works with nothing to
+configure. It only reads the finance records.
+
+- **Access:** the finance permission *ver*, checked on the server on every call.
+- **Profit, margin and break-even** say "Pendiente" until an account with the *gastos*
+  permission confirms that the month's expenses are complete. *Resumen* follows the
+  same confirmation. It can be undone, and both are in *Historial*.
+- **Not available:** issued invoices, recognised revenue and the bank balance, because
+  the CRM does not keep them. A month's closing is always "provisional".
+- **Questions:** *Preparar consulta* joins the master prompt, the month's report and the
+  question, to paste into Claude. Free. The questions are logged (the last 100).
+- **Answers inside the CRM (optional, paid per use):** off by default. To turn them on, set
+  `CFO_AI=on` and `ANTHROPIC_API_KEY` in Vercel. Each question sends the month's report,
+  with client names and amounts but no emails or phones, to the Claude API
+  (`claude-opus-5-6`, which needs 30-day data retention). At most 40 answers a day. The
+  model gets no tools, so it can't change anything.
